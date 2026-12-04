@@ -12,7 +12,7 @@ Grupo em `web/pages6.js`.
 |---|---|---|
 | Plano de energia, timeouts | `power_info`, `power_set`, `power_quick`, `power_timeouts` | [[health.py]]: `power_plans`, `set_power_plan`, `ensure_plan`, `set_timeouts` |
 | Ajustes do usuário (HKCU) | `tweaks_list`, `tweak_set` | [[tweaks.py]] `make_tweaks` |
-| Ajustes do sistema (com aviso) | `systweaks_scan`, `systweak_set` | [[system.py]] `SYS_TWEAKS`, `apply_tweak`, `warning_text` |
+| Ajustes do sistema (com aviso, agrupados: Serviços, Debloat, Jogos, Armazenamento, Rede, Mouse e teclado, Energia, CPU e kernel, GPU) | `systweaks_scan`, `systweak_set` | [[system.py]] `SYS_TWEAKS` (serviços), [[regtweaks.py]] `REG_TWEAKS` (registro, fsutil, powercfg) |
 | TRIM / otimizar disco | `trim_enable`, `optimize_disk` | `system.enable_trim`, `optimize_drive` |
 | Clock da CPU | `clock_info`, `clock_apply`, `clock_live` | [[cpu.py]] |
 

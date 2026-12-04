@@ -19,6 +19,7 @@ import psutil
 import webview
 
 import backend as bk
+import regtweaks
 import cpu
 import gamecheck
 import health
@@ -685,13 +686,21 @@ class Api:
                 if t.legacy and not on:
                     continue
                 items.append({"key": t.key, "name": t.name, "desc": t.desc, "on": bool(on), "available": on is not None,
-                              "warning": system.warning_text(t, kind)})
+                              "warning": system.warning_text(t, kind), "group": "Serviços"})
+            for t in regtweaks.REG_TWEAKS:
+                on = regtweaks.state(t)
+                if t.legacy and not on:
+                    continue
+                items.append({"key": t.key, "name": t.name, "desc": t.desc, "on": bool(on), "available": on is not None,
+                              "warning": regtweaks.warning_text(t), "group": t.group, "reboot": t.reboot})
             self._emit("sys:state", {"items": items, "kind": kind, "trim": system.trim_status()})
 
         self._thread(work)
 
     def systweak_set(self, key, on):
         t = next((x for x in system.SYS_TWEAKS if x.key == key), None)
+        rt = None if t else next((x for x in regtweaks.REG_TWEAKS if x.key == key), None)
+        t = t or rt
         if t is None or not bk.is_admin() or (t.legacy and on):   # ajuste antigo: só desfazer
             return False
 
@@ -700,7 +709,9 @@ class Api:
             if on and not self._restore_done:
                 ok, note = bk.create_restore_point("WebDark - antes de ajustes de sistema")
                 self._restore_done = ok
-            ok, msg = system.apply_tweak(t, bool(on))
+            ok, msg = regtweaks.apply(rt, bool(on)) if rt else system.apply_tweak(t, bool(on))
+            if ok and rt and rt.reboot:
+                note = (note + "  " if note else "") + "Reinicie o PC para valer."
             self._emit("sys:applied", {"key": key, "on": bool(on), "ok": ok, "msg": msg, "note": note})
 
         self._thread(work)

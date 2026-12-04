@@ -88,8 +88,14 @@ Pages.perf = (() => {
     const box = $("#sy");
     if (!box) return;
     if (!S.sys) { box.innerHTML = '<div class="muted">Lendo…</div>'; return; }
-    box.innerHTML = S.sys.items.map((t) => `<div class="card set" data-k="${t.key}" style="${t.available ? "" : "opacity:.5"}"><div class="t"><b>${esc(t.name)}</b> <span class="tag q">CUIDADO</span><div class="muted">${esc(t.desc)}</div></div>
-      ${t.available ? sw(t.on, 'data-a="sys"') : '<span class="muted">não existe neste Windows</span>'}</div>`).join("");
+    let last = "";
+    box.innerHTML = S.sys.items.map((t) => {
+      const g = t.group && t.group !== last ? `<div class="muted" style="margin-top:8px"><b>${esc(t.group)}</b></div>` : "";
+      last = t.group || last;
+      const tag = (t.group || "Serviços") === "Serviços" ? '<span class="tag q">CUIDADO</span>' : t.reboot ? '<span class="tag q">REINICIAR</span>' : "";
+      return g + `<div class="card set" data-k="${t.key}" style="${t.available ? "" : "opacity:.5"}"><div class="t"><b>${esc(t.name)}</b> ${tag}<div class="muted">${esc(t.desc)}</div></div>
+      ${t.available ? sw(t.on, 'data-a="sys"') : '<span class="muted">não existe neste Windows</span>'}</div>`;
+    }).join("");
     const k = { SSD: "SSD", HDD: "HD" }[S.sys.kind] || "tipo de disco desconhecido";
     $("#trim").textContent = S.sys.trim === null ? `Disco do sistema: ${k}. Não consegui ler o estado do TRIM.` :
       S.sys.trim ? `Disco do sistema: ${k}. TRIM está ativo.` : `Disco do sistema: ${k}. TRIM está DESLIGADO. Em SSD isso deixa o disco mais lento com o tempo.`;
