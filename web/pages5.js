@@ -185,10 +185,14 @@ on("confirm_close", async () => {
   Pages.settings.mount = async function (el) {
     orig.call(this, el);
     const bg = (await api.bg_get()) || { on: false, minutes: 60 };
+    const au = (await api.autostart_get()) || { available: false, on: false };
     const box = document.createElement("section");
     box.className = "tw-grp";
     box.innerHTML = `<div class="tw-lab"><b>Segundo plano</b><div class="sum">O que o WebDark faz com a janela fechada.</div></div>
       <div class="panel tw-list">
+        <div class="tw-row"><div><div class="nm">Abrir com o Windows</div>
+          <div class="ds">${au.available ? "Ao ligar o PC, o WebDark sobe sozinho, escondido perto do relógio, sem abrir janela. Clique no ícone para abrir. Entra ligado na instalação; desligue aqui se não quiser." : "Disponível no WebDark instalado. Esta cópia não está instalada, então não dá para ligar daqui."}</div></div>
+          <div class="sw ${au.on ? "on" : ""}" id="s-au" role="switch" tabindex="0" aria-checked="${!!au.on}" aria-label="Abrir com o Windows" ${au.available ? "" : 'aria-disabled="true" style="opacity:.4;pointer-events:none"'}></div></div>
         <div class="tw-row"><div><div class="nm">Fechar na bandeja e vigiar em silêncio</div>
           <div class="ds">Ao fechar a janela, o programa vai para a bandeja (perto do relógio). De tempos em tempos confere o PC com prioridade mínima e só avisa se achar algo importante. O vigia de temperatura continua funcionando. Para sair de vez: botão direito no ícone, “Sair de vez”.</div></div>
           <div class="sw ${bg.on ? "on" : ""}" id="s-bg" role="switch" tabindex="0" aria-checked="${!!bg.on}" aria-label="Fechar na bandeja"></div></div>
@@ -199,6 +203,13 @@ on("confirm_close", async () => {
     const save = async () => {
       const on = $("#s-bg").classList.contains("on"), r = await api.bg_set(on, +$("#bgmin").value);
       if (!r.ok) { $("#s-bg").classList.remove("on"); toast("Não consegui criar o ícone da bandeja."); }
+    };
+    $("#s-au").onclick = async () => {
+      const sw = $("#s-au"), want = !sw.classList.contains("on");
+      const r = await api.autostart_set(want);
+      if (!r || !r.ok) { toast("Não consegui mudar o “abrir com o Windows”."); return; }
+      sw.classList.toggle("on", want); sw.setAttribute("aria-checked", want);
+      toast(want ? "O WebDark vai abrir escondido com o Windows." : "O WebDark não abre mais com o Windows.");
     };
     $("#s-bg").onclick = () => { const sw = $("#s-bg"); sw.classList.toggle("on"); sw.setAttribute("aria-checked", sw.classList.contains("on")); save(); };
     $("#bgmin").onchange = save;

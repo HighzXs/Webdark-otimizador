@@ -24,7 +24,7 @@ Moldura própria: `attach(window, frame)`; `win_min()`, `win_max()` (alterna; de
 `info()` devolve `name`, `version`, `admin`, `drives`, `theme`, `history_total` e `pc` (nome do computador, mostrado na barra de topo).
 | início | `summary`, `live` (também `disk_io` e `t` para a taxa do disco), `ping`, `specs`, `quick_clean`, `optimize_all` | [[Início]] |
 | segurança | `sec_state`, `sec_open`, `sec_save`, `sec_preset`, `sec_suggest`, `sec_import`, `sec_events`, `sec_procs`, `make_overlay` | [[Saúde]] |
-| bandeja / janela | `attach`, `quit`, `bg_get`, `bg_set` | [[Configurações]] |
+| bandeja / janela | `attach`, `quit`, `bg_get`, `bg_set`, `autostart_get` (`{available, on}`; `available` só na cópia instalada), `autostart_set(on)` (grava `prefs["autostart"]`; [[installer.py]]) | [[Configurações]] |
 | atualização | `update_check`, `update_check_now`, `update_apply` | [[Build e release]] |
 | rede | `net_*` | [[Otimização]] |
 | memória | `mem_scan`, `mem_groups`, `mem_deep` (evento `mem:deep` com paginação e `legacy`), `mem_lower`, `mem_freeze`, `mem_unfreeze`, `mem_pagefile_auto`, `mem_legacy_undo`, `mem_auto_get`, `mem_auto_set` (módulos [[mem.py]] e [[svcopt.py]]; `_freezer` no `__init__`, descongela em `_shutdown`) | [[Otimização]] |

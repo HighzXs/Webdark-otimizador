@@ -341,19 +341,19 @@ Pages.home = (() => {
       pullLive();
       st.timer = setInterval(pullLive, 2000);
       st.later = [
-        setTimeout(() => { pullPing(); st.ptimer = setInterval(pullPing, 4000); }, SETTLE + 700),
+        later(() => { pullPing(); st.ptimer = setInterval(pullPing, 4000); }, SETTLE + 700),
       ];
-      if (st.specs) paintSpecs(); else st.later.push(setTimeout(() => api.specs(), SETTLE + 2200));
+      if (st.specs) paintSpecs(); else st.later.push(later(() => api.specs(), SETTLE + 2200));
     },
     show() {
       st.later.push(
-        setTimeout(() => { if (!st.opt) TW.load(); }, SETTLE),
-        setTimeout(() => { if (Date.now() - st.loadedAt > 60000) load(); }, SETTLE + 1300),
+        later(() => { if (!st.opt) TW.load(); }, SETTLE),
+        later(() => { if (Date.now() - st.loadedAt > 60000) load(); }, SETTLE + 1300),
       );
     },
     unmount() {
       clearInterval(st.timer); clearInterval(st.ptimer);
-      (st.later || []).forEach(clearTimeout); st.later = [];
+      (st.later || []).forEach((cancel) => cancel()); st.later = [];
       for (const cancel of sparkMotion.values()) cancel();
       sparkMotion.clear();
     },

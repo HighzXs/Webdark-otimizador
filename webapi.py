@@ -28,6 +28,7 @@ import cpu
 import gamecheck
 import health
 import hwcheck
+import installer
 import gamemode
 import mem
 import memtrim
@@ -593,6 +594,19 @@ class Api:
             self._window.restore()
         except Exception:
             pass
+
+    def autostart_get(self):
+        """Abrir com o Windows (entrada em HKCU\\...\\Run, feita pela instalação). Só vale na cópia instalada: o atalho aponta para ela."""
+        return {"available": installer.is_installed_copy(), "on": installer.autostart_on()}
+
+    def autostart_set(self, on):
+        if not installer.is_installed_copy():
+            return {"ok": False}
+        ok = installer.autostart_set(bool(on))
+        if ok:
+            self._prefs["autostart"] = bool(on)               # a pessoa escolheu: uma atualização do app não liga de novo sozinha
+            settings.save(self._prefs)
+        return {"ok": ok}
 
     def bg_get(self):
         return {"on": bool(self._prefs.get("background")), "minutes": int(self._prefs.get("scan_minutes", 60))}

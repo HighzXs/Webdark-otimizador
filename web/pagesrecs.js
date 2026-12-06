@@ -201,13 +201,13 @@ async function rcConsent() {
     live.parentNode.insertBefore(sec, live);
     sec.onclick = onClick;
     paint();
-    clearTimeout(H.first);
-    H.first = setTimeout(refresh, SETTLE + 1800);          // lê processos e inicialização depois do resto da abertura (core.js: SETTLE)
+    if (H.first) H.first();
+    H.first = later(refresh, SETTLE + 1800);               // lê processos e inicialização depois do resto da abertura (core.js: SETTLE, later)
     clearInterval(H.timer);
     H.timer = setInterval(refresh, 60000);
   };
   Pages.home.unmount = function () {
-    clearInterval(H.timer); clearTimeout(H.first);
+    clearInterval(H.timer); if (H.first) { H.first(); H.first = null; }
     return origUnmount ? origUnmount.apply(this, arguments) : undefined;
   };
 })();

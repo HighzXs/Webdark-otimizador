@@ -112,8 +112,40 @@ def register_if_needed():
         register()
 
 
+RUN_KEY = r"Software\Microsoft\Windows\CurrentVersion\Run"
+RUN_NAME = NAME
+AUTOSTART_ARG = "--autostart"          # abre escondido na bandeja (webapp.py), sem janela no meio do login
+
+
+def autostart_on():
+    """True se a cópia instalada está na lista de programas que abrem com o Windows (HKCU\\...\\Run)."""
+    try:
+        with winreg.OpenKey(winreg.HKEY_CURRENT_USER, RUN_KEY) as k:
+            cmd = winreg.QueryValueEx(k, RUN_NAME)[0]
+    except OSError:
+        return False
+    return os.path.normcase(cmd).startswith(os.path.normcase('"' + EXE + '"'))
+
+
+def autostart_set(on):
+    """Liga ou desliga o "abrir com o Windows" (só por usuário, sem administrador). -> True se deu certo."""
+    try:
+        with winreg.CreateKey(winreg.HKEY_CURRENT_USER, RUN_KEY) as k:
+            if on:
+                winreg.SetValueEx(k, RUN_NAME, 0, winreg.REG_SZ, f'"{EXE}" {AUTOSTART_ARG}')
+            else:
+                try:
+                    winreg.DeleteValue(k, RUN_NAME)
+                except FileNotFoundError:
+                    pass
+        return True
+    except OSError:
+        return False
+
+
 def install():
-    """Copia este .exe para a pasta de instalação e cria os atalhos. -> True se deu certo."""
+    """Copia este .exe para a pasta de instalação, cria os atalhos e põe o WebDark para abrir com o Windows
+    (a menos que a pessoa já tenha desligado isso em Configurações). -> True se deu certo."""
     os.makedirs(INSTALL_DIR, exist_ok=True)
     try:
         shutil.copyfile(sys.executable, EXE)   # copyfile (sem copiar permissões): o arquivo herda as da pasta
@@ -121,6 +153,9 @@ def install():
         _tell("O WebDark instalado está aberto. Feche ele (inclusive pelo ícone perto do relógio) e tente de novo.", True)
         return False
     register(desktop=True)
+    import settings
+    if settings.load().get("autostart") is not False:
+        autostart_set(True)
     return True
 
 
@@ -169,6 +204,7 @@ def uninstall():
         winreg.DeleteKey(winreg.HKEY_CURRENT_USER, UNINST_KEY)
     except OSError:
         pass
+    autostart_set(False)                       # sai da lista de programas que abrem com o Windows
     # a pasta só pode ser apagada depois que este processo fechar: um .bat espera e apaga
     folder = os.path.join(tempfile.gettempdir(), f"WebDark-uninstall-{os.getpid()}-{int(time.time())}")
     os.makedirs(folder, exist_ok=True)

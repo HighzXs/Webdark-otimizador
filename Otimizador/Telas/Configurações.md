@@ -12,5 +12,6 @@ js: [web/pages.js, web/pages5.js]
 | Ponto de restauração (`#restore`, veio do Início) | `restore_point` | `backend.create_restore_point` |
 | Tema (cor de destaque e fonte; blur e brilho saíram no visual preto chapado) | `set_theme` | `THEME_DEFAULT`, `applyTheme`, `saveTheme` em [[core.js]]; variáveis CSS em [[CSS]] |
 | Segundo plano / bandeja | `bg_get`, `bg_set` | `Api._tray_start`, [[Utilitários]] tray.py |
+| Abrir com o Windows (interruptor `#s-au`, 1ª linha do bloco "Segundo plano" em `web/pages5.js`; desabilitado fora da cópia instalada) | `autostart_get`, `autostart_set` | [[installer.py]] (`autostart_on/set`): entrada em `HKCU\…\Run` com `--autostart`, que abre escondido na bandeja |
 | Recomendações: ligar a observação (opt-in com aviso), limites (dias de espera, minutos de "pouco uso"), "Ver o que guardei", "Apagar histórico", lista "Nunca sugerir" (`#rc-box`, bloco de `web/pagesrecs.js`, que envolve `Pages.settings.mount` depois do `pages5.js`) | `usage_state`, `usage_set`, `usage_clear`, `usage_cfg_set`, `rec_act(… "unnever")` | [[usage.py]], [[recs.py]] |
 | Sair de vez | `quit` | `Api.quit`; evento `confirm_close` ao fechar a janela |

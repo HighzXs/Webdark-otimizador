@@ -12,6 +12,15 @@ const motionEase = "cubic-bezier(.25, .8, .25, 1)";      // mesma curva do --eas
 const _setInterval = window.setInterval.bind(window);
 window.setInterval = (fn, ms, ...args) => _setInterval(typeof fn === "function" ? (...a) => { if (!document.hidden) fn(...a); } : fn, ms, ...args);
 
+// Agenda `fn` para daqui a `ms`; se a janela estiver escondida nessa hora (abriu com o Windows, na bandeja), espera ela
+// aparecer. Devolve a função que cancela. Serve para as leituras pesadas da abertura não rodarem com ninguém olhando.
+function later(fn, ms) {
+  let timer = 0, off = false;
+  const seen = () => { if (!document.hidden) { document.removeEventListener("visibilitychange", seen); if (!off) fn(); } };
+  timer = setTimeout(() => { if (off) return; if (document.hidden) document.addEventListener("visibilitychange", seen); else fn(); }, ms);
+  return () => { off = true; clearTimeout(timer); document.removeEventListener("visibilitychange", seen); };
+}
+
 // Interpola só a apresentação dos dados já recebidos. Quem monta a tela também encerra a animação.
 function animateReading(duration, paint) {
   let frame = 0;
