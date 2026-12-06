@@ -29,6 +29,7 @@ Moldura própria: `attach(window, frame)`; `win_min()`, `win_max()` (alterna; de
 | rede | `net_*` | [[Otimização]] |
 | memória | `mem_scan`, `mem_groups`, `mem_deep` (evento `mem:deep` com paginação e `legacy`), `mem_lower`, `mem_freeze`, `mem_unfreeze`, `mem_pagefile_auto`, `mem_legacy_undo`, `mem_auto_get`, `mem_auto_set` (módulos [[mem.py]] e [[svcopt.py]]; `_freezer` no `__init__`, descongela em `_shutdown`) | [[Otimização]] |
 | jogos | `game_scan` (evento `game:scan`), `game_gpu_apply`, `game_gpu_add`, `game_gpu_undo`, `game_refresh_set`, `game_hags_set`, `game_mode_enable`, `game_open` ([[gamecheck.py]]; `self._games` guarda a última varredura) | [[Otimização]] |
+| uso e recomendações | `usage_state`, `usage_set`, `usage_clear`, `usage_cfg_set`, `rec_state`, `rec_act`, `rec_open_alt` ([[usage.py]] observa, [[recs.py]] decide; `_usage` no `__init__`, `stop()` em `_shutdown`; prefs `usage_on`, `rec_cfg`, `rec_never`, `rec_dismiss`, `rec_notified`, `rec_notify_ts`) | [[Configurações]] (e o cartão no Início, fase 3) |
 | saúde | `health_scan`, `updates_check`, `repair` | [[Saúde]] |
 | desempenho | `power_*`, `tweaks_list`, `tweak_set`, `systweaks_scan`, `systweak_set`, `trim_enable`, `optimize_disk`, `clock_*` | [[Otimização]] |
 | limpeza | `clean_list`, `clean_run`, `extras_info`, `hibernate_off`, `open_cleanmgr`, `dism_cleanup`, `restore_point` | [[Limpeza]] |

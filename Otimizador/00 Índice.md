@@ -41,7 +41,7 @@ Mapa do código para agentes (e pessoas): diz **onde fica cada coisa** para alte
 Decisões da UI nova e das fases: ver `PRODUCT.md` na raiz.
 
 ## Backend (Python)
-[[webapi.py]] · [[webapp.py]] · [[backend.py]] · [[thermal.py]] · [[netopt.py]] · [[mem.py]] · [[svcopt.py]] · [[system.py]] · [[health.py]] · [[startup.py]] · [[cpu.py]] · [[tweaks.py]] · [[regtweaks.py]] · [[risk.py]] · [[updater.py]] · [[installer.py]] · [[gamecheck.py]] · [[hwcheck.py]] · [[winframe.py]] · [[gamemode.py]] · [[Utilitários]] (settings, single, tray, overlay, version)
+[[webapi.py]] · [[webapp.py]] · [[backend.py]] · [[thermal.py]] · [[netopt.py]] · [[mem.py]] · [[svcopt.py]] · [[system.py]] · [[health.py]] · [[startup.py]] · [[cpu.py]] · [[tweaks.py]] · [[regtweaks.py]] · [[risk.py]] · [[updater.py]] · [[installer.py]] · [[gamecheck.py]] · [[hwcheck.py]] · [[winframe.py]] · [[gamemode.py]] · [[usage.py]] · [[recs.py]] · [[Utilitários]] (settings, single, tray, overlay, version)
 
 ## Frontend (web/)
 [[core.js]] · [[CSS]] · [[index.html]] · telas de ajustes em `web/pagestweaks.js` ([[Otimização]])

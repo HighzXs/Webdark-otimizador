@@ -1,0 +1,290 @@
+"""Uso do PC: observa em segundo plano (só se o usuário ligar) quanto cada programa fica em foco e quanta RAM/CPU gasta.
+
+Guarda só o nome do .exe e números (segundos, MB, %), nunca título de janela, em %APPDATA%\\FaxinaVarzea\\usage.json.
+Nada sai do PC. As recomendações em cima desses números ficam em recs.py.
+"""
+import ctypes
+import json
+import os
+import threading
+import time
+from ctypes import wintypes
+
+import psutil
+
+import mem
+import system
+
+SAMPLE = 30.0              # segundos entre leituras
+IDLE_LIMIT = 300.0         # sem teclado nem mouse por tanto tempo: o foco não conta (você saiu)
+KEEP_DAYS = 30
+SAVE_EVERY = 300.0
+MIN_MB = 30                # programas menores que isso nem entram (a menos que estejam em foco)
+VERSION = 1
+
+# Nunca entram no histórico nem nas recomendações: antivírus, drivers de vídeo e áudio, anti-cheat, o próprio WebDark.
+PROTECTED = set(system.PROTECTED_NAMES) | {"webdark.exe", "steam.exe", "steamservice.exe"}
+PROTECTED_PARTS = ("antivir", "defender", "avast", "avg", "avira", "kaspersky", "avp.exe", "mbam", "malwarebytes", "norton",
+                   "mcafee", "egui.exe", "ekrn", "bdagent", "bitdefender", "sophos", "nvcontainer", "nvdisplay", "nvidia", "nvtray",
+                   "amdrs", "radeon", "amddvr", "igfx", "intelcp", "realtek", "rtkaud", "rthd", "wavessys", "easyanticheat", "eac_",
+                   "beservice", "battleye", "vgc.exe", "vgtray", "faceit", "eseaclient", "xigncode", "gameguard", "nprotect", "ricochet",
+                   "cheat", "vanguard", "ntoskrnl", "msmpeng", "nissrv", "securityhealth", "wlanext", "audiodg", "dwm.exe")
+
+_u32 = ctypes.WinDLL("user32", use_last_error=True)
+_k32 = ctypes.WinDLL("kernel32")
+_u32.GetForegroundWindow.restype = wintypes.HWND
+_u32.GetWindowThreadProcessId.argtypes = [wintypes.HWND, ctypes.POINTER(wintypes.DWORD)]
+_k32.GetTickCount.restype = wintypes.DWORD
+
+
+class _LastInput(ctypes.Structure):
+    _fields_ = [("cbSize", wintypes.UINT), ("dwTime", wintypes.DWORD)]
+
+
+def is_protected(exe):
+    low = (exe or "").lower()
+    return low in PROTECTED or any(p in low for p in PROTECTED_PARTS)
+
+
+def _file():
+    base = os.path.join(os.environ.get("APPDATA") or os.path.expanduser("~"), "FaxinaVarzea")
+    os.makedirs(base, exist_ok=True)
+    return os.path.join(base, "usage.json")
+
+
+def _day(ts):
+    return time.strftime("%Y-%m-%d", time.localtime(ts))
+
+
+def _empty():
+    return {"v": VERSION, "since": 0.0, "last_focus": {}, "days": {}}
+
+
+def load():
+    try:
+        with open(_file(), encoding="utf-8") as f:
+            d = json.load(f)
+        if isinstance(d, dict) and d.get("v") == VERSION and isinstance(d.get("days"), dict):
+            d.setdefault("last_focus", {})
+            d.setdefault("since", 0.0)
+            return d
+    except (OSError, ValueError):
+        pass
+    return _empty()
+
+
+def idle_seconds():
+    li = _LastInput(ctypes.sizeof(_LastInput), 0)
+    if not _u32.GetLastInputInfo(ctypes.byref(li)):
+        return 0.0
+    return ((_k32.GetTickCount() - li.dwTime) & 0xFFFFFFFF) / 1000.0
+
+
+def _fg_pid():
+    pid = wintypes.DWORD()
+    h = _u32.GetForegroundWindow()
+    if not h:
+        return 0                                  # tela bloqueada ou nenhuma janela
+    _u32.GetWindowThreadProcessId(h, ctypes.byref(pid))
+    return pid.value
+
+
+def read_now(game_fn=lambda: None, cpu=True):
+    """Retrato do que roda agora (só leitura):
+    {"apps": {exe: {"ram_mb", "cpu", "n", "since"}}, "fg": exe|None, "idle": bool, "gaming": bool, "game_exe": str}
+    `cpu=False` pula a CPU (quem não precisa não atrapalha a medida da thread do observador, que divide os mesmos processos)."""
+    ncpu = psutil.cpu_count() or 1
+    win = (os.environ.get("SystemRoot") or r"C:\Windows").lower() + "\\"
+    fgpid = _fg_pid()
+    game = None
+    try:
+        game = game_fn()
+    except Exception:
+        game = None
+    game_exe = ((game or {}).get("exe") or "").lower()
+    apps, fg_name, fg_game = {}, None, False
+    attrs = ["pid", "name", "exe", "memory_info", "create_time"] + (["cpu_percent"] if cpu else [])
+    for p in psutil.process_iter(attrs):
+        try:
+            i = p.info
+            name = (i["name"] or "").lower()
+            path = (i["exe"] or "").lower()
+            if not name or not path or path.startswith(win) or is_protected(name):
+                continue                            # sem caminho = serviço que nem dá pra fechar; Windows e protegidos ficam de fora
+            in_game_dir = any(g in path for g in mem.GAME_PATHS)
+            if i["pid"] == fgpid:
+                fg_name = name
+                fg_game = in_game_dir and name not in mem.NOT_GAMES
+            if in_game_dir or name == game_exe:
+                continue                            # o jogo e o que vem na pasta dele não são alvo de dica
+            a = apps.setdefault(name, {"ram_mb": 0.0, "cpu": 0.0, "n": 0, "since": float(i["create_time"] or 0)})
+            a["ram_mb"] += (i["memory_info"].rss if i["memory_info"] else 0) / mem.MB
+            a["cpu"] += (i.get("cpu_percent") or 0.0) / ncpu
+            a["n"] += 1
+            if i["create_time"]:
+                a["since"] = min(a["since"], float(i["create_time"])) if a["since"] else float(i["create_time"])
+        except (psutil.NoSuchProcess, psutil.AccessDenied, psutil.ZombieProcess):
+            continue
+    idle = idle_seconds() >= IDLE_LIMIT
+    return {"apps": apps, "fg": None if idle else fg_name, "idle": idle,
+            "gaming": bool(game) or fg_game, "game_exe": game_exe}
+
+
+class Observer:
+    """Uma thread leve (uma leitura a cada 30 s) que soma o uso por programa, por dia."""
+
+    def __init__(self, game_fn=lambda: None):
+        self._game_fn = game_fn
+        self._lock = threading.RLock()
+        self._data = load()
+        self._stop = threading.Event()
+        self._th = None
+        self._last, self._saved = None, time.time()
+
+    @property
+    def running(self):
+        return bool(self._th and self._th.is_alive())
+
+    def start(self):
+        if self.running:
+            return
+        self._stop.clear()
+        self._last = None
+        self._th = threading.Thread(target=self._loop, daemon=True, name="usage")
+        self._th.start()
+
+    def stop(self):
+        self._stop.set()
+        th = self._th
+        if th and th is not threading.current_thread():
+            th.join(2)
+        self._th = None
+        self.save()
+
+    def _loop(self):
+        try:
+            read_now(self._game_fn)                  # a primeira leitura de CPU é sempre 0: só aquece
+        except Exception:
+            pass
+        while not self._stop.wait(SAMPLE):
+            try:
+                self.sample()
+            except Exception:
+                pass
+
+    def sample(self):
+        now = time.time()
+        snap = read_now(self._game_fn)
+        dt = SAMPLE if self._last is None else now - self._last
+        if dt > SAMPLE * 3:                          # o PC dormiu: não vale pelo tempo todo
+            dt = SAMPLE
+        self._last = now
+        self.apply(snap, dt, now)
+        if now - self._saved >= SAVE_EVERY:
+            self.save()
+
+    def apply(self, snap, dt, now):
+        """Soma uma leitura nos números do dia. (Separado de `sample` para testar sem ler o PC.)"""
+        with self._lock:
+            d = self._data
+            if not d.get("since"):
+                d["since"] = now
+            today = d["days"].setdefault(_day(now), {})
+            lf = d["last_focus"]
+            gaming = snap["gaming"]
+            for exe, a in snap["apps"].items():
+                fg = exe == snap["fg"]
+                if a["ram_mb"] < MIN_MB and not fg:
+                    continue
+                r = today.setdefault(exe, {"run": 0.0, "fg": 0.0, "ram": 0.0, "cpu": 0.0, "pmax": 0,
+                                           "g": 0.0, "gram": 0.0, "gcpu": 0.0, "gfg": 0.0})
+                r["run"] += dt
+                r["ram"] += a["ram_mb"] * dt
+                r["cpu"] += a["cpu"] * dt
+                r["pmax"] = max(r["pmax"], a["n"])
+                if fg:
+                    r["fg"] += dt
+                    lf[exe] = now
+                if gaming:
+                    r["g"] += dt
+                    r["gram"] += a["ram_mb"] * dt
+                    r["gcpu"] += a["cpu"] * dt
+                    if fg:
+                        r["gfg"] += dt
+            if snap["fg"] and snap["fg"] not in today and not is_protected(snap["fg"]):
+                today[snap["fg"]] = {"run": dt, "fg": dt, "ram": 0.0, "cpu": 0.0, "pmax": 1,
+                                     "g": 0.0, "gram": 0.0, "gcpu": 0.0, "gfg": 0.0}
+                lf[snap["fg"]] = now
+            self._prune(now)
+
+    def _prune(self, now):
+        cutoff = _day(now - KEEP_DAYS * 86400)
+        d = self._data
+        for k in [k for k in d["days"] if k < cutoff]:
+            del d["days"][k]
+        for k in [k for k, t in d["last_focus"].items() if t < now - KEEP_DAYS * 86400]:
+            del d["last_focus"][k]
+
+    def save(self):
+        with self._lock:
+            path = _file()
+            try:
+                tmp = path + ".tmp"
+                with open(tmp, "w", encoding="utf-8") as f:
+                    json.dump(self._data, f, separators=(",", ":"))
+                os.replace(tmp, path)
+                self._saved = time.time()
+            except OSError:
+                pass
+
+    def data(self):
+        with self._lock:
+            return json.loads(json.dumps(self._data))
+
+    def clear(self):
+        with self._lock:
+            self._data = _empty()
+        try:
+            os.remove(_file())
+        except OSError:
+            pass
+
+    def size_kb(self):
+        try:
+            return round(os.path.getsize(_file()) / 1024)
+        except OSError:
+            return 0
+
+
+def stats(data, now, window_days=7):
+    """Junta os últimos `window_days` dias por programa.
+    -> {"apps": {exe: {fg_s, run_s, ram_avg, cpu_avg, pmax, g_s, g_ram_avg, g_cpu_avg, gfg_s, last_focus}},
+        "active_days", "observed_days", "since"}"""
+    first = _day(now - (window_days - 1) * 86400)
+    per, active = {}, set()
+    for day, apps in data.get("days", {}).items():
+        if day < first:
+            continue
+        active.add(day)
+        for exe, r in apps.items():
+            s = per.setdefault(exe, {"fg_s": 0.0, "run_s": 0.0, "ram_ms": 0.0, "cpu_ms": 0.0, "pmax": 0,
+                                     "g_s": 0.0, "g_ram_ms": 0.0, "g_cpu_ms": 0.0, "gfg_s": 0.0})
+            s["fg_s"] += r.get("fg", 0)
+            s["run_s"] += r.get("run", 0)
+            s["ram_ms"] += r.get("ram", 0)
+            s["cpu_ms"] += r.get("cpu", 0)
+            s["pmax"] = max(s["pmax"], r.get("pmax", 0))
+            s["g_s"] += r.get("g", 0)
+            s["g_ram_ms"] += r.get("gram", 0)
+            s["g_cpu_ms"] += r.get("gcpu", 0)
+            s["gfg_s"] += r.get("gfg", 0)
+    lf = data.get("last_focus", {})
+    for exe, s in per.items():
+        s["ram_avg"] = s["ram_ms"] / s["run_s"] if s["run_s"] else 0.0
+        s["cpu_avg"] = s["cpu_ms"] / s["run_s"] if s["run_s"] else 0.0
+        s["g_ram_avg"] = s["g_ram_ms"] / s["g_s"] if s["g_s"] else 0.0
+        s["g_cpu_avg"] = s["g_cpu_ms"] / s["g_s"] if s["g_s"] else 0.0
+        s["last_focus"] = lf.get(exe, 0.0)
+    since = data.get("since") or 0.0
+    return {"apps": per, "active_days": len(active), "since": since,
+            "observed_days": (now - since) / 86400 if since else 0.0}

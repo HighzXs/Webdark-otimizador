@@ -14,4 +14,6 @@ Com um jogo aberto, deixa mais leves os apps de [[mem.py]] `GROUPS` que estão f
 - Desfazer: fim do jogo, desligar, mudar regra, fechar o WebDark (`shutdown` no `_shutdown`) e na próxima abertura se foi morto (`_recover`). Retoma só o que ele pausou.
 - Spotify parou de tocar com a interface pausada: a interface volta e não pausa mais nesse jogo.
 
+`current_game()` devolve o jogo detectado (ou None) para [[usage.py]]; só enxerga jogo com o Modo game ligado.
+
 Api: `gm_state()`, `gm_set(on)`, `gm_rule(gid, rule)`, `gm_preview()`. Eventos `gm:state`, `gm:toast`. Tela: [[Modo game]].

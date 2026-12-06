@@ -220,6 +220,11 @@ def _list_services():
     return out
 
 
+def list_startup_fast():
+    """Só as chaves Run do registro (sem PowerShell, volta na hora). As recomendações usam esta."""
+    return _list_run()
+
+
 def list_startup():
     items = _list_run() + _list_folders() + _list_tasks() + _list_services()
     order = {"off": 0, "?": 1, "keep": 2}
