@@ -3,9 +3,9 @@ tags: [tela, grupo]
 id: apps
 js: web/pages2.js
 ---
-# 📦 Aplicativos (`Pages.apps`)
+# Apps (`Pages.apps`)
 
-Grupo em `web/pages6.js`. Abas em `web/pages2.js`:
+Grupo em `web/pages6.js` (abas: Programas instalados, Bloatware, Inicialização). Código em `web/pages2.js`:
 
 | Aba (id) | Objeto | Api ([[webapi.py]]) | Python ([[backend.py]]) | Eventos |
 |---|---|---|---|---|
@@ -14,3 +14,7 @@ Grupo em `web/pages6.js`. Abas em `web/pages2.js`:
 
 - **Desinstalar em lote**: fila na Api (`_uq_busy`, `_uq_skip`, `_uq_cancel`). `uninstall_and_wait` espera o desinstalador e os processos filhos (`_descendants`) e confere se a chave do registro sumiu (`regkey_exists`).
 - Categorias do bloatware na tela: `LEVEL_TITLE` (lixo / opcional / outro).
+
+## Inicialização (`start`) — `Pages.start` em pages2.js (aba de Apps desde 2026-12-04)
+Api: `start_scan`, `start_set`, `start_disable_recommended`. Python: [[startup.py]] (`list_startup`, `set_enabled`, `ADVICE`). Eventos: `start:list`, `start:bulk`.
+

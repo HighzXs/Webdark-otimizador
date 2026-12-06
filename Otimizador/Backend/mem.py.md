@@ -4,7 +4,7 @@ arquivo: mem.py
 ---
 # mem.py — memória RAM
 
-Usado pela aba Memória ([[Velocidade]]) via métodos `mem_*` da [[webapi.py]].
+Usado pela aba Memória ([[Otimização]]) via métodos `mem_*` da [[webapi.py]].
 
 | Parte | O quê |
 |---|---|
@@ -15,7 +15,7 @@ Usado pela aba Memória ([[Velocidade]]) via métodos `mem_*` da [[webapi.py]].
 | Paginação | `pagefile_info`, `pagefile_auto` (só volta ao automático; tamanho manual saiu) |
 | SvcHost (só desfazer) | `svchost_changed`, `svchost_reset` → `HKLM\SYSTEM\CurrentControlSet\Control\SvcHostSplitThresholdInKB` volta a 0x380000 |
 
-SysMain fica só em Desempenho ([[system.py]] `SYS_TWEAKS`).
+SysMain fica em Memória → Ajustes ([[system.py]] `SYS_TWEAKS`, screen "mem").
 
 ## Removido em 2026-11-15 (não dava desempenho)
 Lista de espera (`purge_standby`), liberar RAM (`trim_group`/EmptyWorkingSet), tamanho manual da paginação, ajuste do SvcHost e o cartão "Serviços que dá pra desligar". Quem usou versões antigas vê o cartão "Desfazer ajustes antigos" (Api `mem_legacy_undo`).

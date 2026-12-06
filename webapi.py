@@ -7,6 +7,8 @@ Atributos e métodos com "_" no começo não ficam visíveis para o JavaScript.
 import json
 import os
 import re
+import socket
+import subprocess
 import sys
 import threading
 import time
@@ -23,6 +25,8 @@ import regtweaks
 import cpu
 import gamecheck
 import health
+import hwcheck
+import gamemode
 import mem
 import overlay
 import risk
@@ -67,6 +71,9 @@ class Api:
         self._appx, self._progs, self._starts, self._procs = {}, {}, {}, {}   # o que a última busca achou, por id
         self._cleaners, self._dups, self._tweaks = {}, {}, {}
         self._disk_kind, self._restore_done, self._specs = "", False, None
+        self._hw = None                                       # última leitura de hardware/BIOS
+        self._frame = None                                    # moldura própria da janela (attach)
+        self._opt_running = False                             # "Otimizar tudo" rodando
         self._uq_busy, self._uq_skip, self._uq_cancel = False, threading.Event(), threading.Event()   # fila de desinstalação
         psutil.cpu_percent(interval=None)                     # a primeira leitura é sempre 0: descarta
         # vigia de temperatura (desligado até o usuário ativar na aba Segurança)
@@ -78,8 +85,7 @@ class Api:
         self._overlay, self._ov_visible, self._ov_last = None, False, None
         self._tray, self._bg_stop, self._update = None, threading.Event(), None
         self._freezer = mem.Freezer()                         # descongela o que um fechamento à força deixou parado
-        self._auto = mem.AutoFreeze(self._freezer, lambda: self._prefs.get("mem_auto") or {},
-                                    lambda msg: self._emit("mem:auto", {"msg": msg}))
+        self._gm = gamemode.GameMode(self._freezer, lambda: self._prefs, lambda: settings.save(self._prefs), self._emit)
         threading.Thread(target=self._guard_loop, daemon=True).start()
 
     # ------------------------------------------------------------------ infra
@@ -115,7 +121,8 @@ class Api:
     # ------------------------------------------------------------------ geral
     def info(self):
         return {"name": TITLE, "version": VERSION, "admin": bk.is_admin(), "drives": bk.fixed_drives(),
-                "theme": self._prefs.get("theme", {}), "history_total": bk.history_total()}
+                "theme": self._prefs.get("theme", {}), "history_total": bk.history_total(),
+                "pc": os.environ.get("COMPUTERNAME", "")}
 
     def set_theme(self, theme):
         self._prefs["theme"] = theme
@@ -167,8 +174,54 @@ class Api:
                 drives.append({"root": d, "total": total, "used": used, "free": free})
             except OSError:
                 pass
+        try:
+            io = psutil.disk_io_counters()
+            disk_io = io.read_bytes + io.write_bytes        # total desde que o PC ligou; a tela faz a conta por segundo
+        except Exception:
+            disk_io = None
         return {"cpu": psutil.cpu_percent(interval=None), "ram_pct": vm.percent, "ram_used": vm.used, "ram_total": vm.total,
-                "uptime": int(time.time() - psutil.boot_time()), "drives": drives}
+                "uptime": int(time.time() - psutil.boot_time()), "drives": drives, "disk_io": disk_io, "t": time.time()}
+
+    _dk_lock = threading.Lock()
+
+    def drive_kinds(self):
+        """Tipo de cada unidade com letra (só leitura): {"C:": {"kind": "SSD"|"NVMe"|"HDD"|"USB"|"", "model": "..."}}.
+        Um PowerShell só (Get-Partition -> Get-Disk -> Get-PhysicalDisk). Guarda depois da primeira leitura; nunca dá erro."""
+        with self._dk_lock:
+            cached = getattr(self, "_dkinds", None)
+            if cached is not None:
+                return cached
+            out = {}
+            script = (
+                "$e='SilentlyContinue'; $pd=@{}; Get-PhysicalDisk -EA $e | % { $pd[[string]$_.DeviceId]=$_ };"
+                "$dk=@{}; Get-Disk -EA $e | % { $dk[[string]$_.Number]=$_ }; $r=@{};"
+                "Get-Partition -EA $e | ? { $_.DriveLetter } | % { $n=[string]$_.DiskNumber; $d=$dk[$n]; $p=$pd[$n];"
+                " $r[[string]$_.DriveLetter]=@{media=[string]$p.MediaType;"
+                " bus=[string]$(if($d){$d.BusType}else{$p.BusType}); model=[string]$(if($d){$d.FriendlyName}else{$p.FriendlyName})} };"
+                "$r | ConvertTo-Json -Compress")
+            try:
+                raw = json.loads(bk.ps(script, timeout=40) or "{}")
+                for letter, v in (raw.items() if isinstance(raw, dict) else []):
+                    v = v if isinstance(v, dict) else {}
+                    bus, media = str(v.get("bus") or "").upper(), str(v.get("media") or "").upper()
+                    kind = ("NVMe" if bus == "NVME" else "USB" if bus == "USB" else
+                            "SSD" if media == "SSD" else "HDD" if media == "HDD" else "")
+                    out[f"{str(letter).upper()[:1]}:"] = {"kind": kind, "model": str(v.get("model") or "").strip()}
+            except Exception:
+                pass
+            self._dkinds = out
+            return out
+
+    def ping(self):
+        """Atraso até a internet em ms: tempo para abrir uma conexão TCP com o DNS da Cloudflare (1.1.1.1:443).
+        Não precisa de administrador nem de programa externo. None = sem resposta em 1,5 s."""
+        t0 = time.perf_counter()
+        try:
+            with socket.create_connection(("1.1.1.1", 443), timeout=1.5):
+                pass
+        except OSError:
+            return None
+        return round((time.perf_counter() - t0) * 1000)
 
     def specs(self):
         """Ficha técnica do PC. O PowerShell leva alguns segundos: roda em thread, guarda o resultado e avisa a tela."""
@@ -195,6 +248,49 @@ class Api:
             self._emit("specs", self._specs)
 
         self._thread(work)
+
+    def hw_scan(self):
+        """Lê hardware e BIOS (só leitura) e avisa a tela. Se já tem leitura guardada, manda ela na hora e atualiza."""
+        if self._hw:
+            self._emit("hw:state", self._hw)
+
+        def work():
+            data = hwcheck.read()
+            try:
+                data["laptop"] = data.get("laptop") or psutil.sensors_battery() is not None   # notebook: sem XMP nem Resizable BAR na BIOS
+            except Exception:
+                data["laptop"] = False
+            self._hw = data
+            self._emit("hw:state", self._hw)
+
+        self._thread(work)
+
+    def hw_save_report(self, checks):
+        """Salva o relatório de hardware e BIOS num .txt escolhido pelo usuário."""
+        if not self._window:
+            return {"ok": False, "msg": "Janela indisponível."}
+        try:
+            text = hwcheck.report_text(self._hw or {}, checks or [])
+            picked = self._window.create_file_dialog(webview.SAVE_DIALOG, save_filename="WebDark - hardware e BIOS.txt",
+                                                     file_types=("Texto (*.txt)",))
+            if not picked:
+                return {"ok": False, "msg": ""}
+            path = picked if isinstance(picked, str) else picked[0]
+            with open(path, "w", encoding="utf-8-sig", newline="") as f:
+                f.write(text)
+            return {"ok": True, "path": path}
+        except Exception as e:
+            return {"ok": False, "msg": f"Não consegui salvar: {e}"}
+
+    def bios_reboot(self):
+        """Reinicia o PC direto na tela da BIOS/UEFI. Não muda nada nela."""
+        if not bk.is_admin() or ((self._hw or {}).get("bios") or {}).get("mode") != "UEFI":
+            return False
+        try:
+            subprocess.Popen(["shutdown", "/r", "/fw", "/t", "5"], creationflags=bk.CREATE_NO_WINDOW)
+            return True
+        except Exception:
+            return False
 
     def quick_clean(self):
         def work():
@@ -376,9 +472,36 @@ class Api:
                 pass
 
     # --------------------------------------------------- bandeja, segundo plano, janela
-    def attach(self, window):
+    def attach(self, window, frame=None):
         self._window = window
+        self._frame = frame                                   # winframe.Frame: moldura própria (janela sem a barra do Windows)
         window.events.closing += self._on_closing
+
+    # botões e bordas da moldura própria (web/index.html: .winctl e .grip)
+    def win_min(self):
+        self._window.minimize()
+
+    def win_max(self):
+        """Maximiza ou volta ao tamanho anterior. Devolve True se ficou maximizada."""
+        return bool(self._frame and self._frame.toggle_max())
+
+    def win_close(self):
+        """Mesmo caminho do X do Windows: vai para a bandeja ou pergunta, se for o caso."""
+        if self._on_closing():                 # já desligou tudo (_shutdown); o closing de novo passa direto (_quitting)
+            try:
+                self._window.destroy()
+            finally:
+                threading.Timer(2.0, lambda: os._exit(0)).start()
+
+    def win_rect(self):
+        r = self._frame.rect() if self._frame else None
+        return {"x": r[0], "y": r[1], "w": r[2], "h": r[3], "max": self._frame.maximized} if r else None
+
+    def win_place(self, x, y, w, h):
+        """A página arrasta uma borda e manda a posição nova (em pixels da tela)."""
+        if self._frame:
+            self._frame.forget_max()
+            self._frame.place(x, y, w, h)
 
     def _on_closing(self):
         if self._quitting:
@@ -397,12 +520,14 @@ class Api:
     def _shutdown(self):
         self._quitting = True
         try:
+            self._gm.shutdown()                                # Modo game desfaz o que fez
             self._freezer.shutdown()                           # nada fica congelado depois que o WebDark fecha
             self._guard.restore()
             self._sensor.stop()
             if self._tray:
                 self._tray.stop()
         finally:
+            netopt.netmon_stop()                   # medidor de rede por app (netmon.py), se estiver ligado
             self._bg_stop.set()
             if self._overlay is not None:          # a janelinha escondida manteria o programa vivo
                 try:
@@ -578,6 +703,14 @@ class Api:
     def net_apps(self):
         return netopt.net_apps()
 
+    def net_rate(self):
+        """Bytes recebidos e enviados até agora, por placa de rede real, e a hora. A aba Conexão calcula a velocidade."""
+        return netopt.net_rate()
+
+    def net_top(self):
+        """Apps que mais usam a rede agora: bytes por segundo com administrador (netmon.py), conexões abertas sem."""
+        return netopt.net_top(bk.is_admin())
+
     def net_limit(self, app, kbytes):
         denied = self._need_admin()
         if denied:
@@ -662,7 +795,8 @@ class Api:
                 on = bool(t.is_on())
             except Exception:
                 on = False
-            out.append({"key": t.key, "name": t.name, "desc": t.desc, "on": on, "privacy": t.privacy})
+            out.append({"key": t.key, "name": t.name, "desc": t.desc, "on": on, "privacy": t.privacy,
+                        "screen": t.screen, "group": t.group, "risk": t.risk})
         return out
 
     def tweak_set(self, key, on):
@@ -686,13 +820,21 @@ class Api:
                 if t.legacy and not on:
                     continue
                 items.append({"key": t.key, "name": t.name, "desc": t.desc, "on": bool(on), "available": on is not None,
-                              "warning": system.warning_text(t, kind), "group": "Serviços"})
+                              "warning": system.warning_text(t, kind), "group": t.group, "reboot": t.reboot,
+                              "screen": t.screen, "risk": t.risk})
             for t in regtweaks.REG_TWEAKS:
+                if t.only_if is not None:
+                    try:
+                        if not t.only_if():
+                            continue
+                    except Exception:
+                        pass
                 on = regtweaks.state(t)
                 if t.legacy and not on:
                     continue
                 items.append({"key": t.key, "name": t.name, "desc": t.desc, "on": bool(on), "available": on is not None,
-                              "warning": regtweaks.warning_text(t), "group": t.group, "reboot": t.reboot})
+                              "warning": regtweaks.warning_text(t, kind), "group": t.group, "reboot": t.reboot,
+                              "screen": t.screen, "risk": t.risk})
             self._emit("sys:state", {"items": items, "kind": kind, "trim": system.trim_status()})
 
         self._thread(work)
@@ -706,13 +848,80 @@ class Api:
 
         def work():
             note = ""
-            if on and not self._restore_done:
-                ok, note = bk.create_restore_point("WebDark - antes de ajustes de sistema")
-                self._restore_done = ok
-            ok, msg = regtweaks.apply(rt, bool(on)) if rt else system.apply_tweak(t, bool(on))
-            if ok and rt and rt.reboot:
-                note = (note + "  " if note else "") + "Reinicie o PC para valer."
+            try:
+                if on and not self._restore_done:
+                    ok, note = bk.create_restore_point("WebDark - antes de ajustes de sistema")
+                    self._restore_done = ok
+                ok, msg = regtweaks.apply(rt, bool(on)) if rt else system.apply_tweak(t, bool(on))
+                if ok and t.reboot:
+                    note = (note + "  " if note else "") + "Reinicie o PC para valer."
+            except Exception as e:                      # a tela espera este evento: responde mesmo com erro
+                ok, msg = False, str(e)[:200] or "Erro inesperado."
             self._emit("sys:applied", {"key": key, "on": bool(on), "ok": ok, "msg": msg, "note": note})
+
+        self._thread(work)
+        return True
+
+    def optimize_all(self):
+        """Otimizar tudo: liga, um por um, os ajustes SEM risco (risk == "") que estão desligados.
+        Ajustes de risco médio ou alto nunca entram. Sem administrador, só os do usuário (HKCU).
+        Antes do primeiro ajuste de sistema cria um ponto de restauração.
+        Eventos: opt:progress {i, n, name} e opt:done {applied, failed, reboot, admin, note}."""
+        if self._opt_running:
+            return False
+        self._opt_running = True
+        admin = bk.is_admin()
+
+        def work():
+            try:
+                todo = []                                     # (tipo, ajuste)
+                for t in tweaks.make_tweaks():
+                    if t.risk:
+                        continue
+                    try:
+                        if not t.is_on():
+                            todo.append(("user", t))
+                    except Exception:
+                        pass
+                if admin:
+                    states = system.service_states()
+                    for t in system.SYS_TWEAKS:
+                        if not t.risk and not t.legacy and system.tweak_state(t, states) is False:
+                            todo.append(("sys", t))
+                    for t in regtweaks.REG_TWEAKS:
+                        if t.risk or t.legacy:
+                            continue
+                        if t.only_if is not None:
+                            try:
+                                if not t.only_if():
+                                    continue
+                            except Exception:
+                                pass
+                        if regtweaks.state(t) is False:
+                            todo.append(("reg", t))
+                n, note = len(todo), ""
+                if any(k != "user" for k, _ in todo) and not self._restore_done:
+                    self._emit("opt:progress", {"i": 0, "n": n, "name": "Criando um ponto de restauração"})
+                    ok, note = bk.create_restore_point("WebDark - antes de Otimizar tudo")
+                    self._restore_done = ok
+                applied, failed, reboot = [], [], False
+                for i, (kind, t) in enumerate(todo, 1):
+                    self._emit("opt:progress", {"i": i, "n": n, "name": t.name})
+                    try:
+                        if kind == "user":
+                            t.apply(True)
+                            ok, msg = True, ""
+                        elif kind == "reg":
+                            ok, msg = regtweaks.apply(t, True)
+                        else:
+                            ok, msg = system.apply_tweak(t, True)
+                    except Exception as e:
+                        ok, msg = False, str(e)
+                    (applied if ok else failed).append({"key": t.key, "name": t.name, "msg": msg})
+                    reboot = reboot or (ok and bool(getattr(t, "reboot", False)))
+                self._emit("opt:done", {"applied": applied, "failed": failed, "reboot": reboot, "admin": admin, "note": note})
+            finally:
+                self._opt_running = False
 
         self._thread(work)
         return True
@@ -812,21 +1021,10 @@ class Api:
     # --------------------------------------------------------------- memória
     def mem_scan(self):
         """Rápido: RAM agora, programas abertos da lista e o congelar sozinho."""
-        return {"ram": mem.ram_info(), "groups": mem.group_rows(self._freezer.state()), "auto": self.mem_auto_get()}
+        return {"ram": mem.ram_info(), "groups": mem.group_rows(self._freezer.state())}
 
     def mem_groups(self):
         return self.mem_scan()
-
-    def mem_auto_get(self):
-        cfg = self._prefs.get("mem_auto") or {}
-        return {"on": bool(cfg.get("on")), "groups": [g for g in cfg.get("groups", []) if g in mem.GROUPS],
-                "options": [{"id": g, "label": v[0], "warn": v[4]} for g, v in mem.GROUPS.items() if v[3]], **self._auto.status()}
-
-    def mem_auto_set(self, on, groups):
-        ids = [g for g in (groups or []) if g in mem.GROUPS and mem.GROUPS[g][3]]
-        self._prefs["mem_auto"] = {"on": bool(on), "groups": ids}
-        settings.save(self._prefs)
-        return self.mem_auto_get()
 
     def mem_deep(self):
         """Mais lento (PowerShell): arquivo de paginação e o que versões antigas mudaram. Responde no evento mem:deep."""
@@ -844,6 +1042,19 @@ class Api:
 
     def mem_unfreeze(self, gid=None):
         return self._freezer.unfreeze(gid or None)
+
+    # --------------------------------------------------------------- Modo game
+    def gm_state(self):
+        return self._gm.state()
+
+    def gm_set(self, on):
+        return self._gm.set_on(bool(on))
+
+    def gm_rule(self, gid, rule):
+        return self._gm.set_rule(gid, rule)
+
+    def gm_preview(self):
+        return self._gm.preview()
 
     def mem_pagefile_auto(self):
         denied = self._need_admin()
@@ -868,13 +1079,47 @@ class Api:
     # --------------------------------------------------------------- limpeza
     def clean_list(self):
         def work():
-            cleaners = bk.make_cleaners()
-            self._cleaners = {c.key: c for c in cleaners}
-            self._emit("cl:list", [{"key": c.key, "name": c.name, "desc": c.desc, "admin": c.admin, "default": c.default,
-                                    "warn": c.warn} for c in cleaners])
-            for c in cleaners:
-                self._emit("cl:size", {"key": c.key, "size": bk.measure(c)})
-            self._emit("cl:sized", True)
+            # cl:sized sai sempre (finally): a tela de espera da Limpeza só fecha com ele, mesmo se algo falhar no meio
+            try:
+                cleaners = bk.make_cleaners()
+                self._cleaners = {c.key: c for c in cleaners}
+                self._emit("cl:list", [{"key": c.key, "name": c.name, "desc": c.desc, "admin": c.admin, "default": c.default,
+                                        "warn": c.warn} for c in cleaners])
+                # cl:progress: item atual, pasta sendo lida e contadores. Porcentagem = itens prontos + caminhos prontos do item atual.
+                n = len(cleaners)
+                st = {"done": 0, "frac": 0.0, "key": "", "name": "", "path": "", "dirs": 0, "files": 0, "bytes": 0}
+                last = [0.0]
+
+                def snap():
+                    return {"done": st["done"], "total": n, "pct": min(100, int((st["done"] + st["frac"]) * 100 / n)) if n else 100,
+                            "key": st["key"], "name": st["name"], "path": st["path"],
+                            "dirs": st["dirs"], "files": st["files"], "bytes": st["bytes"]}
+
+                def tick(force=False):
+                    now = time.monotonic()
+                    if force or now - last[0] >= 0.066:          # no máximo ~15 avisos por segundo
+                        last[0] = now
+                        self._emit("cl:progress", snap())
+
+                def prog(d, nf, nb, is_dir=True):
+                    st["path"] = d
+                    st["dirs"] += is_dir
+                    st["files"] += nf
+                    st["bytes"] += nb
+                    tick()
+
+                def step(k, total):
+                    st["frac"] = k / total if total else 1.0
+                    tick()
+
+                for i, c in enumerate(cleaners):
+                    st.update(done=i, frac=0.0, key=c.key, name=c.name, path="")
+                    tick(True)
+                    self._emit("cl:size", {"key": c.key, "size": bk.measure(c, progress=prog, step=step)})
+                st.update(done=n, frac=0.0, key="", name="", path="")
+                tick(True)
+            finally:
+                self._emit("cl:sized", True)
 
         self._thread(work)
 
@@ -956,10 +1201,46 @@ class Api:
         ev = self._new_cancel("dirs")
 
         def work():
-            items = bk.scan_children(path, ev)
-            if not ev.is_set():
-                self._emit("dirs:list", {"path": path, "items": [{"name": n, "path": p, "size": s, "dir": d}
-                                                                  for n, p, s, d in items[:300]]})
+            # dirs:progress: pasta sendo lida, contadores e porcentagem pelos itens diretos de `path` já medidos.
+            # Os avisos vêm de até 8 threads: a trava junta os contadores e segura o ritmo em ~15 por segundo.
+            st = {"done": 0, "total": 0, "cur": "", "dirs": 0, "files": 0, "bytes": 0}
+            lock, last = threading.Lock(), [0.0]
+
+            def tick(force=False):
+                now = time.monotonic()
+                if ev.is_set() or (not force and now - last[0] < 0.066):
+                    return None
+                last[0] = now
+                return {"root": path, "path": st["cur"], "done": st["done"], "total": st["total"],
+                        "pct": int(st["done"] * 100 / st["total"]) if st["total"] else 0,
+                        "dirs": st["dirs"], "files": st["files"], "bytes": st["bytes"]}
+
+            def prog(d, nf, nb, is_dir=True):
+                with lock:
+                    st["cur"] = d
+                    st["dirs"] += is_dir
+                    st["files"] += nf
+                    st["bytes"] += nb
+                    p = tick()
+                if p:
+                    self._emit("dirs:progress", p)
+
+            def step(k, total):
+                # as threads terminam fora de ordem: a contagem só anda para a frente (o 100% não volta para 98%)
+                with lock:
+                    st["done"], st["total"] = max(st["done"], k), total
+                    p = tick(k == total)
+                if p:
+                    self._emit("dirs:progress", p)
+
+            # dirs:list sai sempre (finally), mesmo se algo falhar: a tela de espera de Pastas só fecha com ele
+            items = []
+            try:
+                items = bk.scan_children(path, ev, prog, step)
+            finally:
+                if not ev.is_set():
+                    self._emit("dirs:list", {"path": path, "items": [{"name": n, "path": p, "size": s, "dir": d}
+                                                                      for n, p, s, d in items[:300]]})
 
         self._thread(work)
 

@@ -8,6 +8,8 @@ Emitidos em [[webapi.py]] por `self._emit(...)`. Escutados com `on("evento", fn)
 | Prefixo | Tela dona | Eventos | JS |
 |---|---|---|---|
 | `summary`, `clean:*`, `specs` | home | `summary`, `clean:step`, `clean:done`, `clean:freed`, `specs` | pages.js ([[Início]]) |
+| `hw:*` | (sem dono; a tela confere se `#hwbox`/`#hwsteps` existem) | `hw:state` (dados de `hwcheck.read()`) | pagesbios.js ([[Hardware e BIOS]]) |
+| `opt:*` | (sem dono; o Início confere se a tela existe) | `opt:progress` {i, n, name}, `opt:done` {applied, failed, reboot, admin, note} | pages.js ([[Início]], Otimizar tudo) |
 | `scan:*` | files | `scan:progress`, `scan:done` | pages.js (Arquivos grandes) |
 | `cl:*` | clean | `cl:list`, `cl:size`, `cl:sized`, `cl:step`, `cl:log`, `cl:done`, `cl:dism_done` | pages3.js (Limpeza) |
 | `dirs:*` | dirs | `dirs:list` | pages3.js |
@@ -18,9 +20,10 @@ Emitidos em [[webapi.py]] por `self._emit(...)`. Escutados com `on("evento", fn)
 | `start:*` | start | `start:list`, `start:bulk` | pages2.js |
 | `proc:*` | proc | (sem evento, resposta direta) | pages2.js |
 | `health:*` | health | `health:disks`, `health:diag`, `health:upd`, `health:log`, `health:repair_done` | pages4.js |
-| `sys:*`, `perf:*` | perf | `sys:state`, `sys:applied`, `perf:clock`, `perf:log`, `perf:opt_done` | pages4.js |
+| `sys:*` | (sem dono: desenha só se uma tela de ajustes está aberta) | `sys:state`, `sys:applied` | pagestweaks.js |
+| `perf:*` | `["power", "storage"]` (dono pode ser lista) | `perf:clock` (pages4.js), `perf:log`, `perf:opt_done` (pagestweaks.js, Armazenamento) | pages4.js, pagestweaks.js |
 | `sec:*` | security | `sec:cfg`, `sec:tick` | pages5.js |
-| `mem:*` | mem | `mem:deep`, `mem:auto` | pagesmem.js ([[Velocidade]]) |
+| `mem:*` | mem | `mem:deep`, `mem:auto` | pagesmem.js ([[Otimização]]) |
 | `net:*` | net | `net:dns`, `net:dns_progress`, `net:drivers`, `net:drvupd`, `net:log`, `net:repair_done` | pagesnet.js |
 | (sem dono) | global | `error`, `confirm_close`, `update:available`, `update:progress`, `update:failed` | core.js / pages5.js |
 

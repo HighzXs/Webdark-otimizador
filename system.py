@@ -34,42 +34,147 @@ class SysTweak:
     what: str                 # o que muda de verdade
     risks: str                # o que pode dar errado
     on_modes: dict            # serviço -> tipo de inicialização quando o ajuste está LIGADO
-    off_modes: dict           # serviço -> tipo de inicialização ao DESFAZER
+    off_modes: dict           # serviço -> tipo de inicialização ao DESFAZER quando não há nada guardado
     on_ok: tuple              # tipos de inicialização que contam como "ajuste aplicado"
     stop_on: bool = True      # parar o serviço agora ao aplicar
     start_off: tuple = ()     # serviços para iniciar ao desfazer
     hdd_warning: str = ""     # aviso extra se o disco do sistema for HD
     legacy: bool = False      # saiu do app: só aparece se estiver aplicado, para dar pra desfazer
+    group: str = "Serviços"   # grupo dentro da aba
+    screen: str = ""          # aba da interface: fps, input, system, mem, net, storage, privacy
+    risk: str = ""            # "", "medio" ou "alto"
+    reboot: bool = False      # só vale depois de reiniciar o PC
 
+
+_TEL, _SVC, _PROG = "Telemetria e anúncios", "Serviços", "Programas instalados"
+_DESFAZ = " Desfazer volta ao modo de início que o serviço tinha antes."
 
 SYS_TWEAKS = [
     SysTweak(
-        "telemetry", "Reduzir telemetria do Windows (privacidade)",
-        "Coloca DiagTrack e dmwappushservice em Manual: o Windows para de enviar dados de uso em segundo plano.",
-        "Os serviços DiagTrack (Experiências do Usuário Conectado) e dmwappushservice passam para Manual e são parados.",
-        "Reduz, mas não zera a telemetria (isso só por política de grupo no Windows Pro). Pode atrapalhar "
-        "relatórios de erro, o Hub de Feedback e alguns recursos do programa Insider. O Windows pode religar "
-        "esses serviços depois de uma atualização grande.",
-        {"DiagTrack": "Manual", "dmwappushservice": "Manual"},
-        {"DiagTrack": "Automatic", "dmwappushservice": "Manual"},
-        ("Manual", "Disabled"), True, ("DiagTrack",)),
+        "telemetry", "Desativar serviço DiagTrack",
+        "O serviço de telemetria do Windows (Experiências do Usuário Conectado) para de enviar dados de uso em segundo plano.",
+        "O serviço DiagTrack é desativado e parado." + _DESFAZ,
+        "Pode atrapalhar relatórios de erro, o Hub de Feedback e alguns recursos do programa Insider. "
+        "O Windows pode religar esse serviço depois de uma atualização grande.",
+        {"DiagTrack": "Disabled"}, {"DiagTrack": "Automatic"}, ("Manual", "Disabled"), True, ("DiagTrack",),
+        group=_TEL, screen="privacy"),
+    SysTweak(
+        "wappush", "Desativar o serviço de mensagens push (dmwappushservice)",
+        "Desliga o serviço que ajudava a levar dados de telemetria e mensagens de operadora ao Windows.",
+        "O serviço dmwappushservice é desativado e parado." + _DESFAZ,
+        "Quase nenhum risco. Só afeta recursos de mensagens WAP de operadora, que quase ninguém usa.",
+        {"dmwappushservice": "Disabled"}, {"dmwappushservice": "Manual"}, ("Disabled",),
+        group=_TEL, screen="privacy"),
     SysTweak(
         "sysmain", "Desligar SysMain (Superfetch)",
         "Útil em SSD: o serviço pré-carrega programas na memória e gasta disco/RAM à toa.",
-        "O serviço SysMain é desativado e parado.",
+        "O serviço SysMain é desativado e parado." + _DESFAZ,
         "Alguns programas podem abrir um pouco mais devagar na primeira vez, e o PC pode demorar mais para "
         "'esquentar' depois de ligar. Em HD isso costuma deixar o PC visivelmente MAIS LENTO.",
         {"SysMain": "Disabled"}, {"SysMain": "Automatic"}, ("Disabled",), True, ("SysMain",),
         "SEU DISCO É UM HD. Em HD o SysMain ajuda, e desligar tende a deixar o PC mais lento. "
-        "Só continue se tiver certeza."),
+        "Só continue se tiver certeza.", group="Memória", screen="mem", risk="medio"),
     SysTweak(
-        "wsearch", "Indexação do Windows Search pausada (ajuste antigo)",
-        "Versões antigas do WebDark ofereciam isto. Em SSD não deixa o PC mais rápido e a busca do Windows fica lenta "
-        "ou para de achar arquivos. Desligue este interruptor para voltar ao normal.",
-        "O serviço WSearch (Windows Search) é desativado e parado.",
+        "wsearch", "Desativar Windows Search",
+        "Para a indexação do Windows Search. Menos uso de disco e de CPU em segundo plano, ao custo de uma busca mais lenta.",
+        "O serviço WSearch (Windows Search) é desativado e parado." + _DESFAZ,
         "A busca do menu Iniciar e do Explorador de Arquivos fica bem mais lenta e pode deixar de achar "
-        "conteúdo de arquivos e e-mails. A busca do Outlook também pode parar de funcionar.",
-        {"WSearch": "Disabled"}, {"WSearch": "Automatic"}, ("Disabled",), True, ("WSearch",), legacy=True),
+        "conteúdo de arquivos e e-mails. A busca do Outlook também pode parar de funcionar. Em SSD o ganho de "
+        "desempenho é pequeno.",
+        {"WSearch": "Disabled"}, {"WSearch": "Automatic"}, ("Disabled",), True, ("WSearch",),
+        group=_SVC, screen="privacy", risk="alto"),
+    SysTweak(
+        "remote_reg", "Desativar o Registro remoto",
+        "Impede que outros PCs da rede leiam ou mudem o registro do seu Windows.",
+        "O serviço RemoteRegistry é desativado e parado." + _DESFAZ,
+        "Quase nenhum risco em PC de casa. Ferramentas de administração de rede de empresa que usam o registro remoto deixam de funcionar.",
+        {"RemoteRegistry": "Disabled"}, {"RemoteRegistry": "Manual"}, ("Disabled",), group=_SVC, screen="privacy"),
+    SysTweak(
+        "wer", "Desativar o Relatório de Erros do Windows",
+        "O Windows deixa de montar e enviar relatórios quando um programa trava.",
+        "O serviço WerSvc é desativado e parado." + _DESFAZ,
+        "Você perde os relatórios de falha que ajudam a achar o motivo de travadas. Alguns programas e o Windows "
+        "deixam de oferecer 'procurar solução para o problema'.",
+        {"WerSvc": "Disabled"}, {"WerSvc": "Manual"}, ("Disabled",), group=_SVC, screen="privacy", risk="medio"),
+    SysTweak(
+        "spooler", "Desativar a fila de impressão",
+        "Para o serviço que cuida das impressoras. Ele já foi alvo de falhas graves de segurança.",
+        "O serviço Spooler (Fila de Impressão) é desativado e parado." + _DESFAZ,
+        "A IMPRESSORA PARA DE FUNCIONAR: nenhum documento imprime, nem em PDF pela impressora virtual do Windows, "
+        "e as impressoras somem da lista. Só desligue se você não imprime.",
+        {"Spooler": "Disabled"}, {"Spooler": "Automatic"}, ("Disabled",), True, ("Spooler",),
+        group=_SVC, screen="privacy", risk="alto"),
+    SysTweak(
+        "fax", "Desativar o serviço de Fax",
+        "Para o serviço de fax do Windows, que quase ninguém usa.",
+        "O serviço Fax é desativado e parado." + _DESFAZ,
+        "Quase nenhum risco. Só afeta quem ainda envia fax por modem.",
+        {"Fax": "Disabled"}, {"Fax": "Manual"}, ("Disabled",), group=_SVC, screen="privacy", risk="medio"),
+    SysTweak(
+        "retaildemo", "Desativar o modo demonstração de loja",
+        "Desliga o serviço usado só em PCs de vitrine de loja.",
+        "O serviço RetailDemo é desativado e parado." + _DESFAZ,
+        "Nenhum risco em PC de uso normal.",
+        {"RetailDemo": "Disabled"}, {"RetailDemo": "Manual"}, ("Disabled",), group=_SVC, screen="privacy"),
+    SysTweak(
+        "maps", "Desativar o serviço de Mapas baixados",
+        "Para o serviço que baixa e atualiza mapas offline do Windows.",
+        "O serviço MapsBroker é desativado e parado." + _DESFAZ,
+        "Os mapas offline do app Mapas deixam de atualizar. Nenhum outro efeito para quem não usa o app Mapas.",
+        {"MapsBroker": "Disabled"}, {"MapsBroker": "Automatic"}, ("Disabled",), group=_SVC, screen="privacy"),
+    SysTweak(
+        "geo", "Desativar o serviço de localização",
+        "Para o serviço que informa onde o PC está (Wi-Fi e GPS) aos programas.",
+        "O serviço lfsvc (Geolocalização) é desativado e parado." + _DESFAZ,
+        "Programas que usam a sua localização (clima, Mapas, 'Encontrar meu dispositivo') deixam de saber onde o PC está "
+        "e podem pedir para você escolher a cidade na mão.",
+        {"lfsvc": "Disabled"}, {"lfsvc": "Manual"}, ("Disabled",), group=_SVC, screen="privacy", risk="medio"),
+    SysTweak(
+        "scard", "Colocar o serviço de cartão inteligente sob demanda",
+        "O serviço de leitor de cartão inteligente só liga quando algum programa pedir, em vez de ficar disponível sempre.",
+        "O serviço SCardSvr passa para Manual." + _DESFAZ,
+        "Quase nenhum risco. Quem usa certificado digital em cartão ou token pode precisar ligar o serviço na mão uma vez.",
+        {"SCardSvr": "Manual"}, {"SCardSvr": "Manual"}, ("Manual", "Disabled"), False, (),
+        group=_SVC, screen="privacy"),
+    SysTweak(
+        "dusm", "Colocar o serviço de uso de dados sob demanda",
+        "O serviço que conta quanto de internet você usou por rede só liga quando preciso.",
+        "O serviço DusmSvc passa para Manual." + _DESFAZ,
+        "O contador de uso de dados em Configurações pode ficar sem alguns números. Vale depois de reiniciar o PC.",
+        {"DusmSvc": "Manual"}, {"DusmSvc": "Automatic"}, ("Manual", "Disabled"), False, (),
+        group=_SVC, screen="privacy", reboot=True),
+    SysTweak(
+        "netbios", "Colocar o NetBIOS sobre TCP/IP sob demanda",
+        "O serviço do protocolo antigo NetBIOS só liga quando preciso, em vez de ficar ligado.",
+        "O serviço lmhosts (Auxiliar NetBIOS sobre TCP/IP) passa para Manual." + _DESFAZ,
+        "Compartilhamento de arquivos e impressoras com PCs e aparelhos antigos da rede (como impressoras e NAS velhos) "
+        "pode deixar de achar os nomes dos computadores. Vale a partir do próximo início do PC.",
+        {"lmhosts": "Manual"}, {"lmhosts": "Automatic"}, ("Manual", "Disabled"), False, (),
+        group=_SVC, screen="privacy", risk="medio"),
+    SysTweak(
+        "fileshare", "Colocar o compartilhamento de arquivos sob demanda",
+        "O serviço que deixa outros PCs da rede acessarem suas pastas compartilhadas só liga quando preciso.",
+        "O serviço LanmanServer (Servidor) passa para Manual." + _DESFAZ,
+        "Pastas e impressoras compartilhadas com outros PCs, e o acesso por \\\\nome-do-pc, podem deixar de funcionar "
+        "até o serviço ligar. Vale a partir do próximo início do PC.",
+        {"LanmanServer": "Manual"}, {"LanmanServer": "Automatic"}, ("Manual", "Disabled"), False, (),
+        group=_SVC, screen="privacy", risk="medio"),
+    SysTweak(
+        "edge_update", "Colocar a atualização do Edge sob demanda",
+        "Os serviços de atualização do Microsoft Edge deixam de ficar sempre prontos em segundo plano.",
+        "Os serviços edgeupdate e edgeupdatem passam para Manual." + _DESFAZ,
+        "O Edge ainda se atualiza quando é aberto, mas pode demorar mais para receber correções de segurança.",
+        {"edgeupdate": "Manual", "edgeupdatem": "Manual"}, {"edgeupdate": "Automatic", "edgeupdatem": "Manual"},
+        ("Manual", "Disabled"), False, (), group=_PROG, screen="privacy", risk="medio"),
+    SysTweak(
+        "xbox_demand", "Colocar os serviços do Xbox sob demanda",
+        "Os serviços de login e jogos salvos do Xbox só ligam quando um jogo da Microsoft pedir.",
+        "Os serviços XblAuthManager, XblGameSave e XboxNetApiSvc passam para Manual. O serviço do controle (XboxGipSvc) não é mexido."
+        + _DESFAZ,
+        "Game Pass, Xbox e controle continuam funcionando: os serviços ligam sozinhos quando precisam.",
+        {"XblAuthManager": "Manual", "XblGameSave": "Manual", "XboxNetApiSvc": "Manual"},
+        {"XblAuthManager": "Manual", "XblGameSave": "Manual", "XboxNetApiSvc": "Manual"}, ("Manual", "Disabled"), False, (),
+        group="Jogos", screen="fps"),
 ]
 
 
@@ -90,31 +195,72 @@ def tweak_state(t, states):
     return all(states[n][0] in t.on_ok for n in present)
 
 
+_RISK_LINE = {"alto": "RISCO ALTO.", "medio": "RISCO MÉDIO."}
+
+
 def warning_text(t, disk_kind):
     txt = (f"{t.name}\n\n"
            f"O QUE FAZ:\n{t.what}\n\n"
            f"O QUE PODE DAR ERRADO:\n{t.risks}\n\n"
-           "COMO DESFAZER: desligue este mesmo interruptor.")
+           "COMO DESFAZER: clique em Desfazer neste mesmo ajuste.")
     if t.hdd_warning and disk_kind == "HDD":
         txt += f"\n\nATENÇÃO: {t.hdd_warning}"
-    return txt + "\n\nQuer mesmo continuar?"
+    if t.reboot:
+        txt += "\n\nPrecisa reiniciar o PC para valer."
+    txt += "\n\nQuer mesmo continuar?"
+    return (_RISK_LINE[t.risk] + "\n\n" + txt) if t.risk in _RISK_LINE else txt
+
+
+_MODE_LABEL = {3: "Manual", 4: "Disabled"}
 
 
 def apply_tweak(t, on):
-    """-> (ok, mensagem). Precisa de administrador."""
-    modes = t.on_modes if on else t.off_modes
+    """-> (ok, mensagem). Precisa de administrador.
+
+    Ao aplicar, guarda o tipo de início de cada serviço (em services.json, o mesmo do svcopt.py) se ainda não estiver guardado.
+    Ao desfazer, volta ao que estava guardado (inclusive automático atrasado) e só usa off_modes se não houver nada."""
+    import svcopt
+    orig = svcopt._load_orig()
+    added = []
     lines = []
-    for name, mode in modes.items():
+    for name, mode in (t.on_modes if on else t.off_modes).items():
+        cur = svcopt._read(name)
+        if cur is None:
+            continue                      # o serviço não existe neste Windows
         n = _q(name)
-        lines.append(f"Set-Service -Name '{n}' -StartupType {mode} -ErrorAction Stop")
-        if on and t.stop_on:
-            lines.append(f"Stop-Service -Name '{n}' -Force -ErrorAction SilentlyContinue")
-        if not on and name in t.start_off:
-            lines.append(f"Start-Service -Name '{n}' -ErrorAction SilentlyContinue")
-    script = ("try { " + "; ".join(lines) + "; 'OK' } catch { 'FAIL|' + $_.Exception.Message }")
-    out = bk.ps(script, timeout=90).strip()
+        if on:
+            if name not in orig and _MODE_LABEL.get(cur[0]) not in t.on_ok:
+                orig[name] = {"start": cur[0], "delayed": cur[1]}
+                added.append(name)
+            lines.append(f"Set-Service -Name '{n}' -StartupType {mode} -ErrorAction Stop")
+            if t.stop_on:
+                lines.append(f"Stop-Service -Name '{n}' -Force -ErrorAction SilentlyContinue")
+        else:
+            prev = orig.get(name)
+            if prev:
+                m = "delayed-auto" if prev["start"] == 2 and prev.get("delayed") else svcopt._START_TO_SC.get(prev["start"], "demand")
+                ok, msg = svcopt._sc_config(name, m)
+                if not ok:
+                    return False, msg[:200] or "Falhou."
+                orig.pop(name, None)
+            else:
+                lines.append(f"Set-Service -Name '{n}' -StartupType {mode} -ErrorAction Stop")
+            if name in t.start_off:
+                lines.append(f"Start-Service -Name '{n}' -ErrorAction SilentlyContinue")
+    if added:
+        svcopt._save_orig(orig)           # antes de mexer, para o original não se perder
+    out = "OK"
+    if lines:
+        script = ("try { " + "; ".join(lines) + "; 'OK' } catch { 'FAIL|' + $_.Exception.Message }")
+        out = bk.ps(script, timeout=90).strip()
     if out.endswith("OK"):
+        if not on:
+            svcopt._save_orig(orig)       # tira o que foi restaurado
         return True, ""
+    for name in added:
+        orig.pop(name, None)              # não mudou nada de fato: não deixa um "original" sobrando
+    if added or not on:
+        svcopt._save_orig(orig)
     return False, out.split("|", 1)[-1][:200] or "Falhou."
 
 
@@ -303,7 +449,7 @@ _RAM_TYPE = {20: "DDR", 21: "DDR2", 24: "DDR3", 26: "DDR4", 34: "DDR5"}
 
 
 def _lst(x):
-    return x if isinstance(x, list) else ([x] if x else [])
+    return [item for item in (x if isinstance(x, list) else [x]) if isinstance(item, dict)]
 
 
 def _gb(n):
@@ -318,6 +464,7 @@ def _uptime(seconds):
 
 def format_specs(d):
     """Resultado cru do PowerShell -> lista de cartões {icon, k, v, s} para mostrar na tela Início."""
+    d = d if isinstance(d, dict) else {}
     cards = []
     cs, bb, cpu, os_ = d.get("cs") or {}, d.get("bb") or {}, d.get("cpu") or {}, d.get("os") or {}
     model = " ".join(x for x in (cs.get("Manufacturer"), cs.get("Model")) if x).strip()

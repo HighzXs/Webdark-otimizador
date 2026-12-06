@@ -3,17 +3,29 @@ tags: [tela]
 id: home
 js: web/pages.js
 ---
-# 🏠 Início (`Pages.home`)
+# Início (`Pages.home`)
 
 **JS**: `web/pages.js` → `Pages.home`. Banner de atualização: `updBanner` em `web/pages5.js`.
 
-| O quê | Api ([[webapi.py]], seção "início") | Python | Eventos |
+## O que tem na tela
+- **Nota de otimização (0-100)**: por área (FPS, Input Lag, Sistema, Memória, Rede, Armazenamento, Privacidade) = quanto dos ajustes daquela tela já está ligado. Peso: sem risco 1, risco médio 0,5, risco alto 0 (a nota nunca empurra para risco alto). Nota geral = média das áreas. Usa o estado de `TW` ([[Otimização]]); o Início assina com `TW.watch(paintScore)` e chama `TW.load()` ao abrir.
+- **Radar** (`radar()`, SVG): um eixo por área; a área mais fraca fica em âmbar no radar e na lista. Clicar numa área leva para a tela de ajustes dela (`data-go`).
+- **Otimizar tudo** (`optimize()`): liga só os ajustes **sem risco**, que existem no PC e estão desligados (`pending()`, mesma regra do Python). Sem administrador, oferece reabrir como admin ou ligar só os do usuário. Mostra quantos por área antes de começar. Progresso e resultado ficam no cartão; o que falhou abre numa janela.
+- **Ações rápidas**: Faxina rápida (`#go`, roda aqui mesmo), O que abre com o Windows (→ Apps / Inicialização), DNS mais rápido (→ Rede / Conexão), Verificar os jogos (→ FPS / Verificação).
+- **Ao vivo** (`.live4`): processador, memória, disco do sistema (uso do C: e MB/s agora) e ping, com mini gráfico dos últimos 30 pontos. `live` a cada 2 s, `ping` a cada 4 s.
+- **Ficha técnica** (`#specs`).
+
+| O quê | Api ([[webapi.py]]) | Python | Eventos |
 |---|---|---|---|
-| Resumo do disco/lixo | `summary` | `backend.quick_summary` | `summary` |
-| CPU/RAM ao vivo | `live` | psutil | — |
+| Faxina e contagem de inicialização | `summary` | `backend.quick_summary` | `summary` |
+| CPU, memória, discos, bytes lidos/gravados | `live` | psutil | — |
+| Ping | `ping` | conexão TCP com 1.1.1.1:443 | — |
+| Otimizar tudo | `optimize_all` | [[tweaks.py]], [[system.py]], [[regtweaks.py]] | `opt:progress`, `opt:done` |
 | Ficha do PC | `specs` | `system.format_specs` | `specs` |
-| Limpeza rápida | `quick_clean` | `backend.make_cleaners` / `run_cleaner` | `clean:step`, `clean:done`, `clean:freed` |
-| Ponto de restauração | `restore_point` | `backend.create_restore_point` | — |
-| Procurar atualização | `update_check_now` | [[updater.py]] | `update:*` |
+| Faxina rápida | `quick_clean` | `backend.make_cleaners` / `run_cleaner` | `clean:step`, `clean:done`, `clean:freed` |
+
+Ponto de restauração e Procurar atualização ficam em [[Configurações]].
 
 Ver [[Eventos]], [[Arquitetura]].
+
+Para a varredura, a transição para a nota e a atualização dos gráficos ao vivo, ver [[Fluidez da interface]].

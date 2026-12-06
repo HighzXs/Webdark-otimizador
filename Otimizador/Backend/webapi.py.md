@@ -14,21 +14,29 @@ Estado no `__init__`: `_prefs`, `_cancels`, `_found`, `_appx/_progs/_starts/_pro
 | Seção | Métodos | Tela |
 |---|---|---|
 | geral | `info`, `set_theme`, `help_state`, `help_save`, `relaunch_admin`, `reveal` | global |
-| início | `summary`, `live`, `specs`, `quick_clean` | [[Início]] |
-| segurança | `sec_state`, `sec_open`, `sec_save`, `sec_preset`, `sec_suggest`, `sec_import`, `sec_events`, `sec_procs`, `make_overlay` | [[Saúde e proteção]] |
-| bandeja / janela | `attach`, `quit`, `bg_get`, `bg_set` | [[Ajustes]] |
+
+`optimize_all()` liga, em thread, os ajustes sem risco (`risk == ""`, não legados, existentes e desligados): os do usuário sempre, os de sistema só com admin; cria ponto de restauração antes do primeiro de sistema; recusa se já estiver rodando (`_opt_running`). `ping()` mede a conexão TCP com 1.1.1.1:443 (ms ou None).
+
+`hw_scan()` lê o hardware em thread e emite `hw:state` (manda a leitura guardada na hora, se houver). `hw_save_report(checks)` abre o diálogo de salvar e grava o .txt. `bios_reboot()` reinicia direto na BIOS (só com admin e modo UEFI); não muda nada nela. Ver [[hwcheck.py]].
+
+Moldura própria: `attach(window, frame)`; `win_min()`, `win_max()` (alterna; devolve True se maximizou), `win_close()` (mesmo caminho do X do Windows: `_on_closing`, bandeja ou pergunta), `win_rect()`, `win_place(x, y, w, h)` (bordas). Ver [[winframe.py]].
+
+`info()` devolve `name`, `version`, `admin`, `drives`, `theme`, `history_total` e `pc` (nome do computador, mostrado na barra de topo).
+| início | `summary`, `live` (também `disk_io` e `t` para a taxa do disco), `ping`, `specs`, `quick_clean`, `optimize_all` | [[Início]] |
+| segurança | `sec_state`, `sec_open`, `sec_save`, `sec_preset`, `sec_suggest`, `sec_import`, `sec_events`, `sec_procs`, `make_overlay` | [[Saúde]] |
+| bandeja / janela | `attach`, `quit`, `bg_get`, `bg_set` | [[Configurações]] |
 | atualização | `update_check`, `update_check_now`, `update_apply` | [[Build e release]] |
-| rede | `net_*` | [[Velocidade]] |
-| memória | `mem_scan`, `mem_groups`, `mem_deep` (evento `mem:deep` com paginação e `legacy`), `mem_lower`, `mem_freeze`, `mem_unfreeze`, `mem_pagefile_auto`, `mem_legacy_undo`, `mem_auto_get`, `mem_auto_set` (módulos [[mem.py]] e [[svcopt.py]]; `_freezer` no `__init__`, descongela em `_shutdown`) | [[Velocidade]] |
-| jogos | `game_scan` (evento `game:scan`), `game_gpu_apply`, `game_gpu_add`, `game_gpu_undo`, `game_refresh_set`, `game_hags_set`, `game_mode_enable`, `game_open` ([[gamecheck.py]]; `self._games` guarda a última varredura) | [[Velocidade]] |
-| saúde | `health_scan`, `updates_check`, `repair` | [[Saúde e proteção]] |
-| desempenho | `power_*`, `tweaks_list`, `tweak_set`, `systweaks_scan`, `systweak_set`, `trim_enable`, `optimize_disk`, `clock_*` | [[Velocidade]] |
-| limpeza | `clean_list`, `clean_run`, `extras_info`, `hibernate_off`, `open_cleanmgr`, `dism_cleanup`, `restore_point` | [[Espaço e limpeza]] |
-| pastas / duplicados / downloads | `dirs_scan`, `dups_scan`, `dups_trash`, `dl_scan` | [[Espaço e limpeza]] |
-| bloatware | `bloat_scan`, `bloat_remove` | [[Aplicativos]] |
-| programas | `progs_scan`, `prog_uninstall`, `progs_uninstall_many`, `progs_queue_skip`, `progs_queue_stop` | [[Aplicativos]] |
-| inicialização | `start_scan`, `start_set`, `start_disable_recommended` | [[Velocidade]] |
-| processos | `proc_list`, `proc_close` | [[Saúde e proteção]] |
-| arquivos grandes | `scan_files`, `cancel_scan`, `trash` | [[Espaço e limpeza]] |
+| rede | `net_*` | [[Otimização]] |
+| memória | `mem_scan`, `mem_groups`, `mem_deep` (evento `mem:deep` com paginação e `legacy`), `mem_lower`, `mem_freeze`, `mem_unfreeze`, `mem_pagefile_auto`, `mem_legacy_undo`, `mem_auto_get`, `mem_auto_set` (módulos [[mem.py]] e [[svcopt.py]]; `_freezer` no `__init__`, descongela em `_shutdown`) | [[Otimização]] |
+| jogos | `game_scan` (evento `game:scan`), `game_gpu_apply`, `game_gpu_add`, `game_gpu_undo`, `game_refresh_set`, `game_hags_set`, `game_mode_enable`, `game_open` ([[gamecheck.py]]; `self._games` guarda a última varredura) | [[Otimização]] |
+| saúde | `health_scan`, `updates_check`, `repair` | [[Saúde]] |
+| desempenho | `power_*`, `tweaks_list`, `tweak_set`, `systweaks_scan`, `systweak_set`, `trim_enable`, `optimize_disk`, `clock_*` | [[Otimização]] |
+| limpeza | `clean_list`, `clean_run`, `extras_info`, `hibernate_off`, `open_cleanmgr`, `dism_cleanup`, `restore_point` | [[Limpeza]] |
+| pastas / duplicados / downloads | `dirs_scan`, `dups_scan`, `dups_trash`, `dl_scan` | [[Limpeza]] |
+| bloatware | `bloat_scan`, `bloat_remove` | [[Apps]] |
+| programas | `progs_scan`, `prog_uninstall`, `progs_uninstall_many`, `progs_queue_skip`, `progs_queue_stop` | [[Apps]] |
+| inicialização | `start_scan`, `start_set`, `start_disable_recommended` | [[Otimização]] |
+| processos | `proc_list`, `proc_close` | [[Saúde]] |
+| arquivos grandes | `scan_files`, `cancel_scan`, `trash` | [[Limpeza]] |
 
 Arquivo grande (~1100 linhas): abra só a seção que interessa (busque o comentário da seção).

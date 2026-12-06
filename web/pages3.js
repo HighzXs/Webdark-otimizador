@@ -3,16 +3,114 @@
 const driveOptions = (sel) => ((window.INFO && window.INFO.drives) || ["C:\\"]).map((d) => `<option ${d === sel ? "selected" : ""}>${esc(d)}</option>`).join("");
 const riskPill = (r) => `<span class="pill ${r.level}">${esc(r.label)}</span>`;
 
+// ------------------------------------------------- tela de espera das medições
+// Usada pela Limpeza e por Pastas enquanto o Python mede: porcentagem, barra, o que está sendo medido,
+// a pasta lida agora (muda rápido), contadores e tempo. Os dados vêm dos eventos cl:progress e dirs:progress.
+// Os números andam suavemente até o último valor recebido (o Python avisa no máximo ~15 vezes por segundo).
+function scanWait(id) {
+  const W = { t0: 0, timer: 0, raf: 0, d: null, shown: { pct: 0, dirs: 0, files: 0, bytes: 0 } };
+  const num = (n) => Math.round(n || 0).toLocaleString("pt-BR");
+  // tamanho com vírgula decimal (64,4 MB), para não confundir com o ponto de milhar dos contadores ao lado (110.880)
+  const dec = (v, d) => v.toLocaleString("pt-BR", { minimumFractionDigits: d, maximumFractionDigits: d });
+  W.size = (n) => (n = Math.max(0, Math.round(n || 0))) >= 1073741824 ? dec(n / 1073741824, 1) + " GB"
+    : n >= 1048576 ? dec(n / 1048576, 1) + " MB" : n >= 1024 ? dec(n / 1024, 0) + " KB" : n + " B";
+  const clock = (ms) => { const s = Math.max(0, Math.floor(ms / 1000)); return `${Math.floor(s / 60)}:${String(s % 60).padStart(2, "0")}`; };
+  // caminho cortado no meio: o começo some com reticências, o fim (as duas últimas pastas) fica sempre visível
+  const split = (p) => {
+    p = p || "";
+    const parts = p.split("\\"), keep = parts.length > 3 ? 2 : 1;
+    let head = parts.slice(0, -keep).join("\\"), tail = parts.slice(-keep).join("\\");
+    if (head) head += "\\";
+    if (tail.length > 72) { head += tail.slice(0, -71); tail = "…" + tail.slice(-71); }
+    return [head, tail];
+  };
+  const el = (k) => $(`#${id} [data-w=${k}]`);
+  // só a linha do item atual é anunciada (muda uma vez por item); a pasta e os contadores mudam rápido demais para isso
+  W.html = (title, sub, aside = "") => `<div class="wait-screen" id="${id}">
+      <div class="wait-main">
+        <div class="wait-t"><b>${esc(title)}</b><span class="muted" data-w="sub">${esc(sub)}</span></div>
+        <div class="wait-pct"><b data-w="pct">0</b><span>%</span></div>
+        <div class="wait-bar" data-w="pbar" role="progressbar" aria-label="${esc(title)}" aria-valuemin="0" aria-valuemax="100" aria-valuenow="0"><i data-w="bar"></i></div>
+        <div class="wait-now"><span aria-live="polite"><span class="muted" data-w="verb">Medindo:</span> <b data-w="name">Preparando…</b></span><span class="muted" data-w="count"></span></div>
+        <div class="wait-path" data-w="path"><span data-w="pa"></span><span data-w="pb"></span></div>
+        <div class="wait-stats">
+          <div><span>Pastas lidas</span><b data-w="dirs">0</b></div>
+          <div><span>Arquivos</span><b data-w="files">0</b></div>
+          <div><span>Tamanho somado</span><b data-w="bytes">0 B</b></div>
+          <div><span>Tempo</span><b data-w="time">0:00</b></div>
+        </div>
+      </div>${aside}
+    </div>`;
+  function tickTime() { const t = el("time"); if (t) t.textContent = clock(Date.now() - W.t0); }
+  // começa uma medição nova (zera tudo) / volta para a aba no meio de uma medição (só religa o relógio)
+  W.start = () => {
+    W.t0 = Date.now(); W.d = null; W.shown = { pct: 0, dirs: 0, files: 0, bytes: 0 };
+    cancelAnimationFrame(W.raf); W.raf = 0;
+    if (el("pct")) {          // a tela da medição anterior continua na página: tira o 100% e o caminho antigos
+      const put = (k, v) => { el(k).textContent = v; };
+      put("pct", "0"); put("verb", "Medindo:"); put("name", "Preparando…"); put("count", ""); put("pa", ""); put("pb", "");
+      put("dirs", "0"); put("files", "0"); put("bytes", "0 B");
+      el("path").title = ""; el("pbar").setAttribute("aria-valuenow", "0");
+      const b = el("bar");      // a barra volta a zero sem animar para trás
+      b.style.transition = "none"; b.style.width = "0%"; void b.offsetWidth; b.style.transition = "";
+    }
+    W.resume();
+  };
+  W.resume = () => { clearInterval(W.timer); W.timer = setInterval(tickTime, 500); tickTime(); W.paint(); };
+  W.stop = () => { clearInterval(W.timer); W.timer = 0; cancelAnimationFrame(W.raf); W.raf = 0; };
+  W.elapsed = () => Date.now() - W.t0;
+  // d: {pct, name?, verb?, count?, path, dirs, files, bytes}
+  W.paint = (d) => {
+    if (d) W.d = { ...(W.d || {}), ...d };
+    const x = W.d;
+    if (!x || !el("pct")) return;
+    if (x.name !== undefined) el("name").textContent = x.name || "Preparando…";
+    if (x.verb !== undefined) el("verb").textContent = x.verb;
+    if (x.count !== undefined) el("count").textContent = x.count;
+    const [a, b] = split(x.path);
+    el("pa").textContent = a; el("pb").textContent = b; el("path").title = x.path || "";
+    el("bar").style.width = Math.min(100, x.pct || 0) + "%";
+    el("pbar").setAttribute("aria-valuenow", Math.floor(Math.min(100, x.pct || 0)));
+    if (!W.raf) {
+      if (reducedMotion.matches) step();
+      else W.raf = requestAnimationFrame(step);
+    }
+  };
+  function step() {
+    W.raf = 0;
+    const x = W.d, s = W.shown;
+    if (!x || !el("pct")) return;
+    let moving = false;
+    for (const k of ["pct", "dirs", "files", "bytes"]) {
+      const want = x[k] || 0, gap = want - s[k];
+      if (reducedMotion.matches || gap < 0.5) s[k] = want;
+      else { s[k] += gap * 0.22; moving = true; }
+    }
+    el("pct").textContent = Math.floor(Math.min(100, s.pct));
+    el("dirs").textContent = num(s.dirs);
+    el("files").textContent = num(s.files);
+    el("bytes").textContent = W.size(s.bytes);
+    if (moving) W.raf = requestAnimationFrame(step);
+  }
+  return W;
+}
+
 // ------------------------------------------------------------------- Pastas
 SpaceTabs.dirs = (() => {
   const S = { path: null, items: [], loading: false };
+  const W = scanWait("dirwait");
   function paint() {
     const box = $("#dirl");
     if (!box) return;
     $("#dpath").textContent = S.path || "";
     $("#dup").disabled = !S.path || S.path.replace(/\\$/, "").length <= 2;
-    if (S.loading) box.innerHTML = '<div class="empty">Medindo… (o disco inteiro pode levar 1–2 minutos)</div>';
-    else if (!S.items.length) box.innerHTML = '<div class="empty">Vazio (ou sem permissão).</div>';
+    const wait = $("#dirwaitbox");
+    wait.hidden = !S.loading;
+    box.hidden = S.loading;
+    if (S.loading) {
+      if (!$("#dirwait")) wait.innerHTML = W.html("Medindo o tamanho de cada pasta", "Só leio o tamanho: nada é apagado. O disco inteiro pode levar 1 a 2 minutos.");
+      W.paint({ name: S.path });
+    } else if (!S.items.length) box.innerHTML = '<div class="empty">Vazio (ou sem permissão).</div>';
     else {
       const big = Math.max(...S.items.map((i) => i.size), 1);
       box.innerHTML = S.items.map((it, n) => `<div class="row slim" data-n="${n}" style="--cols:1fr 220px 100px 90px">
@@ -21,14 +119,19 @@ SpaceTabs.dirs = (() => {
         <div class="size">${fmt(it.size)}</div><div class="acts"><button class="mini" data-a="open">Abrir</button></div></div>`).join("");
     }
   }
-  function scan(path) { if (!S.loading) busy(1); S.path = path; S.loading = true; paint(); api.dirs_scan(path); }
-  on("dirs:list", (d) => { if (d.path !== S.path || !S.loading) return; S.items = d.items; S.loading = false; busy(-1); paint(); });
+  function scan(path) { if (!S.loading) busy(1); S.path = path; S.loading = true; W.start(); paint(); api.dirs_scan(path); }
+  on("dirs:progress", (d) => {
+    if (d.root !== S.path || !S.loading) return;
+    W.paint({ pct: d.pct, path: d.path, dirs: d.dirs, files: d.files, bytes: d.bytes,
+      count: d.total ? `${d.done} de ${d.total} ${d.total === 1 ? "item pronto" : "itens prontos"}` : "" });
+  });
+  on("dirs:list", (d) => { if (d.path !== S.path || !S.loading) return; S.items = d.items; S.loading = false; W.stop(); busy(-1); paint(); });
   return {
     mount(el) {
       el.innerHTML = `<div class="card bar2"><div class="fld"><label for="droot">Disco</label><select id="droot">${driveOptions(S.path)}</select></div>
         <button class="btn" id="dscan">Escanear</button><button class="ghost" id="dup">Subir uma pasta</button>
         <div class="fld grow"><label>Você está em</label><span class="muted" id="dpath" style="line-height:42px;white-space:nowrap;overflow:hidden;text-overflow:ellipsis"></span></div></div>
-        <div class="card" style="flex:1;min-height:0;display:flex;flex-direction:column;overflow:hidden"><div class="list" id="dirl"></div></div>`;
+        <div class="card" style="flex:1;min-height:0;display:flex;flex-direction:column;overflow:hidden"><div class="list" id="dirl"></div><div class="wait-box quick" id="dirwaitbox" hidden></div></div>`;
       $("#dscan").onclick = () => scan($("#droot").value);
       $("#dup").onclick = () => { let p = S.path.replace(/\\$/, ""); p = p.slice(0, p.lastIndexOf("\\")); if (p.length === 2) p += "\\"; if (p) scan(p); };
       $("#dirl").onclick = (e) => {
@@ -38,8 +141,10 @@ SpaceTabs.dirs = (() => {
         if (a === "enter") scan(it.path); else if (a === "open") api.reveal(it.path);
       };
       paint();
+      if (S.loading) W.resume();
     },
     show() { if (!S.path && !S.loading) scan((window.INFO && window.INFO.drives[0]) || "C:\\"); },
+    unmount() { W.stop(); },
   };
 })();
 
@@ -172,31 +277,72 @@ SpaceTabs.dl = (() => {
 
 // ================================================================== LIMPEZA
 Pages.clean = (() => {
-  const S = { items: [], sizes: {}, checked: new Set(), sized: false, loading: false, running: false, log: "", pct: 0, extras: null };
+  // scanning: a tela de espera está na frente (da análise até um instante depois de cl:sized)
+  const S = { items: [], sizes: {}, checked: new Set(), sized: false, loading: false, scanning: false, cur: "", run: 0,
+    running: false, log: "", pct: 0, extras: null };
   const isAdmin = () => !!(window.INFO && window.INFO.admin);
+  const W = scanWait("clwait");
+  const MIN_WAIT = 1200;          // a análise costuma levar menos de 1 s: a tela de espera fica pelo menos isso, sem piscar
+
+  // lista lateral da tela de espera: o que já foi medido (com o tamanho), o que está sendo medido e o que falta
+  function paintAside() {
+    const ol = $("#clwait [data-w=list]");
+    if (!ol) return;
+    ol.innerHTML = S.items.length ? S.items.map((c) => {
+      const size = S.sizes[c.key], st = size !== undefined ? "done" : c.key === S.cur ? "now" : "";
+      return `<li class="${st}"><i></i><span>${esc(c.name)}</span><b>${st === "done" ? W.size(size) : st === "now" ? "medindo" : ""}</b></li>`;
+    }).join("") : '<li><i></i><span>Montando a lista…</span><b></b></li>';
+  }
 
   function paint() {
     const box = $("#cl");
     if (!box) return;
-    box.innerHTML = S.loading ? '<div class="empty">Carregando…</div>' : S.items.map((c) => {
+    $("#clwaitbox").hidden = !S.scanning;
+    $("#clscroll").hidden = S.scanning;
+    $("#clbar").hidden = S.scanning;
+    $("#clre").disabled = S.scanning;
+    if (S.scanning) paintAside();
+    box.innerHTML = S.scanning ? "" : !S.items.length ? '<div class="empty">Não consegui montar a lista. Tente “Analisar de novo”.</div>' : S.items.map((c) => {
       const locked = c.admin && !isAdmin(), size = S.sizes[c.key];
       return `<div class="card set" data-k="${c.key}" style="${locked ? "opacity:.55" : ""}"><div class="cb ${S.checked.has(c.key) ? "on" : ""}" data-a="check" ${locked ? 'title="Precisa de administrador"' : ""}></div>
-        <div class="t"><b>${esc(c.name)}</b>${locked ? ' <span class="tag q">PRECISA DE ADMIN</span>' : ""}<div class="muted">${esc(c.desc)}</div></div>
-        <b style="min-width:90px;text-align:right">${size === undefined ? "…" : fmt(size)}</b></div>`;
+        <div class="t"><b>${esc(c.name)}</b>${locked ? ' <span class="tag q">Precisa de admin</span>' : ""}<div class="muted">${esc(c.desc)}</div></div>
+        <b style="min-width:90px;text-align:right">${size !== undefined ? fmt(size) : S.sized ? '<span class="muted">Não medido</span>' : "…"}</b></div>`;
     }).join("");
     const tot = S.items.filter((c) => S.checked.has(c.key)).reduce((a, c) => a + (S.sizes[c.key] || 0), 0);
     $("#cltot").textContent = S.sized ? `Marcados: ${fmt(tot)} para liberar` : "Medindo…";
-    $("#clrun").disabled = S.running || !S.checked.size;
+    $("#clrun").disabled = S.running || S.scanning || !S.checked.size;
     $("#clfill").style.width = S.pct + "%";
     $("#cllog").textContent = S.log;
     $("#cllog").scrollTop = 1e9;
     const ex = S.extras;
     if (ex) $("#hibtxt").textContent = ex.hiber ? `Arquivo de hibernação ocupa ${fmt(ex.hiber)}. Desligar também desativa a inicialização rápida.` : "Hibernação já está desligada.";
   }
-  const load = () => { S.loading = true; S.sized = false; S.sizes = {}; busy(1); paint(); api.clean_list(); api.extras_info().then((x) => { S.extras = x; paint(); }); };
+  const load = () => {
+    if (S.scanning) return;
+    S.loading = true; S.sized = false; S.scanning = true; S.sizes = {}; S.cur = ""; S.run++;
+    W.start(); busy(1); paint(); api.clean_list(); api.extras_info().then((x) => { S.extras = x; paint(); });
+  };
   on("cl:list", (items) => { S.items = items; S.loading = false; S.checked = new Set(items.filter((c) => c.default && (!c.admin || isAdmin())).map((c) => c.key)); paint(); });
   on("cl:size", (d) => { S.sizes[d.key] = d.size; paint(); });
-  on("cl:sized", () => { S.sized = true; busy(-1); paint(); });
+  // cl:progress {done, total, pct, key, name, path, dirs, files, bytes}: item atual e a pasta que o Python está lendo
+  on("cl:progress", (d) => {
+    if (!S.scanning) return;
+    const end = d.done >= d.total;
+    W.paint({ pct: d.pct, path: d.path, dirs: d.dirs, files: d.files, bytes: d.bytes,
+      verb: end ? "" : "Medindo:", name: end ? "Tudo medido" : d.name, count: end ? `${d.total} de ${d.total} itens` : `Item ${d.done + 1} de ${d.total}` });
+    if (d.key !== S.cur) { S.cur = d.key; paintAside(); }
+  });
+  // cl:sized vem sempre no fim, até se a análise der erro no meio (webapi.clean_list): a tela de espera sempre fecha
+  on("cl:sized", () => {
+    S.sized = true; S.loading = false; busy(-1);
+    const run = S.run;
+    setTimeout(() => {
+      if (run !== S.run || !S.scanning) return;
+      S.scanning = false; W.stop(); paint();
+      const sc = $("#clscroll");
+      if (sc) { sc.classList.remove("wait-reveal"); void sc.offsetWidth; sc.classList.add("wait-reveal"); }
+    }, Math.max(400, MIN_WAIT - W.elapsed()));
+  });
   on("cl:step", (d) => { S.pct = Math.round((d.i / d.n) * 100); paint(); });
   on("cl:log", (l) => { S.log += l + "\n"; paint(); });
   on("cl:done", (d) => { S.running = false; S.pct = 100; busy(-1); S.log += `${fmt(d.freed)} liberados.\n`; toast("" + fmt(d.freed) + " liberados"); paint(); });
@@ -206,9 +352,11 @@ Pages.clean = (() => {
     mount(el) {
       el.innerHTML = head("Limpeza", "Escolha o que limpar. Nada aqui apaga seus documentos, fotos ou senhas.") + `
         <div class="tools"><button class="ghost" id="clre">Analisar de novo</button><span class="muted" id="cltot"></span><span style="flex:1"></span><button class="btn" id="clrun">Limpar marcados</button></div>
-        <div class="bar" style="margin:0"><i id="clfill"></i></div>
+        <div class="bar" style="margin:0" id="clbar"><i id="clfill"></i></div>
+        <div class="card wait-box" id="clwaitbox" hidden>${W.html("Procurando o que dá para limpar", "Meço cada item: pastas temporárias, caches e a lixeira. Nada é apagado agora.",
+          '<div class="wait-aside"><div class="wait-at">O que estou medindo</div><ol class="wait-list" data-w="list"></ol></div>')}</div>
         <div class="scroll" id="clscroll"><div id="cl" style="display:flex;flex-direction:column;gap:10px"></div>
-          <h2>Extras para liberar MUITO espaço <span class="muted">(precisam de administrador)</span></h2>
+          <h2>Extras para liberar muito espaço <span class="muted">(precisam de administrador)</span></h2>
           <div class="card" style="padding:16px 18px;display:flex;flex-direction:column;gap:12px">
             <div style="display:flex;gap:14px;align-items:center"><button class="ghost" id="hib">Desligar hibernação</button><span class="muted" id="hibtxt"></span></div>
             <div style="display:flex;gap:14px;align-items:center"><button class="ghost" id="dism">Limpar componentes antigos do Windows (DISM)</button><span class="muted">Demora uns minutos e fica parado em 20%/40%… é normal. Não feche.</span></div>
@@ -242,7 +390,9 @@ Pages.clean = (() => {
       };
       $("#cmgr").onclick = () => api.open_cleanmgr();
       paint();
+      if (S.scanning) W.resume();
     },
     show() { if (!S.items.length && !S.loading) load(); },
+    unmount() { W.stop(); },
   };
 })();

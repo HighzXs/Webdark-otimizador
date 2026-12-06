@@ -1,6 +1,27 @@
-// Telas-mãe com abas: reúne as telas que serviam pro mesmo fim (menu mais curto, tudo no lugar certo).
+// Telas-mãe com abas. O id de cada aba é único no app inteiro (o OWNER do core.js e as dicas da Ajuda usam esse id).
 
-Pages.space = makeGroup("Espaço e limpeza", "Limpe o lixo e descubra o que está comendo o seu disco. Tudo com aviso de risco antes de apagar.", [
+// ---- Otimização
+Pages.fps = makeGroup("FPS", "O que tira FPS e deixa o jogo engasgando. Tudo dá para desfazer.", [
+  ["fpsadj", "Ajustes", Pages.fpsadj],
+].concat(Pages.game ? [["game", "Verificação", Pages.game]] : []));
+
+Pages.system = makeGroup("Sistema", "CPU, interface, plano de energia e clock.", [
+  ["sysadj", "Ajustes", Pages.sysadj],
+  ["power", "Energia e clock", Pages.power],
+]);
+
+Pages.mem = makeGroup("Memória", "Veja o uso da RAM e ajuste como o Windows usa a memória.", [
+  ["mem", "Uso e programas", Pages.memuse],
+  ["memadj", "Ajustes", Pages.memadj],
+]);
+
+Pages.net = makeGroup("Rede", "DNS, Wi-Fi, drivers e ajustes de rede. Tudo dá para desfazer.", [
+  ["net", "Conexão", Pages.netconn],
+  ["netadj", "Ajustes", Pages.netadj],
+]);
+
+// ---- Sistema
+Pages.space = makeGroup("Limpeza", "Limpe o lixo e descubra o que está comendo o seu disco. Tudo com aviso de risco antes de apagar.", [
   ["clean", "Limpeza", Pages.clean],
   ["dirs", "Pastas", SpaceTabs.dirs],
   ["files", "Arquivos grandes", SpaceTabs.files],
@@ -8,18 +29,14 @@ Pages.space = makeGroup("Espaço e limpeza", "Limpe o lixo e descubra o que est�
   ["dl", "Downloads antigos", SpaceTabs.dl],
 ]);
 
-Pages.apps = makeGroup("Aplicativos", "Tire o que vem de fábrica no Windows e desinstale o que você não usa mais.", [
-  ["bloat", "Bloatware", Pages.bloat],
+Pages.apps = makeGroup("Apps", "Desinstale o que você não usa, tire o que vem de fábrica e escolha o que liga com o Windows.", [
   ["progs", "Programas instalados", Pages.progs],
+  ["bloat", "Bloatware", Pages.bloat],
+  ["start", "Inicialização", Pages.start],
 ]);
 
-Pages.speed = makeGroup("Velocidade", "Plano de energia, o que liga com o Windows e a sua conexão. Tudo dá pra desfazer.", [
-  ["perf", "Desempenho", Pages.perf],
-  ["start", "Inicialização", Pages.start],
-].concat(Pages.net ? [["net", "Rede", Pages.net]] : []).concat(Pages.mem ? [["mem", "Memória", Pages.mem]] : []).concat(Pages.game ? [["game", "Jogos", Pages.game]] : []));
-
-Pages.protect = makeGroup("Saúde e proteção", "Veja se o PC está bem, vigie a temperatura e ache quem está pesando.", [
+Pages.protect = makeGroup("Saúde", "Veja se o PC está bem, vigie a temperatura e ache quem está pesando.", [
   ["health", "Saúde", Pages.health],
-  ["security", "Segurança", Pages.security],
+  ["security", "Temperatura", Pages.security],
   ["proc", "Processos", Pages.proc],
 ]);

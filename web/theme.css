@@ -1,60 +1,160 @@
-/* Variáveis do tema. Tudo que o usuário pode personalizar mora aqui (e na tela Ajustes). */
+/* Variáveis do tema e o esqueleto da janela.
+   Visual: preto chapado. Fundo quase preto e frio; um cartão se separa do fundo só por ser mais claro (sem borda, sem sombra, sem vidro).
+   A cor de destaque (Configurações) só aparece em dado: interruptor ligado, barras, contagem de aplicados, item ativo do menu.
+   A janela não tem a moldura do Windows: a barra de topo arrasta, .winctl tem minimizar/maximizar/fechar e .grip são as bordas
+   de redimensionar (ver winframe.py). O menu é um dock que fica estreito (só ícones) e abre por cima da tela. */
 :root {
-  --accent: #8b5cf6; --cyan: #4fd1e6; --blue: #5aa3e0; --violet: #8f71d0; --magenta: #b043d1;
-  --ok: #16a34a; --care: #ca8a04; --danger: #dc2626;
-  --text: #e8e8f4; --muted: #8d8da8; --line: rgba(255,255,255,.08);
-  --glass: rgba(18,18,30,.55); --blurpx: 22px; --glow: 1; --font: 'Segoe UI', system-ui, sans-serif;
-  --radius: 16px;
+  --accent: #c6f24e; --on-accent: #0c0d0f;
+  --ok: #c6f24e; --care: #e5a93b; --danger: #e5484d;
+  /* fundo, cartão, controle dentro do cartão, controle em destaque */
+  --bg: #0c0d0f; --side: #0c0d0f; --panel: #15171a; --panel-2: #1e2125; --raised: #272a30; --inset: #0f1113;
+  --dock: #17191d;                      /* o dock é mais claro que o fundo e que os cartões, para se separar dos dois */
+  --text: #f2f3f5; --soft: #c9cbd1; --muted: #a2a5ad; --faint: #8a8e96;
+  --line: #1b1d21; --line-2: #2a2d33; --control: #44474e;
+  --glass: var(--panel); --font: 'Segoe UI Variable Text', 'Segoe UI', system-ui, sans-serif;
+  --radius: 16px; --r-sm: 10px; --pill: 999px;
+  --topbar: 56px;
+  --gap: 10px;                          /* respiro entre o dock e a borda da janela */
+  --dock-w: 64px; --dock-open: 236px;
+  --ease: cubic-bezier(.22, 1, .36, 1);
+  /* nomes antigos ainda usados por algumas telas */
+  --cyan: #4fd1e6; --blue: #5aa3e0; --violet: #8f71d0; --magenta: #b043d1;
 }
 * { box-sizing: border-box; }
 [hidden] { display: none !important; }       /* sem isto, um botão com display:flex ignora o atributo hidden */
 html, body { height: 100%; margin: 0; }
 body {
-  font-family: var(--font); color: var(--text); overflow: hidden; user-select: none; font-size: 14px;
-  background:
-    radial-gradient(900px 600px at 15% 10%, color-mix(in srgb, var(--accent) calc(38% * var(--glow)), transparent), transparent 60%),
-    radial-gradient(800px 600px at 90% 90%, rgba(79,209,230,calc(.28 * var(--glow))), transparent 60%),
-    radial-gradient(700px 500px at 80% 5%, rgba(176,67,209,calc(.25 * var(--glow))), transparent 60%),
-    #05050a;
+  font-family: var(--font); color: var(--text); overflow: hidden; user-select: none; font-size: 14px; line-height: 1.45;
+  -webkit-font-smoothing: antialiased; font-variant-numeric: tabular-nums; background: var(--bg);
 }
-.app { display: grid; grid-template-columns: 236px 1fr; height: 100vh; }
-aside {
-  background: var(--glass); backdrop-filter: blur(var(--blurpx)) saturate(140%);
-  border-right: 1px solid var(--line); padding: 22px 14px 14px; display: flex; flex-direction: column; gap: 4px; min-height: 0;
-}
-.logo {
-  font-size: 21px; font-weight: 700; letter-spacing: -.01em; color: var(--text); display: flex; align-items: center; gap: 9px;
-}
-.logo::before { content: ""; width: 14px; height: 14px; border-radius: 4px; background: var(--accent); flex: none; }
-.sub { color: var(--muted); font-size: 12px; margin: 2px 0 18px 23px; }
-nav { display: flex; flex-direction: column; gap: 3px; }                 /* sem overflow: o brilho do botão ativo não é cortado em retângulo */
-nav button {
-  width: 100%; text-align: left; border: 0; background: transparent; color: #b4b4c8; font: inherit; font-size: 14px;
-  height: 36px; padding: 0 12px; border-radius: 8px; cursor: pointer; display: flex; gap: 11px; align-items: center;
-  transition: background .15s, color .15s;
-}
-nav button .ico { width: 17px; height: 17px; flex: none; color: #8d8da8; transition: color .15s; }
-nav button:hover { background: rgba(255,255,255,.05); color: var(--text); }
-nav button.on { background: rgba(255,255,255,.09); color: #fff; font-weight: 600; }
-nav button.on .ico { color: var(--accent); }
-nav button:focus-visible, .btn:focus-visible, .ghost:focus-visible, .mini:focus-visible, .chip:focus-visible { outline: 2px solid var(--accent); outline-offset: 2px; }
-.ico.big { width: 40px; height: 40px; color: var(--accent); }
-nav button .soon { margin-left: auto; font-size: 10px; opacity: .55; }
-.spacer { flex: 1; }
-.foot { color: var(--muted); font-size: 12px; text-align: center; padding-top: 8px; }
-.busy { height: 4px; border-radius: 2px; overflow: hidden; background: rgba(255,255,255,.08); opacity: 0; transition: opacity .2s; margin-top: 8px; }
-.busy.on { opacity: 1; }
-.busy i { display: block; height: 100%; width: 40%; border-radius: 2px; background: var(--accent); animation: slide 1.1s ease-in-out infinite; }
-@keyframes slide { 0% { transform: translateX(-100%); } 100% { transform: translateX(260%); } }
+.app { position: relative; display: grid; grid-template-columns: calc(var(--dock-w) + var(--gap) * 2) minmax(0, 1fr); height: 100vh; transition: grid-template-columns .26s var(--ease); }
+.app.pinned { grid-template-columns: calc(var(--dock-open) + var(--gap) * 2) minmax(0, 1fr); }
 
-.stage { position: relative; display: flex; flex-direction: column; min-width: 0; min-height: 0; height: 100vh; overflow: hidden; }
+/* ---- dock: placa mais clara, solta das bordas. Fechado mostra só os ícones; aberto (passar o mouse) cobre a tela com os nomes. */
+.dock {
+  position: absolute; z-index: 36; left: var(--gap); top: var(--gap); bottom: var(--gap); width: var(--dock-w);
+  display: flex; flex-direction: column; min-height: 0; padding: 12px 10px 12px; background: var(--dock); border-radius: 18px;
+  overflow: hidden; transition: width .26s var(--ease);
+}
+.dock.open, .pinned .dock { width: var(--dock-open); }
+.dock .lbl { white-space: nowrap; opacity: 0; transform: translateX(-6px); transition: opacity .16s, transform .26s var(--ease); pointer-events: none; }
+.dock.open .lbl, .pinned .dock .lbl { opacity: 1; transform: none; transition-delay: .05s; }
+.scrim { position: absolute; inset: 0; z-index: 35; background: rgba(5, 6, 7, .55); opacity: 0; pointer-events: none; transition: opacity .2s; }
+.app.dock-open:not(.pinned) .scrim { opacity: 1; }
+
+.logo { display: flex; align-items: center; gap: 12px; height: 44px; padding: 0 5px; margin-bottom: 10px; flex: none; }
+.logo img { width: 34px; height: 34px; flex: none; border-radius: 9px; }
+.logo b { display: block; font-size: 15px; font-weight: 600; letter-spacing: -.01em; line-height: 1.15; }
+.logo span { display: block; font-size: 11.5px; color: var(--faint); line-height: 1.2; }
+
+nav { display: flex; flex-direction: column; gap: 1px; overflow: hidden auto; min-height: 0; margin: 0 -10px; padding: 0 10px; scrollbar-width: none; }
+nav::-webkit-scrollbar { width: 0; }
+.navsec { position: relative; flex: none; height: 22px; margin-top: 6px; padding-left: 13px; display: flex; align-items: center; font-size: 12px; font-weight: 500; color: var(--faint); }
+.navsec::before { content: ""; position: absolute; left: 12px; width: 20px; top: 50%; height: 1px; background: var(--line-2); transition: opacity .16s; }
+.dock.open .navsec::before, .pinned .dock .navsec::before { opacity: 0; }
+nav button, .dock .pin {
+  position: relative; flex: none; width: 100%; text-align: left; border: 0; background: transparent; color: var(--muted); font: inherit; font-size: 13.5px;
+  height: 36px; padding: 0 13px; border-radius: 11px; cursor: pointer; display: flex; gap: 14px; align-items: center;
+  transition: color .15s, background .15s, transform .12s var(--ease);
+}
+nav button .ico, .dock .pin .ico { width: 18px; height: 18px; flex: none; color: var(--faint); transition: color .15s, transform .22s var(--ease); }
+nav button:hover, .dock .pin:hover { color: var(--text); background: var(--panel-2); }
+nav button:hover .ico, .dock .pin:hover .ico { color: var(--soft); transform: scale(1.08); }
+nav button:hover .lbl { transform: translateX(2px); }
+nav button:active, .dock .pin:active { transform: scale(.97); }
+nav button.on { color: #fff; font-weight: 600; background: var(--raised); }
+nav button.on .ico { color: #fff; }
+nav button::before {                     /* risquinho da cor de destaque na beira do dock, no item aberto */
+  content: ""; position: absolute; left: -10px; top: 9px; bottom: 9px; width: 3px; border-radius: 0 3px 3px 0;
+  background: var(--accent); transform: scaleY(0); transition: transform .22s var(--ease);
+}
+nav button.on::before { transform: scaleY(1); }
+nav button .soon { margin-left: auto; font-size: 11px; font-weight: 500; color: var(--faint); }
+nav .navend { flex: none; height: 1px; background: var(--line-2); margin: 10px 12px; }
+.spacer { flex: 1; min-height: 8px; }
+.foot { flex: none; display: flex; flex-direction: column; align-items: stretch; gap: 8px; padding-top: 8px; border-top: 1px solid var(--line-2); }
+.dock .pin.on .ico { color: var(--accent); }
+.sig { color: var(--faint); font-size: 11.5px; text-align: center; height: 16px; line-height: 16px; }
+.dock:not(.open) .sig { height: 0; margin-top: -8px; }
+.pinned .dock .sig { height: 16px; margin-top: 0; }
+.ver { align-self: center; padding: 2px 9px; background: var(--raised); border-radius: var(--pill); font-size: 11px; color: var(--muted); white-space: nowrap; }
+.dock .updside { flex: none; margin: 0 0 8px; transition: width .26s var(--ease); }
+.dock:not(.open) .updside { width: 44px; padding: 0; color: transparent; overflow: hidden; position: relative; }
+.pinned .dock .updside { width: 100%; padding: 0 14px; color: #0c0d0f; }
+.dock:not(.open) .updside::after { content: ""; position: absolute; left: 50%; top: 50%; width: 8px; height: 8px; margin: -4px; border-radius: 50%; background: var(--accent); }
+.pinned .dock .updside::after { display: none; }
+:focus-visible { outline: 2px solid var(--text); outline-offset: 2px; }
+.ico.big { width: 40px; height: 40px; color: var(--accent); }
+
+/* ---- área das telas: barra de topo (arrasta a janela) + tela */
+.stage { grid-column: 2; position: relative; display: flex; flex-direction: column; min-width: 0; min-height: 0; height: 100vh; overflow: hidden; }
+.top { position: relative; flex: none; height: var(--topbar); display: flex; align-items: center; gap: 14px; padding: 0 10px 0 22px; border-bottom: 1px solid var(--line); }
+.crumb { flex: 1; align-self: stretch; min-width: 0; display: flex; align-items: center; gap: 8px; font-size: 13px; color: var(--faint); white-space: nowrap; overflow: hidden; }
+.crumb > * { pointer-events: none; }      /* o clique cai no próprio .crumb, que é a área de arrastar */
+.crumb b { color: var(--text); font-weight: 600; }
+.crumb i { font-style: normal; color: var(--control); }
+.crumb b, .crumb span { animation: fade .22s var(--ease) backwards; }
+.topr { display: flex; align-items: center; gap: 8px; flex: none; }
+.pcname { display: flex; align-items: center; gap: 8px; font-size: 12.5px; color: var(--muted); padding-right: 6px; }
+.pcname::before { content: ""; width: 7px; height: 7px; border-radius: 50%; background: var(--control); }
+.pcname.adm::before { background: var(--ok); }
+
+/* botões da janela: um grupo em pílula, fechar fica vermelho ao passar o mouse */
+.winctl { flex: none; display: flex; gap: 2px; padding: 3px; margin-left: 4px; background: var(--panel); border-radius: var(--pill); }
+.winctl button {
+  width: 38px; height: 30px; border: 0; border-radius: var(--pill); background: transparent; color: var(--muted); cursor: pointer;
+  display: grid; place-items: center; transition: background .15s, color .15s, transform .12s var(--ease);
+}
+.winctl button .ico { width: 15px; height: 15px; }
+.winctl button:hover { background: var(--raised); color: var(--text); }
+.winctl button.x:hover { background: var(--danger); color: #fff; }
+.winctl button:active { transform: scale(.94); }
+
+/* bordas de redimensionar (somem com a janela maximizada) */
+.grip { position: absolute; z-index: 60; }
+.grip.n, .grip.s { left: 10px; right: 10px; height: 5px; cursor: ns-resize; }
+.grip.n { top: 0; } .grip.s { bottom: 0; }
+.grip.e, .grip.w { top: 10px; bottom: 10px; width: 5px; cursor: ew-resize; }
+.grip.e { right: 0; } .grip.w { left: 0; }
+.grip.ne, .grip.nw, .grip.se, .grip.sw { width: 12px; height: 12px; }
+.grip.ne { top: 0; right: 0; cursor: nesw-resize; } .grip.sw { bottom: 0; left: 0; cursor: nesw-resize; }
+.grip.nw { top: 0; left: 0; cursor: nwse-resize; } .grip.se { bottom: 0; right: 0; cursor: nwse-resize; }
+html.max .grip { display: none; }
+
+.busy { position: absolute; left: 0; right: 0; bottom: -1px; height: 2px; overflow: hidden; opacity: 0; transition: opacity .2s; }
+.busy.on { opacity: 1; }
+.busy i { display: block; height: 100%; width: 100%; background: var(--text); animation: working 1s ease-in-out infinite alternate; }
+@keyframes working { from { opacity: .15; } to { opacity: .8; } }
+
+/* ---- abertura da janela e navegação */
 main { overflow: hidden; display: flex; flex-direction: column; min-width: 0; flex: 1; min-height: 0; }
-.page { display: flex; flex-direction: column; padding: 26px 30px 18px; height: 100%; min-height: 0; gap: 14px; animation: in .22s ease; }
-@keyframes in { from { opacity: 0; transform: translateY(6px); } to { opacity: 1; transform: none; } }
-h1 { margin: 0; font-size: 26px; font-weight: 700; letter-spacing: -.015em; }
-h2 { font-size: 15px; font-weight: 600; margin: 8px 0 0; }
-::selection { background: color-mix(in srgb, var(--accent) 45%, transparent); color: #fff; }
+.page { display: flex; flex-direction: column; padding: 24px 32px 18px; height: 100%; min-height: 0; gap: 16px; }
+.app-launch > .dock { animation: dock-enter .38s var(--ease); }
+.app-launch > .stage > .top { animation: in .37s var(--ease); }
+.page-launch { animation: launch-enter .42s var(--ease); }
+.page-enter { animation: page-enter .34s var(--ease); }
+@keyframes dock-enter { from { opacity: .45; translate: -12px 0; } }
+@keyframes launch-enter {
+  0% { opacity: .25; translate: 0 16px; scale: .99; }
+  12% { opacity: .25; translate: 0 16px; scale: .99; }
+}
+@keyframes page-enter {
+  from { opacity: .58; translate: 0 10px; }
+}
+@keyframes in { from { opacity: 0; transform: translateY(4px); } to { opacity: 1; transform: none; } }
+@keyframes rise { from { opacity: 0; transform: translateY(8px); } to { opacity: 1; transform: none; } }
+@keyframes fade { from { opacity: 0; } to { opacity: 1; } }
+
+/* ---- botões: afundam um pouco ao clicar */
+button:not(:disabled):active { transform: scale(.97); transition-duration: .08s; }
+button { transition: transform .2s var(--ease); }
+
+h1 { margin: 0; font-size: 22px; font-weight: 600; letter-spacing: -.015em; line-height: 1.2; }
+h2 { font-size: 16px; font-weight: 600; margin: 10px 0 0; }
+::selection { background: var(--raised); color: #fff; }
 .muted { color: var(--muted); font-size: 13px; }
-::-webkit-scrollbar { width: 12px; }
-::-webkit-scrollbar-thumb { background: rgba(255,255,255,.2); border-radius: 8px; border: 3px solid transparent; background-clip: content-box; }
-::-webkit-scrollbar-thumb:hover { background: rgba(255,255,255,.4); background-clip: content-box; border: 3px solid transparent; }
+::-webkit-scrollbar { width: 12px; height: 12px; }
+::-webkit-scrollbar-track { background: transparent; }
+::-webkit-scrollbar-thumb { background: #2a2d33; border-radius: 8px; border: 3px solid transparent; background-clip: content-box; }
+::-webkit-scrollbar-thumb:hover { background: #44474e; background-clip: content-box; border: 3px solid transparent; }
+@media (prefers-reduced-motion: reduce) { *, *::before, *::after { animation-duration: .01ms !important; animation-delay: 0s !important; transition-duration: .01ms !important; } }

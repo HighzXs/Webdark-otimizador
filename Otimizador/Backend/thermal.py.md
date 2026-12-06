@@ -12,4 +12,4 @@ Lê sensores, avisa e baixa o clock da CPU (via [[cpu.py]]) antes de esquentar d
 - **Guard**: `class Guard` (`level`, `target`, `tick`, `restore`, `recover`). Estados: `NOSENSOR`, `OK`, `WARN`, `HOT`, `CRIT` (`RANK`). `recover` desfaz limite de clock que ficou de uma sessão anterior.
 - **Log**: `log_event`, `recent_events`, `hot_events_last_days`.
 
-Loop: `Api._guard_loop` em [[webapi.py]]. Tela: Segurança em [[Saúde e proteção]]. Overlay: [[Utilitários]].
+Loop: `Api._guard_loop` em [[webapi.py]]. Tela: Segurança em [[Saúde]]. Overlay: [[Utilitários]].

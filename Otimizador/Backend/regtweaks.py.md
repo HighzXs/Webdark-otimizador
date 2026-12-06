@@ -2,15 +2,33 @@
 tags: [backend]
 arquivo: regtweaks.py
 ---
-# regtweaks.py — ajustes de sistema por registro, fsutil, powercfg e tarefas
+# regtweaks.py — ajustes de sistema por registro, powercfg, bcdedit, rede e tarefas (admin)
 
-15 ajustes em `REG_TWEAKS` (`class RegTweak`), por grupo: Debloat (experiências personalizadas, telemetria do Office, da NVIDIA, Device Census, PowerShell 7), Jogos (painel da Game Bar, Modo Jogo, jogos em janela), Armazenamento (último acesso NTFS, cache de metadados NTFS), Rede (economia de energia da placa), Mouse e teclado (timer global), Energia (suspensão seletiva de USB), CPU e kernel (Power Throttling), GPU (MPO).
+44 ajustes em `REG_TWEAKS` (`class RegTweak`). Campos que a interface lê (via `systweaks_scan` em [[webapi.py]]):
 
-- `state(t)`: True/False, ou None se não existe no PC (vira "não existe neste Windows" na tela). `apply(t, on)` -> `(ok, msg)`. `warning_text(t)`.
-- Ajuste simples = lista `regs` `(hive, caminho, valor, tipo, ligado, desligado)`; `desligado=None` apaga o valor. Os outros usam `getter`/`setter` (fsutil, powercfg, PowerShell).
-- `powercfg /query` sai no idioma do Windows: o parser pega só `0x........`, nunca texto.
-- `reboot=True` mostra a etiqueta REINICIAR e avisa no fim.
+- `screen`: aba da tela nova (`fps`, `input`, `system`, `mem`, `net`, `storage`, `privacy`); `group`: bloco dentro da aba.
+- `risk`: `""`, `"medio"` ou `"alto"`. `warning_text` começa com a linha `RISCO ALTO.` ou `RISCO MÉDIO.`.
+- `only_if`: função `() -> bool`; `False` = o ajuste nem entra na varredura (`mem_compress` só com 16 GB de RAM ou mais).
+- `reboot`, `hdd_warning`, `legacy` como antes.
 
-Entra na mesma lista de [[system.py]] `SYS_TWEAKS`: `systweaks_scan` e `systweak_set` em [[webapi.py]] juntam as duas (campo `group`), então usa os mesmos eventos `sys:state`/`sys:applied`. Tela: card "Ajustes de sistema" em [[Velocidade]] → Desempenho (`paintSys` em pages4.js agrupa por `group`). Pede administrador e ponto de restauração, como os de serviço.
+| Aba (`screen`) | Ajustes |
+|---|---|
+| privacy | tailored, census, telem_policy, feedback, input_collect, wpbt, office_telem, nvidia_telem, ps7_telem, settings_home |
+| fps | gb_welcome, gamemode, windowed, game_prio, hags, tdr, mpo, gpu_msi, gpu_affinity |
+| input | timer, dyntick, hpet, input_queue |
+| system | usb_suspend, pcie_aspm, throttle, core_park, cpu_perf, spectre, hvci, perf_counters |
+| mem | paging_exec, mem_compress |
+| net | nic_power, net_throttle, do_p2p, ipv6_off, tcp_autotune, rsc, nagle |
+| storage | lastaccess, ntfsmem, prefetch, no8dot3 |
 
-Para criar um ajuste novo: adicione um `RegTweak` em `REG_TWEAKS`.
+- `state(t)`: True/False, ou None se o recurso não existe no PC ("não existe neste Windows"). Leitura que falha por falta de administrador devolve False, nunca None. `apply(t, on)` -> `(ok, msg)`.
+- Ajuste simples = lista `regs` `(hive, caminho, valor, tipo, ligado, desligado)`; `desligado=None` apaga o valor. Os outros usam `getter`/`setter`.
+- **Valor anterior**: powercfg (`core_park`, `cpu_perf`, `pcie_aspm`, via `_pc_tweak`), `tcp_autotune`, `gpu_msi` e `hpet` guardam o que o PC tinha antes do 1º apply em `%APPDATA%\FaxinaVarzea\tweak_prev.json` (`tweakstore.py`, veja [[Utilitários]]) e restauram ao desfazer. Sem valor guardado usam o padrão indicado (core parking 10/10, EPP 33, ASPM 1/2; MSI: apagar; autotuning: não mexe).
+- `powercfg /query` sai no idioma do Windows: o parser pega só `0x........` (os dois últimos são AC e DC). `bcdedit /enum {current}` precisa de admin (sem admin o estado vira False). `dyntick`/`hpet` mexem no BCD.
+- `windowed` lê e escreve a string `k=v;k=v;` de `DirectXUserGlobalSettings` e mexe só em `SwapEffectUpgradeEnable` (preserva `AutoHDREnable` etc.).
+- `hvci` (risco alto): estado = `Enabled==0`, ou valor ausente e Win32_DeviceGuard sem o serviço 2 rodando; recusa ligar se estiver travado (`Locked=1` ou política em `Policies\...\DeviceGuard`). `spectre` (risco alto): `FeatureSettingsOverride/Mask=3`.
+- `perf_counters` (risco alto) quebra o `cpu.py` (clock) e o `thermal.py` (vigia de temperatura), que leem `Win32_PerfFormattedData_*`.
+
+Entra na mesma lista de [[system.py]] `SYS_TWEAKS`: `systweaks_scan` e `systweak_set` juntam as duas (campos `group`, `screen`, `risk`, `reboot`), com os mesmos eventos `sys:state`/`sys:applied`. Pede administrador e ponto de restauração.
+
+Para criar um ajuste novo: adicione um `RegTweak` em `REG_TWEAKS` com `screen` e `group`.

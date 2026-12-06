@@ -11,14 +11,18 @@ tags: [mapa, receitas]
 
 ## Nova aba numa tela existente
 1. Crie o objeto (`Pages.x = (() => { ...; return { mount(el) {...} }; })()`) num pages*.js.
-2. Registre a aba no grupo em `web/pages6.js` (`["x", "🔧 Nome", Pages.x]`).
+2. Registre a aba no grupo em `web/pages6.js` (`["x", "Nome", Pages.x]`). O id da aba tem que ser único no app.
 3. Ponha o prefixo dos eventos no `OWNER` em [[core.js]].
 4. Use `head(title, sub)` (pages2.js): dentro de aba ele vira só a legenda.
 5. Adicione dicas em `TIPS` em `web/pageshelp.js` ([[Ajuda]]).
 
 ## Nova tela no menu
-1. Item em `NAV` em [[core.js]] (`[id, ícone, rótulo]`).
+1. Item em `NAV` em [[core.js]] (`[id, rótulo, ícone?]`, na seção certa) e o desenho do ícone em `ICON`.
 2. `Pages.<id>` num pages*.js (ou arquivo novo incluído em [[index.html]] antes de pages6.js).
+
+## Ajuste novo (interruptor numa tela de otimização)
+1. Python: `RegTweak` em [[regtweaks.py]] (admin), `SysTweak` em [[system.py]] (serviço) ou `Tweak` em [[tweaks.py]] (HKCU, sem admin), sempre com `screen`, `group` e `risk`.
+2. Pronto: `TW` em `web/pagestweaks.js` mostra na tela e no painel certos. Painel novo precisa entrar em `ORDER`/`GICON`.
 
 ## Caixas de diálogo e avisos (core.js)
 `toast(texto)`, `confirmBox({title, body, ok, danger})`, `choiceBox({title, options})`, `inputBox({...})`, `adminPrompt(texto)`, `busy(+1/-1)`. Helpers: `$`, `$$`, `esc` (escapar HTML, **sempre** usar em texto vindo do sistema), `fmt` (bytes).
