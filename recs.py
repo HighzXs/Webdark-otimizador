@@ -117,7 +117,8 @@ def recommend(st, cfg, live, startup, catalog, now, total_mb, never=(), dismisse
         cat = catalog.get(exe) or {}
         alts = cat.get("alts") or [] if kind in ("heavy", "forgotten", "procs") else []
         r = {"id": rid, "kind": kind, "exe": exe, "name": cat.get("name") or nice(exe), "title": title, "text": text,
-             "ram_mb": round(ram), "actions": actions, "alts": alts, "running": exe in live["apps"]}
+             "ram_mb": round(ram), "actions": actions, "alts": alts, "running": exe in live["apps"],
+             "tip": (cat.get("note") or "") if kind != "startup" else ""}
         r.update(extra or {})
         out.append(r)
 
