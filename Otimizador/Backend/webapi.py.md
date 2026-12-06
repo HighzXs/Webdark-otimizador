@@ -8,12 +8,12 @@ Ponte JS ↔ Python. Todo método público vira `api.<nome>()` no JS. Ver [[Arqu
 
 ## Infra (privado)
 `_emit(evento, dados)`, `_throttled(evento, gap)`, `_thread(fn)`, `_shutdown`, `_guard_loop` (vigia de temperatura), `_tray_start`.
-Estado no `__init__`: `_prefs`, `_cancels`, `_found`, `_appx/_progs/_starts/_procs` (resultado da última busca por id), `_cleaners`, `_dups`, `_tweaks`, fila de desinstalação `_uq_*`, `_cfg/_sensor/_guard` (thermal).
+Estado no `__init__`: `_heavy` (trava: leituras pesadas de PowerShell uma por vez), `_scan_last`/`_scan_busy` (varredura dos ajustes de sistema), `_prefs`, `_cancels`, `_found`, `_appx/_progs/_starts/_procs` (resultado da última busca por id), `_cleaners`, `_dups`, `_tweaks`, fila de desinstalação `_uq_*`, `_cfg/_sensor/_guard` (thermal).
 
 ## Seções (comentários `# ---- nome`, na ordem do arquivo)
 | Seção | Métodos | Tela |
 |---|---|---|
-| geral | `info`, `set_theme`, `help_state`, `help_save`, `relaunch_admin`, `reveal` | global |
+| geral | `info`, `set_theme`, `help_state`, `help_save`, `relaunch_admin`, `reveal`, `shrink_self` | global |
 
 `optimize_all()` liga, em thread, os ajustes sem risco (`risk == ""`, não legados, existentes e desligados): os do usuário sempre, os de sistema só com admin; cria ponto de restauração antes do primeiro de sistema; recusa se já estiver rodando (`_opt_running`). `ping()` mede a conexão TCP com 1.1.1.1:443 (ms ou None).
 
@@ -24,11 +24,12 @@ Moldura própria: `attach(window, frame)`; `win_min()`, `win_max()` (alterna; de
 `info()` devolve `name`, `version`, `admin`, `drives`, `theme`, `history_total` e `pc` (nome do computador, mostrado na barra de topo).
 | início | `summary`, `live` (também `disk_io` e `t` para a taxa do disco), `ping`, `specs`, `quick_clean`, `optimize_all` | [[Início]] |
 | segurança | `sec_state`, `sec_open`, `sec_save`, `sec_preset`, `sec_suggest`, `sec_import`, `sec_events`, `sec_procs`, `make_overlay` | [[Saúde]] |
-| bandeja / janela | `attach`, `quit`, `bg_get`, `bg_set` | [[Configurações]] |
+| bandeja / janela | `attach`, `quit`, `bg_get`, `bg_set`, `autostart_get` (`{available, on}`; `available` só na cópia instalada), `autostart_set(on)` (grava `prefs["autostart"]`; [[installer.py]]) | [[Configurações]] |
 | atualização | `update_check`, `update_check_now`, `update_apply` | [[Build e release]] |
 | rede | `net_*` | [[Otimização]] |
 | memória | `mem_scan`, `mem_groups`, `mem_deep` (evento `mem:deep` com paginação e `legacy`), `mem_lower`, `mem_freeze`, `mem_unfreeze`, `mem_pagefile_auto`, `mem_legacy_undo`, `mem_auto_get`, `mem_auto_set` (módulos [[mem.py]] e [[svcopt.py]]; `_freezer` no `__init__`, descongela em `_shutdown`) | [[Otimização]] |
 | jogos | `game_scan` (evento `game:scan`), `game_gpu_apply`, `game_gpu_add`, `game_gpu_undo`, `game_refresh_set`, `game_hags_set`, `game_mode_enable`, `game_open` ([[gamecheck.py]]; `self._games` guarda a última varredura) | [[Otimização]] |
+| uso e recomendações | `usage_state`, `usage_set`, `usage_clear`, `usage_cfg_set`, `rec_state`, `rec_act`, `rec_open_alt` ([[usage.py]] observa, [[recs.py]] decide; `_usage` no `__init__`, `stop()` em `_shutdown`; prefs `usage_on`, `rec_cfg`, `rec_never`, `rec_dismiss`, `rec_notified`, `rec_notify_ts`) | [[Configurações]] (e o cartão no Início, fase 3) |
 | saúde | `health_scan`, `updates_check`, `repair` | [[Saúde]] |
 | desempenho | `power_*`, `tweaks_list`, `tweak_set`, `systweaks_scan`, `systweak_set`, `trim_enable`, `optimize_disk`, `clock_*` | [[Otimização]] |
 | limpeza | `clean_list`, `clean_run`, `extras_info`, `hibernate_off`, `open_cleanmgr`, `dism_cleanup`, `restore_point` | [[Limpeza]] |
@@ -38,5 +39,11 @@ Moldura própria: `attach(window, frame)`; `win_min()`, `win_max()` (alterna; de
 | inicialização | `start_scan`, `start_set`, `start_disable_recommended` | [[Otimização]] |
 | processos | `proc_list`, `proc_close` | [[Saúde]] |
 | arquivos grandes | `scan_files`, `cancel_scan`, `trash` | [[Limpeza]] |
+
+## Abertura leve e memória (2026-12-06)
+- `systweaks_scan(force=False)`: reaproveita a leitura de até 2 min; se há cópia em disco ([[Utilitários]], `cache.py`, chave `sysscan`) manda ela na hora com `cached: true` e lê de verdade em seguida. Lê tudo com `regtweaks.batch` (um PowerShell só, prioridade baixa via `bk.ps_low_priority`) dentro de `_heavy`. `_scan_payload()` monta o resultado. `systweak_set` zera `_scan_last`. O JS passa `force=true` depois de aplicar algo (`TW.load(true)`).
+- `specs()`: guarda a ficha em `cache.py` (chave `specs`, vale 7 dias, só no mesmo `COMPUTERNAME`).
+- `_overlay_create()`: a janelinha da temperatura só nasce quando precisa aparecer (`_overlay_update`); `webapp.on_start` não chama mais `make_overlay`. Escondida desde a abertura custava um WebView2 inteiro (~130 MB de working set).
+- `shrink_self()` (`memtrim.py`, ver [[Utilitários]]): solta a RAM de reserva do app e do WebView2. Chamada 25 s depois de abrir, 4 s depois de `win_min`/esconder na bandeja e pelo JS (60 s parado ou janela escondida, `core.js`). Devolve MB liberados.
 
 Arquivo grande (~1100 linhas): abra só a seção que interessa (busque o comentário da seção).

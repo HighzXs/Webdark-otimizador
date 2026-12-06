@@ -3,9 +3,12 @@
 Mesma ideia de system.SysTweak: cada ajuste tem texto de aviso e dá pra desfazer. Estado e aplicação ficam aqui;
 a Api (webapi.py) mistura esta lista com SYS_TWEAKS na tela Desempenho.
 """
+import contextlib
+import json
 import os
 import re
 import subprocess
+import threading
 import time
 import winreg
 from dataclasses import dataclass, field
@@ -113,13 +116,64 @@ def _memusage_set(on):
     return _fsutil_set("memoryusage", 2 if on else 1)
 
 
+# --- leitura em lote
+# Vários ajustes só se leem pelo PowerShell (~1 s cada, um processo por ajuste). A varredura (webapi.systweaks_scan)
+# roda todos os scripts de leitura num PowerShell só (batch) e os getters pegam a resposta pronta com _pread.
+# Fora de uma varredura (ou se o lote falhou), _pread roda o script sozinho, como sempre.
+_tl = threading.local()
+
+_NIC_PS = ("$a=@(Get-NetAdapter -Physical -ErrorAction SilentlyContinue); if (-not $a) { 'NONE' } else { "
+           "$r=@($a | ForEach-Object { "
+           "(Get-NetAdapterPowerManagement -Name $_.Name -ErrorAction SilentlyContinue).AllowComputerToTurnOffDevice }) "
+           "| Where-Object { $_ -in 'Enabled','Disabled' }; "
+           "if (-not $r) { 'ERR' } elseif ($r -contains 'Enabled') { 'OFF' } else { 'ON' } }")
+_MEMCOMP_PS = ("if (-not (Get-Command Get-MMAgent -ErrorAction SilentlyContinue)) { 'NONE' } else { "
+               "try { if ((Get-MMAgent -ErrorAction Stop).MemoryCompression) { 'OFF' } else { 'ON' } } catch { 'ERR' } }")
+_IPV6_PS = ("if (-not (Get-Command Get-NetAdapterBinding -ErrorAction SilentlyContinue)) { 'NONE' } else { "
+            "$r=@(Get-NetAdapter -Physical -ErrorAction SilentlyContinue | ForEach-Object { "
+            "(Get-NetAdapterBinding -Name $_.Name -ComponentID ms_tcpip6 -ErrorAction SilentlyContinue).Enabled }) "
+            "| Where-Object { $_ -ne $null }; "
+            "if (-not $r) { 'NONE' } elseif ($r -contains $true) { 'OFF' } else { 'ON' } }")
+_RSC_PS = ("if (-not (Get-Command Get-NetOffloadGlobalSetting -ErrorAction SilentlyContinue)) { 'NONE' } else { "
+           "try { if ((Get-NetOffloadGlobalSetting -ErrorAction Stop).ReceiveSegmentCoalescing -eq 'Enabled') "
+           "{ 'ON' } else { 'OFF' } } catch { 'ERR' } }")
+_GPU_PS = "Get-PnpDevice -Class Display -PresentOnly -ErrorAction SilentlyContinue | ForEach-Object { $_.InstanceId }"
+_CENSUS_DIR, _CENSUS_NAMES = "\\Microsoft\\Windows\\Device Information\\", ("Device", "Device User")
+_CENSUS_PS = (f"$t=@(Get-ScheduledTask -TaskPath '{_CENSUS_DIR}' -ErrorAction SilentlyContinue | "
+              "Where-Object { $_.TaskName -in " + ",".join(f"'{n}'" for n in _CENSUS_NAMES) + " }); "
+              "if (-not $t) { 'NONE' } elseif ($t | Where-Object { $_.State -ne 'Disabled' }) { 'OFF' } else { 'ON' }")
+_BATCH = {"nic": _NIC_PS, "memcomp": _MEMCOMP_PS, "ipv6": _IPV6_PS, "rsc": _RSC_PS, "gpu": _GPU_PS, "census": _CENSUS_PS}
+
+
+def _pread(key, script):
+    pre = getattr(_tl, "pre", None)
+    if pre and pre.get(key) is not None:
+        return pre[key]
+    return bk.ps(script, timeout=60)
+
+
+@contextlib.contextmanager
+def batch(extra=None):
+    """Lê todos os scripts de leitura de uma vez (um PowerShell só). Entrega as respostas de `extra` (chave -> script)
+    em um dict; dentro do bloco, os getters daqui usam as respostas prontas."""
+    scripts = {**_BATCH, **(extra or {})}
+    body = "; ".join("try { $o['" + k + "']=(@(& { " + s + " }) -join \"`n\") } catch { $o['" + k + "']=$null }"
+                     for k, s in scripts.items())
+    try:
+        raw = bk.ps("$o=@{}; " + body + "; $o | ConvertTo-Json -Compress", timeout=90)
+        pre = json.loads(raw) if raw.strip() else {}
+    except Exception:
+        pre = {}
+    _tl.pre = pre
+    try:
+        yield pre
+    finally:
+        _tl.pre = None
+
+
 # --- placa de rede
 def _nic_get():
-    raw = bk.ps("$a=@(Get-NetAdapter -Physical -ErrorAction SilentlyContinue); if (-not $a) { 'NONE' } else { "
-                "$r=@($a | ForEach-Object { "
-                "(Get-NetAdapterPowerManagement -Name $_.Name -ErrorAction SilentlyContinue).AllowComputerToTurnOffDevice }) "
-                "| Where-Object { $_ -in 'Enabled','Disabled' }; "
-                "if (-not $r) { 'ERR' } elseif ($r -contains 'Enabled') { 'OFF' } else { 'ON' } }", timeout=60).strip()
+    raw = _pread("nic", _NIC_PS).strip()
     return {"ON": True, "OFF": False, "NONE": None}.get(raw, False)      # ERR = placa existe mas não deu para ler (sem admin)
 
 
@@ -159,13 +213,7 @@ _CENSUS = ("\\Microsoft\\Windows\\Device Information\\", ("Device", "Device User
 
 
 def _census_get():
-    path, names = _CENSUS
-    flt = ",".join(f"'{n}'" for n in names)
-    raw = bk.ps(f"$t=@(Get-ScheduledTask -TaskPath '{path}' -ErrorAction SilentlyContinue | "
-                f"Where-Object {{ $_.TaskName -in {flt} }}); "
-                "if (-not $t) { 'NONE' } elseif ($t | Where-Object { $_.State -ne 'Disabled' }) { 'OFF' } else { 'ON' }",
-                timeout=60).strip()
-    return {"ON": True, "OFF": False}.get(raw)
+    return {"ON": True, "OFF": False}.get(_pread("census", _CENSUS_PS).strip())
 
 
 def _census_set(on):
@@ -362,8 +410,7 @@ def _gpu_ids():
     """InstanceId das placas de vídeo PCI presentes (cache curto: a varredura chama isto 2 vezes)."""
     if time.time() - _gpu_cache[0] < 20:
         return _gpu_cache[1]
-    raw = bk.ps("Get-PnpDevice -Class Display -PresentOnly -ErrorAction SilentlyContinue | ForEach-Object { $_.InstanceId }",
-                timeout=60)
+    raw = _pread("gpu", _GPU_PS)
     ids = [ln.strip() for ln in raw.splitlines() if ln.strip().upper().startswith("PCI\\")]
     _gpu_cache[0], _gpu_cache[1] = time.time(), ids
     return ids
@@ -472,9 +519,9 @@ def _windowed_set(on):
 
 
 # --------------------------------------------------------------------------- memória e rede (PowerShell / netsh)
-def _ps_flag(script):
+def _ps_flag(key, script):
     """Roda um script que devolve ON, OFF, NONE (o recurso não existe) ou outra coisa (falha, ex.: sem admin)."""
-    raw = bk.ps(script, timeout=60).strip().splitlines()
+    raw = _pread(key, script).strip().splitlines()
     word = raw[-1].strip() if raw else ""
     return {"ON": True, "OFF": False, "NONE": None}.get(word, False)
 
@@ -485,8 +532,7 @@ def _ps_ok(out):
 
 
 def _memcomp_get():
-    return _ps_flag("if (-not (Get-Command Get-MMAgent -ErrorAction SilentlyContinue)) { 'NONE' } else { "
-                    "try { if ((Get-MMAgent -ErrorAction Stop).MemoryCompression) { 'OFF' } else { 'ON' } } catch { 'ERR' } }")
+    return _ps_flag("memcomp", _MEMCOMP_PS)
 
 
 def _memcomp_set(on):
@@ -496,11 +542,7 @@ def _memcomp_set(on):
 
 
 def _ipv6_get():
-    return _ps_flag("if (-not (Get-Command Get-NetAdapterBinding -ErrorAction SilentlyContinue)) { 'NONE' } else { "
-                    "$r=@(Get-NetAdapter -Physical -ErrorAction SilentlyContinue | ForEach-Object { "
-                    "(Get-NetAdapterBinding -Name $_.Name -ComponentID ms_tcpip6 -ErrorAction SilentlyContinue).Enabled }) "
-                    "| Where-Object { $_ -ne $null }; "
-                    "if (-not $r) { 'NONE' } elseif ($r -contains $true) { 'OFF' } else { 'ON' } }")
+    return _ps_flag("ipv6", _IPV6_PS)
 
 
 def _ipv6_set(on):
@@ -511,9 +553,7 @@ def _ipv6_set(on):
 
 
 def _rsc_get():
-    return _ps_flag("if (-not (Get-Command Get-NetOffloadGlobalSetting -ErrorAction SilentlyContinue)) { 'NONE' } else { "
-                    "try { if ((Get-NetOffloadGlobalSetting -ErrorAction Stop).ReceiveSegmentCoalescing -eq 'Enabled') "
-                    "{ 'ON' } else { 'OFF' } } catch { 'ERR' } }")
+    return _ps_flag("rsc", _RSC_PS)
 
 
 def _rsc_set(on):

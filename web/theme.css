@@ -17,6 +17,7 @@
   --gap: 10px;                          /* respiro entre o dock e a borda da janela */
   --dock-w: 64px; --dock-open: 236px;
   --ease: cubic-bezier(.22, 1, .36, 1);
+  --ease-soft: cubic-bezier(.25, .8, .25, 1);   /* entradas: sai devagar e assenta aos poucos */
   /* nomes antigos ainda usados por algumas telas */
   --cyan: #4fd1e6; --blue: #5aa3e0; --violet: #8f71d0; --magenta: #b043d1;
 }
@@ -27,17 +28,17 @@ body {
   font-family: var(--font); color: var(--text); overflow: hidden; user-select: none; font-size: 14px; line-height: 1.45;
   -webkit-font-smoothing: antialiased; font-variant-numeric: tabular-nums; background: var(--bg);
 }
-.app { position: relative; display: grid; grid-template-columns: calc(var(--dock-w) + var(--gap) * 2) minmax(0, 1fr); height: 100vh; transition: grid-template-columns .26s var(--ease); }
+.app { position: relative; display: grid; grid-template-columns: calc(var(--dock-w) + var(--gap) * 2) minmax(0, 1fr); height: 100vh; transition: grid-template-columns .34s var(--ease-soft); }
 .app.pinned { grid-template-columns: calc(var(--dock-open) + var(--gap) * 2) minmax(0, 1fr); }
 
 /* ---- dock: placa mais clara, solta das bordas. Fechado mostra só os ícones; aberto (passar o mouse) cobre a tela com os nomes. */
 .dock {
   position: absolute; z-index: 36; left: var(--gap); top: var(--gap); bottom: var(--gap); width: var(--dock-w);
   display: flex; flex-direction: column; min-height: 0; padding: 12px 10px 12px; background: var(--dock); border-radius: 18px;
-  overflow: hidden; transition: width .26s var(--ease);
+  overflow: hidden; transition: width .34s var(--ease-soft);
 }
 .dock.open, .pinned .dock { width: var(--dock-open); }
-.dock .lbl { white-space: nowrap; opacity: 0; transform: translateX(-6px); transition: opacity .16s, transform .26s var(--ease); pointer-events: none; }
+.dock .lbl { white-space: nowrap; opacity: 0; transform: translateX(-6px); transition: opacity .16s, transform .34s var(--ease-soft); pointer-events: none; }
 .dock.open .lbl, .pinned .dock .lbl { opacity: 1; transform: none; transition-delay: .05s; }
 .scrim { position: absolute; inset: 0; z-index: 35; background: rgba(5, 6, 7, .55); opacity: 0; pointer-events: none; transition: opacity .2s; }
 .app.dock-open:not(.pinned) .scrim { opacity: 1; }
@@ -78,7 +79,7 @@ nav .navend { flex: none; height: 1px; background: var(--line-2); margin: 10px 1
 .dock:not(.open) .sig { height: 0; margin-top: -8px; }
 .pinned .dock .sig { height: 16px; margin-top: 0; }
 .ver { align-self: center; padding: 2px 9px; background: var(--raised); border-radius: var(--pill); font-size: 11px; color: var(--muted); white-space: nowrap; }
-.dock .updside { flex: none; margin: 0 0 8px; transition: width .26s var(--ease); }
+.dock .updside { flex: none; margin: 0 0 8px; transition: width .34s var(--ease-soft); }
 .dock:not(.open) .updside { width: 44px; padding: 0; color: transparent; overflow: hidden; position: relative; }
 .pinned .dock .updside { width: 100%; padding: 0 14px; color: #0c0d0f; }
 .dock:not(.open) .updside::after { content: ""; position: absolute; left: 50%; top: 50%; width: 8px; height: 8px; margin: -4px; border-radius: 50%; background: var(--accent); }
@@ -123,23 +124,25 @@ html.max .grip { display: none; }
 
 .busy { position: absolute; left: 0; right: 0; bottom: -1px; height: 2px; overflow: hidden; opacity: 0; transition: opacity .2s; }
 .busy.on { opacity: 1; }
-.busy i { display: block; height: 100%; width: 100%; background: var(--text); animation: working 1s ease-in-out infinite alternate; }
+.busy i { display: block; height: 100%; width: 100%; background: var(--text); }
+.busy.on i { animation: working 1s ease-in-out infinite alternate; }      /* só pisca enquanto há trabalho (antes rodava o tempo todo, escondido) */
 @keyframes working { from { opacity: .15; } to { opacity: .8; } }
 
 /* ---- abertura da janela e navegação */
 main { overflow: hidden; display: flex; flex-direction: column; min-width: 0; flex: 1; min-height: 0; }
 .page { display: flex; flex-direction: column; padding: 24px 32px 18px; height: 100%; min-height: 0; gap: 16px; }
-.app-launch > .dock { animation: dock-enter .38s var(--ease); }
-.app-launch > .stage > .top { animation: in .37s var(--ease); }
-.page-launch { animation: launch-enter .42s var(--ease); }
-.page-enter { animation: page-enter .34s var(--ease); }
-@keyframes dock-enter { from { opacity: .45; translate: -12px 0; } }
-@keyframes launch-enter {
-  0% { opacity: .25; translate: 0 16px; scale: .99; }
-  12% { opacity: .25; translate: 0 16px; scale: .99; }
-}
+/* Entradas mais lentas e macias (--ease-soft desacelera aos poucos): o app abre em ~0,9 s e cada tela entra em ~0,55 s.
+   Na abertura a tela entra em duas levas (título, depois o conteúdo), o que também alivia o primeiro desenho da janela. */
+.app-launch > .dock { animation: dock-enter .7s var(--ease-soft); }
+.app-launch > .stage > .top { animation: in .6s var(--ease-soft) .08s backwards; }
+.page-launch { animation: launch-enter .7s var(--ease-soft); }
+.page-launch > :nth-child(2) { animation: launch-body .85s var(--ease-soft) .14s backwards; }
+.page-enter { animation: page-enter .55s var(--ease-soft); }
+@keyframes dock-enter { from { opacity: .35; translate: -16px 0; } }
+@keyframes launch-enter { from { opacity: .2; translate: 0 18px; } }
+@keyframes launch-body { from { opacity: 0; translate: 0 14px; } }
 @keyframes page-enter {
-  from { opacity: .58; translate: 0 10px; }
+  from { opacity: .45; translate: 0 14px; }
 }
 @keyframes in { from { opacity: 0; transform: translateY(4px); } to { opacity: 1; transform: none; } }
 @keyframes rise { from { opacity: 0; transform: translateY(8px); } to { opacity: 1; transform: none; } }

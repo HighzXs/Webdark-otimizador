@@ -97,7 +97,7 @@
 .tw2-more { border: 0; background: none; color: var(--soft); font: inherit; font-size: 12.5px; padding: 0; margin-top: 7px; cursor: pointer;
   text-decoration: underline; text-decoration-color: var(--control); text-underline-offset: 3px; }
 .tw2-more:hover { color: #fff; text-decoration-color: var(--soft); }
-.tw2-detail { display: grid; grid-template-rows: 0fr; opacity: 0; transition: grid-template-rows .32s var(--ease), opacity .25s; }
+.tw2-detail { display: grid; grid-template-rows: 0fr; opacity: 0; transition: grid-template-rows .45s var(--ease-soft), opacity .35s; }
 .tw2-detail.open { grid-template-rows: 1fr; opacity: 1; }
 .tw2-detail > div { min-height: 0; overflow: hidden; }
 .tw2-warn { color: var(--soft); font-size: 13px; line-height: 1.55; margin-top: 10px; padding: 12px 14px; background: var(--panel-2); border-radius: var(--r-sm); max-width: 76ch; user-select: text; }

@@ -908,6 +908,11 @@ class GameMode:
         return self._snap or {"on": self._cfg()[0], "admin": _is_admin(), "active": False, "game": None,
                               "freed_mb": 0, "apps": [], "log": list(self._log)}
 
+    def current_game(self):
+        """O jogo detectado agora ({"name", "exe", "since", ...}) ou None. Só leitura; vale com o Modo game ligado."""
+        g = self._game
+        return dict(g) if g else None
+
     def set_on(self, on):
         p = self._prefs()
         g = dict(p.get("gamemode") or {})

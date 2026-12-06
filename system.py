@@ -178,12 +178,18 @@ SYS_TWEAKS = [
 ]
 
 
-def service_states():
-    """-> {nome do serviço: (StartMode, State)} só dos serviços dos ajustes."""
+def service_script():
+    """Script do PowerShell que lê os serviços dos ajustes (a varredura roda este junto com os outros, num processo só)."""
     names = sorted({n for t in SYS_TWEAKS for n in list(t.on_modes) + list(t.off_modes)})
     flt = " OR ".join(f"Name='{n}'" for n in names)
-    raw = bk.ps(f'Get-CimInstance Win32_Service -Filter "{flt}" | Select-Object Name,StartMode,State | '
-                "ConvertTo-Json -Compress", timeout=60)
+    return (f'Get-CimInstance Win32_Service -Filter "{flt}" | Select-Object Name,StartMode,State | '
+            "ConvertTo-Json -Compress")
+
+
+def service_states(raw=None):
+    """-> {nome do serviço: (StartMode, State)} só dos serviços dos ajustes. `raw`: resposta já lida (varredura em lote)."""
+    if raw is None:
+        raw = bk.ps(service_script(), timeout=60)
     return {d["Name"]: (d["StartMode"], d["State"]) for d in _as_list(raw)}
 
 
@@ -265,10 +271,12 @@ def apply_tweak(t, on):
 
 
 # ---------------------------------------------------------------------- disco / TRIM
-def system_disk_kind():
-    """-> 'SSD', 'HDD' ou '' (não sei)."""
-    out = bk.ps("try { (Get-Partition -DriveLetter C | Get-Disk | Get-PhysicalDisk).MediaType } catch { '' }",
-                timeout=60).strip()
+DISK_KIND_SCRIPT = "try { (Get-Partition -DriveLetter C | Get-Disk | Get-PhysicalDisk).MediaType } catch { '' }"
+
+
+def system_disk_kind(raw=None):
+    """-> 'SSD', 'HDD' ou '' (não sei). `raw`: resposta já lida (varredura em lote)."""
+    out = (bk.ps(DISK_KIND_SCRIPT, timeout=60) if raw is None else raw).strip()
     return out if out in ("SSD", "HDD") else ""
 
 

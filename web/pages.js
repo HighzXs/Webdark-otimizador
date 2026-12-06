@@ -155,7 +155,7 @@ Pages.home = (() => {
   on("opt:done", (d) => {
     st.opt = null; st.optRes = d; busy(-1);
     toast(`${d.applied.length} ${d.applied.length === 1 ? "ajuste ligado" : "ajustes ligados"}.${d.note ? " " + d.note : ""}`);
-    TW.load();
+    TW.load(true);
     paintOpt();
   });
 
@@ -226,6 +226,7 @@ Pages.home = (() => {
     }));
   }
   async function pullLive() {
+    if (document.hidden) return;                       // janela minimizada ou coberta: não gasta CPU desenhando o que ninguém vê
     const mount = $("#l-cpu");
     const d = await api.live();
     if (!d || !mount || $("#l-cpu") !== mount) return;
@@ -248,7 +249,7 @@ Pages.home = (() => {
     }
   }
   async function pullPing() {
-    if (st.pinging) return;
+    if (st.pinging || document.hidden) return;
     st.pinging = true;
     const ms = await api.ping();
     st.pinging = false;
@@ -335,17 +336,24 @@ Pages.home = (() => {
       if (!st.watching) { st.watching = true; TW.watch(paintScore); }
       paintScore(); paintQuick();
       for (const [key, values] of Object.entries(st.hist)) drawSpark($(`#s-${key} polyline`), values, sparkMax(key, values));
-      pullLive(); pullPing();
+      // Abertura em escada: só o barato (CPU/memória) sai na hora. O resto espera a entrada da tela acabar e vai um por vez
+      // (nota do PC, depois ping e faxina, por último a ficha técnica), para o Python não puxar tudo junto no 1º desenho.
+      pullLive();
       st.timer = setInterval(pullLive, 2000);
-      st.ptimer = setInterval(pullPing, 4000);
-      if (st.specs) paintSpecs(); else api.specs();
+      st.later = [
+        later(() => { pullPing(); st.ptimer = setInterval(pullPing, 4000); }, SETTLE + 700),
+      ];
+      if (st.specs) paintSpecs(); else st.later.push(later(() => api.specs(), SETTLE + 2200));
     },
     show() {
-      if (!st.opt) TW.load();
-      if (Date.now() - st.loadedAt > 60000) load();
+      st.later.push(
+        later(() => { if (!st.opt) TW.load(); }, SETTLE),
+        later(() => { if (Date.now() - st.loadedAt > 60000) load(); }, SETTLE + 1300),
+      );
     },
     unmount() {
       clearInterval(st.timer); clearInterval(st.ptimer);
+      (st.later || []).forEach((cancel) => cancel()); st.later = [];
       for (const cancel of sparkMotion.values()) cancel();
       sparkMotion.clear();
     },

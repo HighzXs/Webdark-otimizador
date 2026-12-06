@@ -9,7 +9,7 @@ Lógica sem interface (herdada do "Faxina Várzea"). ~950 linhas, agrupadas assi
 | Grupo | Funções |
 |---|---|
 | Admin / processo | `is_admin`, `relaunch_as_admin`, `fresh_start_env`, `low_priority`, `CREATE_NO_WINDOW` |
-| PowerShell | `ps(script, timeout)`, `ps_stream(script)` |
+| PowerShell | `ps(script, timeout)` (com `ps_low_priority(True)` na thread, o processo roda em prioridade baixa), `ps_stream(script)` |
 | Disco e tamanhos | `fmt_size`, `fixed_drives`, `disk_usage`, `dir_size`, `path_size`, `scan_children`, `find_big_files`, `open_in_explorer`, `send_to_trash` |
 | Limpeza | `class Cleaner` (`default=False` = desmarcado: cache dos navegadores, miniaturas, logs CBS; o "histórico de eventos" saiu em 2026-11-15), `make_cleaners`, `_browser_caches`, `_app_caches`, `_steam_path`, `measure`, `run_cleaner`, `_wipe`, `_stop_services`/`_start_services`, `recycle_size`, `quick_summary` |
 | Extras | `hiberfil_size`, `windows_old_size`, `hibernate_off`, `component_cleanup`, `open_windows_cleanmgr` |

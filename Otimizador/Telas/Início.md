@@ -13,6 +13,7 @@ js: web/pages.js
 - **Otimizar tudo** (`optimize()`): liga só os ajustes **sem risco**, que existem no PC e estão desligados (`pending()`, mesma regra do Python). Sem administrador, oferece reabrir como admin ou ligar só os do usuário. Mostra quantos por área antes de começar. Progresso e resultado ficam no cartão; o que falhou abre numa janela.
 - **Ações rápidas**: Faxina rápida (`#go`, roda aqui mesmo), O que abre com o Windows (→ Apps / Inicialização), DNS mais rápido (→ Rede / Conexão), Verificar os jogos (→ FPS / Verificação).
 - **Ao vivo** (`.live4`): processador, memória, disco do sistema (uso do C: e MB/s agora) e ping, com mini gráfico dos últimos 30 pontos. `live` a cada 2 s, `ping` a cada 4 s.
+- **Recomendações** (`#rc-home`, entre as ações rápidas e o ao vivo): vem de `web/pagesrecs.js`, que envolve `Pages.home.mount`. Ver [[Recomendações]].
 - **Ficha técnica** (`#specs`).
 
 | O quê | Api ([[webapi.py]]) | Python | Eventos |
@@ -29,3 +30,5 @@ Ponto de restauração e Procurar atualização ficam em [[Configurações]].
 Ver [[Eventos]], [[Arquitetura]].
 
 Para a varredura, a transição para a nota e a atualização dos gráficos ao vivo, ver [[Fluidez da interface]].
+
+**Abertura em escada** (2026-12-06): `mount` só pede `live` na hora; `show` e `mount` agendam o resto com `later(fn, SETTLE + n)` (espera a janela aparecer, ver [[core.js]]) e guardam as funções de cancelar em `st.later` (o `unmount` cancela): `TW.load()` em `SETTLE`, ping em `+700`, resumo da faxina em `+1300`, ficha técnica em `+2200`. A nota usa a cópia em disco da última varredura até a leitura de verdade chegar (`sys:state` com `cached: true`). `TW.load(true)` (depois de "Otimizar tudo") força leitura nova. `pullLive`/`pullPing` não fazem nada com a janela escondida.

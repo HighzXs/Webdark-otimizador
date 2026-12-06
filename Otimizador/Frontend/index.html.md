@@ -10,7 +10,7 @@ Esqueleto (janela sem a moldura do Windows desde 2026-12-05): `div.app#app` com
 - `.stage`: barra de topo `header.top` (`#crumb` é a área de arrastar a janela, classe `pywebview-drag-region`; `#pcname`, `#adminBtn`, `#helpfab` "Dicas"; `.winctl` com `#wmin`, `#wmax`, `#wclose`; `#busy`), depois `#updbar` e `#main`.
 - `.grip` (8 bordas e cantos, `data-edge`): redimensionar a janela.
 
-Depois de `.app`: `#toast` e `#modal`. CSS: `theme.css`, `components.css`, `tweaks.css` (telas de ajustes), `net.css` (Rede).
+Depois de `.app`: `#toast` e `#modal`. CSS: `theme.css`, `components.css`, `tweaks.css` (telas de ajustes), `net.css` (Rede), `recs.css` (recomendações: `.rc-*` e o aviso `#rc-pop`).
 
 Scripts em ordem (importa!): `core.js` → `pages.js` → `pages2.js` → `pages3.js` → `pages4.js` → `pages5.js` → `pagesnet.js` → `pagesmem.js` → `pagesgame.js` → `pagestweaks.js` → `pagesbios.js` → `pagesdisk.js` → `pages6.js` (grupos com abas) → `pageshelp.js` → `boot()`.
 
@@ -25,5 +25,6 @@ Scripts em ordem (importa!): `core.js` → `pages.js` → `pages2.js` → `pages
 | pagesmem.js | Memória |
 | pagesgame.js | FPS → Verificação |
 | pagestweaks.js | telas de ajustes (FPS, Input Lag, Sistema, Memória, Rede, Armazenamento, Privacidade) |
+| pagesrecs.js | [[Recomendações]]: opt-in em [[Configurações]], cartão no [[Início]] e aviso no canto (envolve `Pages.settings.mount` e `Pages.home.mount`; carrega depois de `pages.js` e `pages5.js`, antes de `pages6.js`) |
 | pages6.js | grupos: FPS, Sistema, Memória, Rede ([[Otimização]]), [[Limpeza]], [[Apps]], [[Saúde]] |
 | pageshelp.js | [[Ajuda]] |

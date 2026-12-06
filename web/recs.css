@@ -1,0 +1,49 @@
+/* Recomendações (web/pagesrecs.js): cartão no Início e aviso pequeno no canto.
+   Mesmo visual das outras telas: camadas por claridade, sem borda nem sombra. Cor de destaque só no dado (MB que dá pra liberar). */
+
+.rc .ph .meta { font-size: 12.5px; }
+.rc-empty { padding: 16px 18px; color: var(--muted); font-size: 13.5px; line-height: 1.5; display: flex; gap: 14px; align-items: center; flex-wrap: wrap; }
+.rc-empty > span { flex: 1; min-width: 220px; }
+.rc-undo { padding: 11px 18px; background: var(--panel-2); font-size: 13px; color: var(--soft); display: flex; gap: 10px; align-items: center; flex-wrap: wrap; }
+
+.rc-row { display: grid; grid-template-columns: minmax(0, 1fr) auto; gap: 8px 18px; padding: 16px 18px; align-items: start; }
+.rc-row + .rc-row, .rc-undo + .rc-row { border-top: 1px solid var(--line-2); }
+.rc-t { display: flex; align-items: baseline; gap: 10px; flex-wrap: wrap; }
+.rc-t b { font-size: 14px; font-weight: 600; }
+.rc-ram { font-size: 12.5px; font-weight: 600; color: var(--accent); white-space: nowrap; }
+.rc-main .muted { font-size: 13px; line-height: 1.5; margin-top: 3px; max-width: 74ch; }
+.rc-tip { margin-top: 6px; font-size: 12.5px; color: var(--faint); line-height: 1.5; max-width: 74ch; }
+.rc-act { display: flex; gap: 8px; flex-wrap: wrap; justify-content: flex-end; align-items: center; max-width: 360px; }
+.rc-act .link { font-size: 12.5px; color: var(--muted); }
+.rc-act .link:hover { color: var(--text); }
+
+.rc-alts { grid-column: 1 / -1; background: var(--panel-2); border-radius: var(--r-sm); margin-top: 4px; }
+.rc-alt { padding: 14px 16px; }
+.rc-alt + .rc-alt { border-top: 1px solid var(--line-2); }
+.rc-alt-h { display: flex; align-items: center; gap: 10px; flex-wrap: wrap; }
+.rc-alt-h b { font-size: 13.5px; font-weight: 600; }
+.rc-b { font-size: 11.5px; font-weight: 500; padding: 2px 9px; border-radius: var(--pill); white-space: nowrap; background: var(--raised); color: var(--soft); }
+.rc-b.oficial { color: #9cc3ff; background: #16202f; }
+.rc-b.terceiros { color: var(--care); background: #2b2414; }
+.rc-why { font-size: 13px; color: var(--soft); line-height: 1.5; margin-top: 6px; max-width: 74ch; }
+.rc-warn { font-size: 12.5px; color: var(--care); margin-top: 6px; line-height: 1.5; }
+.rc-alt-b { display: flex; gap: 12px; align-items: center; flex-wrap: wrap; margin-top: 10px; }
+.rc .more { border: 0; background: none; color: var(--soft); font: inherit; font-size: 12.5px; padding: 0; cursor: pointer; text-decoration: underline; text-decoration-color: var(--control); text-underline-offset: 3px; }
+.rc .more:hover { color: #fff; text-decoration-color: var(--soft); }
+.rc-how { margin-top: 10px; padding: 12px 14px; background: var(--panel); border-radius: var(--r-sm); font-size: 13px; line-height: 1.55; color: var(--soft); max-width: 74ch; user-select: text; }
+.rc-how i { display: block; margin-top: 8px; font-style: normal; font-size: 12px; color: var(--faint); }
+
+/* aviso pequeno no canto (aparece no máximo 1 vez por dia, fora do Início) */
+#rc-pop { position: fixed; right: 24px; bottom: 24px; width: min(340px, calc(100vw - 48px)); padding: 16px 18px 16px 18px; background: var(--raised);
+  border-radius: var(--radius); z-index: 30; transform: translateY(14px); opacity: 0; pointer-events: none; transition: transform .3s var(--ease), opacity .25s; }
+#rc-pop.on { transform: none; opacity: 1; pointer-events: auto; }
+#rc-pop .rc-pk { font-size: 11.5px; letter-spacing: .04em; text-transform: uppercase; color: var(--muted); }
+#rc-pop b { display: block; font-size: 14px; font-weight: 600; margin-top: 4px; padding-right: 22px; }
+#rc-pop .muted { font-size: 13px; margin-top: 4px; }
+#rc-pop .muted strong { color: var(--accent); font-weight: 600; }
+#rc-pop .rc-pb { display: flex; gap: 8px; margin-top: 12px; }
+#rc-pop .rc-px { position: absolute; top: 10px; right: 10px; width: 26px; height: 26px; display: grid; place-items: center; border: 0; border-radius: 8px; background: none; color: var(--muted); cursor: pointer; }
+#rc-pop .rc-px:hover { background: var(--panel-2); color: var(--text); }
+#rc-pop .rc-px .ico { width: 14px; height: 14px; }
+@media (prefers-reduced-motion: reduce) { #rc-pop { transition: opacity .15s; transform: none; } }
+@media (max-width: 760px) { .rc-row { grid-template-columns: 1fr; } .rc-act { justify-content: flex-start; max-width: none; } }

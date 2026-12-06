@@ -21,13 +21,17 @@ import psutil
 import webview
 
 import backend as bk
+import cache
+import recs
 import regtweaks
 import cpu
 import gamecheck
 import health
 import hwcheck
+import installer
 import gamemode
 import mem
+import memtrim
 import overlay
 import risk
 import settings
@@ -38,6 +42,7 @@ import system
 import thermal
 import tweaks
 import updater
+import usage
 from tray import Tray
 from version import REPO, VERSION
 
@@ -72,6 +77,8 @@ class Api:
         self._cleaners, self._dups, self._tweaks = {}, {}, {}
         self._disk_kind, self._restore_done, self._specs = "", False, None
         self._hw = None                                       # última leitura de hardware/BIOS
+        self._heavy = threading.Lock()                        # leituras pesadas (PowerShell, disco) uma por vez: a abertura não puxa tudo junto
+        self._scan_last, self._scan_busy = None, False        # varredura dos ajustes de sistema: (quando, resultado) e se está rodando
         self._frame = None                                    # moldura própria da janela (attach)
         self._opt_running = False                             # "Otimizar tudo" rodando
         self._uq_busy, self._uq_skip, self._uq_cancel = False, threading.Event(), threading.Event()   # fila de desinstalação
@@ -86,6 +93,9 @@ class Api:
         self._tray, self._bg_stop, self._update = None, threading.Event(), None
         self._freezer = mem.Freezer()                         # descongela o que um fechamento à força deixou parado
         self._gm = gamemode.GameMode(self._freezer, lambda: self._prefs, lambda: settings.save(self._prefs), self._emit)
+        self._usage = usage.Observer(self._gm.current_game)   # observa o uso do PC só se o usuário ligou (usage_on)
+        if self._prefs.get("usage_on") is True:
+            self._usage.start()
         threading.Thread(target=self._guard_loop, daemon=True).start()
 
     # ------------------------------------------------------------------ infra
@@ -152,6 +162,17 @@ class Api:
     def reveal(self, path):
         bk.open_in_explorer(path)
 
+    def shrink_self(self):
+        """Devolve ao Windows a RAM de reserva do WebDark e do WebView2 dele (memtrim.py). Chamada 25 s depois de abrir e
+        quando a janela fica escondida ou minimizada; não fecha nada. Devolve os MB liberados."""
+        if self._quitting:
+            return 0
+        try:
+            freed, _ = memtrim.shrink()
+        except Exception:
+            return 0
+        return round(freed / (1024 * 1024))
+
     # ----------------------------------------------------------------- início
     def summary(self):
         def with_ram(d):
@@ -159,7 +180,8 @@ class Api:
             return {**d, "ram_pct": vm.percent, "ram_used": vm.used, "ram_total": vm.total}
 
         def work():
-            d = bk.quick_summary(lambda part: self._emit("summary", with_ram(part)))
+            with self._heavy:
+                d = bk.quick_summary(lambda part: self._emit("summary", with_ram(part)))
             self._emit("summary", {**with_ram(d), "done": True})
 
         self._thread(work)
@@ -228,6 +250,11 @@ class Api:
         if self._specs:
             self._emit("specs", self._specs)
             return
+        saved = cache.get("specs", max_age=7 * 86400)         # o hardware quase nunca muda: usa a cópia da última vez
+        if saved and saved.get("pc") == os.environ.get("COMPUTERNAME", "") and (saved.get("data") or {}).get("cards"):
+            self._specs = saved["data"]
+            self._emit("specs", self._specs)
+            return
 
         def work():
             script = (
@@ -240,11 +267,15 @@ class Api:
                 "$mem=Get-CimInstance Win32_PhysicalMemory -EA $e|Select Capacity,Speed,SMBIOSMemoryType;"
                 "$dk=Get-PhysicalDisk -EA $e|Select FriendlyName,MediaType,Size;"
                 "[pscustomobject]@{cpu=$cpu;gpu=@($gpu);cs=$cs;os=$os;bb=$bb;mem=@($mem);dk=@($dk)}|ConvertTo-Json -Depth 4 -Compress")
-            try:
-                d = json.loads(bk.ps(script, timeout=60) or "{}")
-            except ValueError:
-                d = {}
+            with self._heavy:
+                bk.ps_low_priority(True)
+                try:
+                    d = json.loads(bk.ps(script, timeout=60) or "{}")
+                except ValueError:
+                    d = {}
             self._specs = system.format_specs(d)
+            if self._specs.get("cards"):
+                cache.put("specs", {"pc": os.environ.get("COMPUTERNAME", ""), "data": self._specs})
             self._emit("specs", self._specs)
 
         self._thread(work)
@@ -449,8 +480,19 @@ class Api:
             self._overlay = webview.create_window("WebDark temperatura", html=OVERLAY_HTML, width=380, height=48, frameless=True,
                                                   on_top=True, hidden=True, easy_drag=True, resizable=False, **kw)
 
+    def _overlay_create(self):
+        """A janelinha da temperatura só nasce na primeira vez que precisa aparecer. Escondida desde a abertura, ela
+        custava um WebView2 inteiro (outro processo de página, uns 50 MB) para quase ninguém ver."""
+        if self._overlay is None and not self._quitting:
+            try:
+                self.make_overlay()
+                self._overlay.events.loaded.wait(5)
+            except Exception:
+                pass
+        return self._overlay
+
     def _overlay_update(self, text, color):
-        ov = self._overlay
+        ov = self._overlay or self._overlay_create()
         if ov is None:
             return
         if (text, color) != self._ov_last:
@@ -480,6 +522,7 @@ class Api:
     # botões e bordas da moldura própria (web/index.html: .winctl e .grip)
     def win_min(self):
         self._window.minimize()
+        threading.Timer(4.0, self.shrink_self).start()         # minimizado ninguém usa a página: solta a RAM de reserva
 
     def win_max(self):
         """Maximiza ou volta ao tamanho anterior. Devolve True se ficou maximizada."""
@@ -508,6 +551,7 @@ class Api:
             return True
         if self._prefs.get("background") and self._tray is not None:
             self._window.hide()
+            threading.Timer(4.0, self.shrink_self).start()     # na bandeja: solta a RAM de reserva
             return False
         g = self._guard
         temp = (g.reading or {}).get("cpu")
@@ -521,6 +565,7 @@ class Api:
         self._quitting = True
         try:
             self._gm.shutdown()                                # Modo game desfaz o que fez
+            self._usage.stop()                                 # grava o histórico de uso
             self._freezer.shutdown()                           # nada fica congelado depois que o WebDark fecha
             self._guard.restore()
             self._sensor.stop()
@@ -549,6 +594,19 @@ class Api:
             self._window.restore()
         except Exception:
             pass
+
+    def autostart_get(self):
+        """Abrir com o Windows (entrada em HKCU\\...\\Run, feita pela instalação). Só vale na cópia instalada: o atalho aponta para ela."""
+        return {"available": installer.is_installed_copy(), "on": installer.autostart_on()}
+
+    def autostart_set(self, on):
+        if not installer.is_installed_copy():
+            return {"ok": False}
+        ok = installer.autostart_set(bool(on))
+        if ok:
+            self._prefs["autostart"] = bool(on)               # a pessoa escolheu: uma atualização do app não liga de novo sozinha
+            settings.save(self._prefs)
+        return {"ok": ok}
 
     def bg_get(self):
         return {"on": bool(self._prefs.get("background")), "minutes": int(self._prefs.get("scan_minutes", 60))}
@@ -809,10 +867,47 @@ class Api:
         except Exception:
             return False
 
-    def systweaks_scan(self):
+    def systweaks_scan(self, force=False):
+        """Lê o estado dos ajustes de sistema e manda o evento sys:state.
+        Abertura rápida: se já leu há menos de 2 min, devolve a leitura guardada; se tem cópia em disco (cache.py), mostra
+        ela na hora (`cached: true`) enquanto a leitura de verdade roda. `force=True` (depois de aplicar algo) lê de novo."""
+        last = self._scan_last
+        if not force and last and time.time() - last[0] < 120:
+            self._emit("sys:state", last[1])
+            return
+        if self._scan_busy:
+            return
+        self._scan_busy = True
+        disk = cache.get("sysscan") if last is None else None
+        if disk:
+            self._emit("sys:state", {**disk, "cached": True})
+
         def work():
-            states = system.service_states()
-            kind = system.system_disk_kind()
+            try:
+                with self._heavy:                       # uma leitura pesada por vez (varredura, ficha técnica, resumo da faxina)
+                    bk.ps_low_priority(True)               # e com prioridade baixa: não disputa CPU com o jogo nem com a janela
+                    payload = self._scan_payload()
+                self._scan_last = (time.time(), payload)
+                cache.put("sysscan", payload)
+                self._emit("sys:state", payload)
+            finally:
+                self._scan_busy = False
+
+        self._thread(work)
+
+    def _scan_payload(self):
+        # os scripts de leitura do PowerShell rodam juntos, num processo só (regtweaks.batch); eram uns 10, um por ajuste
+        # SSD ou HDD do C: não muda: lê uma vez por mês (era o trecho mais lento da varredura, ~2,5 s)
+        kind = cache.get("diskkind", max_age=30 * 86400)
+        extra = {"svc": system.service_script()}
+        if kind is None:
+            extra["disk"] = system.DISK_KIND_SCRIPT
+        with regtweaks.batch(extra) as pre:
+            states = system.service_states(pre.get("svc"))
+            if kind is None:
+                kind = system.system_disk_kind(pre.get("disk"))
+                if kind:
+                    cache.put("diskkind", kind)
             self._disk_kind = kind
             items = []
             for t in system.SYS_TWEAKS:
@@ -835,9 +930,7 @@ class Api:
                 items.append({"key": t.key, "name": t.name, "desc": t.desc, "on": bool(on), "available": on is not None,
                               "warning": regtweaks.warning_text(t, kind), "group": t.group, "reboot": t.reboot,
                               "screen": t.screen, "risk": t.risk})
-            self._emit("sys:state", {"items": items, "kind": kind, "trim": system.trim_status()})
-
-        self._thread(work)
+        return {"items": items, "kind": kind, "trim": system.trim_status()}
 
     def systweak_set(self, key, on):
         t = next((x for x in system.SYS_TWEAKS if x.key == key), None)
@@ -853,6 +946,7 @@ class Api:
                     ok, note = bk.create_restore_point("WebDark - antes de ajustes de sistema")
                     self._restore_done = ok
                 ok, msg = regtweaks.apply(rt, bool(on)) if rt else system.apply_tweak(t, bool(on))
+                self._scan_last = None                  # a leitura guardada ficou velha: a próxima varredura lê de novo
                 if ok and t.reboot:
                     note = (note + "  " if note else "") + "Reinicie o PC para valer."
             except Exception as e:                      # a tela espera este evento: responde mesmo com erro
@@ -884,21 +978,22 @@ class Api:
                     except Exception:
                         pass
                 if admin:
-                    states = system.service_states()
-                    for t in system.SYS_TWEAKS:
-                        if not t.risk and not t.legacy and system.tweak_state(t, states) is False:
-                            todo.append(("sys", t))
-                    for t in regtweaks.REG_TWEAKS:
-                        if t.risk or t.legacy:
-                            continue
-                        if t.only_if is not None:
-                            try:
-                                if not t.only_if():
-                                    continue
-                            except Exception:
-                                pass
-                        if regtweaks.state(t) is False:
-                            todo.append(("reg", t))
+                    with regtweaks.batch({"svc": system.service_script()}) as pre:     # leituras do PowerShell num processo só
+                        states = system.service_states(pre.get("svc"))
+                        for t in system.SYS_TWEAKS:
+                            if not t.risk and not t.legacy and system.tweak_state(t, states) is False:
+                                todo.append(("sys", t))
+                        for t in regtweaks.REG_TWEAKS:
+                            if t.risk or t.legacy:
+                                continue
+                            if t.only_if is not None:
+                                try:
+                                    if not t.only_if():
+                                        continue
+                                except Exception:
+                                    pass
+                            if regtweaks.state(t) is False:
+                                todo.append(("reg", t))
                 n, note = len(todo), ""
                 if any(k != "user" for k, _ in todo) and not self._restore_done:
                     self._emit("opt:progress", {"i": 0, "n": n, "name": "Criando um ponto de restauração"})
@@ -1055,6 +1150,149 @@ class Api:
 
     def gm_preview(self):
         return self._gm.preview()
+
+    # ------------------------------------------------------- uso do PC e recomendações
+    def _save_prefs(self):
+        settings.save(self._prefs)
+
+    def usage_state(self):
+        """Estado da observação, para Configurações: ligada?, há quantos dias, o que guardei (top 10) e os limites."""
+        now = time.time()
+        st = usage.stats(self._usage.data(), now)
+        top = sorted(st["apps"].items(), key=lambda kv: -kv[1]["fg_s"])[:10]
+        return {"on": self._prefs.get("usage_on"), "running": self._usage.running, "background": bool(self._prefs.get("background")),
+                "observed_days": round(st["observed_days"], 1), "active_days": st["active_days"], "size_kb": self._usage.size_kb(),
+                "cfg": recs.cfg_from(self._prefs), "never": sorted(self._prefs.get("rec_never") or []),
+                "top": [{"exe": e, "name": recs.nice(e), "fg_min": round(s["fg_s"] / 60), "ram_mb": round(s["ram_avg"])} for e, s in top]}
+
+    def usage_set(self, on):
+        on = bool(on)
+        self._prefs["usage_on"] = on
+        self._save_prefs()
+        if on:
+            self._usage.start()
+        else:
+            self._usage.stop()
+        return self.usage_state()
+
+    def usage_clear(self):
+        """Apaga o histórico e as dicas já dispensadas ou avisadas. Não muda se a observação está ligada."""
+        self._usage.clear()
+        for k in ("rec_dismiss", "rec_notified", "rec_notify_ts"):
+            self._prefs.pop(k, None)
+        self._save_prefs()
+        return self.usage_state()
+
+    def usage_cfg_set(self, min_days, low_min_week):
+        self._prefs["rec_cfg"] = {"min_days": min_days, "low_min_week": low_min_week}
+        self._prefs["rec_cfg"] = recs.cfg_from(self._prefs)          # força os limites
+        self._save_prefs()
+        return self.usage_state()
+
+    def rec_state(self):
+        """As recomendações de agora. Leva uns décimos de segundo (lê os processos e a inicialização)."""
+        now = time.time()
+        cfg = recs.cfg_from(self._prefs)
+        st = usage.stats(self._usage.data(), now)
+        ok, days, left = recs.ready(st, cfg)
+        out = {"on": self._prefs.get("usage_on"), "ready": ok, "observed_days": round(days, 1), "days_left": int(left) + (left % 1 > 0),
+               "need_days": cfg["min_days"], "recs": [], "notify": None}
+        if self._prefs.get("usage_on") is not True:
+            return out
+        live = usage.read_now(self._gm.current_game, cpu=False)
+        items = []
+        try:
+            for it in startup.list_startup_fast():
+                items.append({"exe": recs.exe_of_command(it.command), "name": it.name, "enabled": it.enabled,
+                              "admin": it.admin, "advice": it.advice})
+        except Exception:
+            pass
+        dismissed = {k: v for k, v in (self._prefs.get("rec_dismiss") or {}).items() if v > now}
+        found = recs.recommend(st, cfg, live, items, recs.load_catalog(), now, psutil.virtual_memory().total / (1024 * 1024),
+                               self._prefs.get("rec_never") or [], dismissed)
+        out["recs"] = found
+        out["notify"] = recs.pick_notify(found, self._prefs, now)
+        return out
+
+    def _rec_close(self, exe):
+        if usage.is_protected(exe):
+            return {"ok": False, "msg": "Esse programa é protegido. Não vou fechar."}
+        game = self._gm.current_game()
+        if game and (game.get("exe") or "").lower() == exe:
+            return {"ok": False, "msg": "Esse é o jogo que está aberto."}
+        fg, pids, ram, protected = usage._fg_pid(), [], 0, False
+        for p in psutil.process_iter(["pid", "name", "exe", "memory_info"]):
+            try:
+                if (p.info["name"] or "").lower() == exe:
+                    pids.append(p.info["pid"])
+                    ram += p.info["memory_info"].rss if p.info["memory_info"] else 0
+                    protected = protected or system._is_protected(p.info["name"], p.info["exe"])
+            except psutil.Error:
+                pass
+        if not pids:
+            return {"ok": False, "msg": "Já não está aberto."}
+        if fg in pids:
+            return {"ok": False, "msg": "Você está usando esse programa agora. Troque de janela e tente de novo."}
+        closed, errors = system.close_group(system.ProcGroup(exe, len(pids), ram, 0.0, pids, protected))
+        if not closed:
+            return {"ok": False, "msg": (errors or ["Não consegui fechar."])[0]}
+        return {"ok": True, "msg": f"{recs.nice(exe)} fechado. Liberou cerca de {round(ram / (1024 * 1024))} MB.", "freed_mb": round(ram / (1024 * 1024))}
+
+    def _rec_startup(self, exe, enable):
+        for it in startup.list_startup_fast():
+            if recs.exe_of_command(it.command) == exe and it.enabled != enable:
+                if it.admin and not bk.is_admin():
+                    return {"ok": False, "msg": "Esse item de inicialização precisa de administrador."}
+                ok, msg = startup.set_enabled(it, enable)
+                if ok:
+                    return {"ok": True, "msg": f"{it.name}: {'volta a ligar' if enable else 'não liga mais'} com o Windows."
+                            + ("" if enable else " Dá pra desfazer em Apps → Inicialização.")}
+                return {"ok": False, "msg": msg or "Não consegui mudar."}
+        return {"ok": False, "msg": "Não achei esse item na inicialização."}
+
+    def rec_act(self, rid, action):
+        """Ação de uma recomendação. rid = "tipo:programa.exe". action: close, startup_off, startup_on, dismiss, never, unnever, seen."""
+        kind, _, exe = str(rid).partition(":")
+        exe = exe.lower()
+        if not exe or kind not in ("heavy", "startup", "forgotten", "procs"):
+            return {"ok": False, "msg": "Dica desconhecida."}
+        now = time.time()
+        try:
+            if action == "close" and kind in ("heavy", "forgotten"):       # procs não tem "fechar": perde as abas
+                return self._rec_close(exe)
+            if action == "startup_off" and kind == "startup":
+                return self._rec_startup(exe, False)
+            if action == "startup_on" and kind == "startup":
+                return self._rec_startup(exe, True)
+            if action == "dismiss":
+                d = {k: v for k, v in (self._prefs.get("rec_dismiss") or {}).items() if v > now}
+                d[f"{kind}:{exe}"] = now + recs.DISMISS_DAYS * 86400
+                self._prefs["rec_dismiss"] = d
+            elif action == "never":
+                self._prefs["rec_never"] = sorted(set(self._prefs.get("rec_never") or []) | {exe})
+            elif action == "unnever":
+                self._prefs["rec_never"] = [x for x in (self._prefs.get("rec_never") or []) if x != exe]
+            elif action == "seen":
+                self._prefs["rec_notified"] = ([f"{kind}:{exe}"] + list(self._prefs.get("rec_notified") or []))[:50]
+                self._prefs["rec_notify_ts"] = now
+            else:
+                return {"ok": False, "msg": "Ação desconhecida."}
+        except Exception as e:
+            return {"ok": False, "msg": str(e)[:200]}
+        self._save_prefs()
+        return {"ok": True, "msg": ""}
+
+    def rec_open_alt(self, exe, index):
+        """Abre o site de uma alternativa leve do catálogo (nunca baixa nem instala nada)."""
+        alts = (recs.load_catalog().get(str(exe).lower()) or {}).get("alts") or []
+        try:
+            url = alts[int(index)]["url"]
+        except (IndexError, KeyError, ValueError, TypeError):
+            return False
+        if not str(url).startswith("https://"):
+            return False
+        webbrowser.open(url)
+        return True
 
     def mem_pagefile_auto(self):
         denied = self._need_admin()

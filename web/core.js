@@ -5,7 +5,21 @@ const $$ = (s, el = document) => (muted && el === document ? [] : [...el.querySe
 const esc = (s) => String(s).replace(/[&<>"']/g, (c) => ({ "&": "&amp;", "<": "&lt;", ">": "&gt;", '"': "&quot;", "'": "&#39;" }[c]));
 const fmt = (n) => n >= 1073741824 ? (n / 1073741824).toFixed(1) + " GB" : n >= 1048576 ? (n / 1048576).toFixed(1) + " MB" : n >= 1024 ? (n / 1024).toFixed(0) + " KB" : n + " B";
 const reducedMotion = window.matchMedia("(prefers-reduced-motion: reduce)");
-const motionEase = "cubic-bezier(.22, 1, .36, 1)";
+const motionEase = "cubic-bezier(.25, .8, .25, 1)";      // mesma curva do --ease-soft (theme.css)
+
+// Telas que se atualizam sozinhas (CPU, rede, processos, disco...) param de perguntar ao Python enquanto a janela está
+// minimizada ou escondida: ninguém vê o resultado e cada volta acorda o processador à toa. Vale para todo setInterval.
+const _setInterval = window.setInterval.bind(window);
+window.setInterval = (fn, ms, ...args) => _setInterval(typeof fn === "function" ? (...a) => { if (!document.hidden) fn(...a); } : fn, ms, ...args);
+
+// Agenda `fn` para daqui a `ms`; se a janela estiver escondida nessa hora (abriu com o Windows, na bandeja), espera ela
+// aparecer. Devolve a função que cancela. Serve para as leituras pesadas da abertura não rodarem com ninguém olhando.
+function later(fn, ms) {
+  let timer = 0, off = false;
+  const seen = () => { if (!document.hidden) { document.removeEventListener("visibilitychange", seen); if (!off) fn(); } };
+  timer = setTimeout(() => { if (off) return; if (document.hidden) document.addEventListener("visibilitychange", seen); else fn(); }, ms);
+  return () => { off = true; clearTimeout(timer); document.removeEventListener("visibilitychange", seen); };
+}
 
 // Interpola só a apresentação dos dados já recebidos. Quem monta a tela também encerra a animação.
 function animateReading(duration, paint) {
@@ -30,7 +44,7 @@ window.__emit = (event, payload) => (handlers[event] || []).slice().forEach((fn)
 // Dono pode ser uma lista quando duas telas usam o mesmo prefixo. "sys" não tem dono: as telas de ajustes conferem se estão abertas.
 const OWNER = { bloat: "bloat", progs: "progs", start: "start", proc: "proc", scan: "files", dirs: "dirs", dups: "dups", dl: "dl",
   cl: "clean", clean: "home", summary: "home", health: "health", perf: ["power", "storage"], sec: "security", net: "net", mem: "mem", game: "game" };
-let current = null, curPage = null, INTAB = false;
+let current = null, curPage = null, INTAB = false, SETTLE = 350;
 const on = (event, fn) => {
   const owner = OWNER[event.split(":")[0]] || (event === "summary" ? "home" : null);
   (handlers[event] = handlers[event] || []).push(!owner ? fn : (p) => {
@@ -190,6 +204,7 @@ function go(id, tab) {
   if (prev && prev.unmount) prev.unmount();
   const page = Pages[id] || Pages._soon(id);
   curPage = current = id;
+  SETTLE = prev ? 350 : 900;                 // as telas esperam a entrada acabar antes de pedir leituras pesadas ao Python (abertura: 0,9 s)
   $$("nav button").forEach((b) => b.classList.toggle("on", b.dataset.id === id));
   setCrumb();
   const main = $("#main");
@@ -249,9 +264,9 @@ function makeGroup(title, sub, tabs) {
     if (t.show) t.show(body);
     if (!initial && !reducedMotion.matches) {
       motion = body.animate([
-        { opacity: .65, translate: `${direction * 12}px 0` },
+        { opacity: .5, translate: `${direction * 16}px 0` },
         { opacity: 1, translate: "0 0" },
-      ], { duration: 320, easing: motionEase });
+      ], { duration: 480, easing: motionEase });
     }
     if (typeof helpRefresh === "function") helpRefresh();
   }
@@ -348,6 +363,16 @@ function frameSetup() {
     g.addEventListener("pointercancel", up);
   }));
 }
+
+// RAM: depois de 60 s sem mexer no app, ou quando a janela é escondida/minimizada, o Python devolve ao Windows a memória
+// de reserva (webapi.shrink_self -> memtrim.py). Em uso a página puxa de volta só o que precisa (medido: ~480 MB -> ~100 MB).
+(() => {
+  let last = performance.now(), done = false;
+  const touch = () => { last = performance.now(); done = false; };
+  ["pointermove", "pointerdown", "keydown", "wheel"].forEach((e) => addEventListener(e, touch, { passive: true, capture: true }));
+  document.addEventListener("visibilitychange", () => { if (document.hidden) setTimeout(() => { if (document.hidden) api.shrink_self(); }, 4000); });
+  setInterval(() => { if (!done && !document.hidden && performance.now() - last > 60000) { done = true; api.shrink_self(); } }, 15000);
+})();
 
 async function boot() {
   $("#app").classList.add("app-launch");

@@ -29,6 +29,8 @@ arquivo: regtweaks.py
 - `hvci` (risco alto): estado = `Enabled==0`, ou valor ausente e Win32_DeviceGuard sem o serviço 2 rodando; recusa ligar se estiver travado (`Locked=1` ou política em `Policies\...\DeviceGuard`). `spectre` (risco alto): `FeatureSettingsOverride/Mask=3`.
 - `perf_counters` (risco alto) quebra o `cpu.py` (clock) e o `thermal.py` (vigia de temperatura), que leem `Win32_PerfFormattedData_*`.
 
+Leitura em lote: os getters que dependem do PowerShell (`nic_power`, `mem_compress`, `ipv6_off`, `rsc`, `census`, ids da GPU) usam `_pread(chave, script)`. Dentro de `with batch(extra) as pre:` todos os scripts de `_BATCH` (mais os de `extra`, ex. serviços e tipo do disco de [[system.py]]) rodam num PowerShell só e `_pread` devolve a resposta pronta; fora do `batch` roda o script sozinho como antes. Mesmo resultado nos 44 ajustes (conferido), uns 25% mais rápido e um processo em vez de ~10. Usado por `systweaks_scan` e `optimize_all`.
+
 Entra na mesma lista de [[system.py]] `SYS_TWEAKS`: `systweaks_scan` e `systweak_set` juntam as duas (campos `group`, `screen`, `risk`, `reboot`), com os mesmos eventos `sys:state`/`sys:applied`. Pede administrador e ponto de restauração.
 
 Para criar um ajuste novo: adicione um `RegTweak` em `REG_TWEAKS` com `screen` e `group`.

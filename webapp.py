@@ -50,6 +50,10 @@ def selftest(out_path):
         import updater
         res["updater"] = updater.check()
         import pystray, psutil  # noqa: F401
+        import cache, memtrim
+        res["trim"] = memtrim.shrink()[1] >= 1           # consegue soltar a RAM de reserva do próprio processo
+        cache.put("selftest", 1)
+        res["cache"] = cache.get("selftest") == 1
         res["ok"] = True
         api._shutdown()
     except Exception:
@@ -86,15 +90,17 @@ def main():
         import settings
         if installer.offer(settings.load()):   # .exe solto: oferece instalar (menu Iniciar) e abre a cópia instalada
             os._exit(0)
+    autostart = installer.AUTOSTART_ARG in sys.argv        # aberto pelo Windows no login: sobe escondido na bandeja
     if not single.acquire(wait=12 if "--elevated" in sys.argv else 0):
-        single.focus_existing(TITLE)
+        if not autostart:
+            single.focus_existing(TITLE)
         return
     winframe.set_app_id()                      # barra de tarefas com o ícone do WebDark, mesmo rodando pelo python.exe
     api = Api()
     second = "second" in sys.argv
     frame = winframe.Frame(TITLE, MIN_SIZE)
     window = webview.create_window(TITLE, url=resource(os.path.join("web", "index.html")), js_api=api,
-                                   width=WIN_SIZE[0], height=WIN_SIZE[1], min_size=MIN_SIZE, background_color="#0c0d0f",
+                                   width=WIN_SIZE[0], height=WIN_SIZE[1], min_size=MIN_SIZE, background_color="#0c0d0f", hidden=autostart,
                                    frameless=True, easy_drag=False, shadow=True,     # moldura própria (web/index.html)
                                    x=1960 if second else None, y=30 if second else None)
     api.attach(window, frame)
@@ -108,12 +114,18 @@ def main():
         frame.setup(resource("icon.ico"))      # cantos arredondados (Windows 11) e ícone da janela
         if not second:
             frame.center(*WIN_SIZE)            # tamanho exato da janela inteira, no meio da tela
-        api.make_overlay()                     # janelinha da temperatura (fica escondida até precisar)
-        if api._prefs.get("background"):
+        # a janelinha da temperatura não nasce aqui: o Python cria quando precisar mostrar (webapi._overlay_create)
+        threading.Timer(25.0, api.shrink_self).start()   # depois da abertura assentar, devolve ao Windows a RAM de reserva
+        if autostart:
+            if not api._tray_start():          # sem o ícone da bandeja não haveria como abrir o app: mostra a janela
+                api._show_window()
+        elif api._prefs.get("background"):
             api._tray_start()                  # modo segundo plano ligado: volta pra bandeja
         threading.Timer(8.0, api.update_check).start()
         if installer.is_frozen() and installer.is_installed_copy():
-            threading.Thread(target=installer.register, daemon=True).start()   # atalho e versão em dia após atualizar
+            t = threading.Timer(20.0, installer.register_if_needed)            # atalho e versão em dia após atualizar (só se mudou)
+            t.daemon = True
+            t.start()
 
     webview.start(on_start, gui="edgechromium")
     api._shutdown()

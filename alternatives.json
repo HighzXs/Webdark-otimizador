@@ -1,0 +1,314 @@
+{
+ "version": 1,
+ "apps": {
+  "acrord32.exe": {
+   "name": "Adobe Acrobat Reader",
+   "note": "As opções cobrem leitura. Assinatura digital e formulários avançados precisam de teste antes da troca.",
+   "alts": [
+    {
+     "name": "SumatraPDF",
+     "url": "https://www.sumatrapdfreader.org/free-pdf-reader",
+     "badge": "aberto",
+     "why": "Leitor focado em abrir documentos. Tem versão portátil e dispensa a suíte e a integração em nuvem da Adobe.",
+     "how": "Abra PDFs locais sem conta. A versão portátil roda sem instalar. Serve para ler, buscar e imprimir; teste formulários e assinaturas digitais antes de depender dele.",
+     "evidence": "https://github.com/sumatrapdfreader/sumatrapdf — Windows, (A)GPLv3 e 18,1 mil estrelas; https://www.sumatrapdfreader.org/docs/Version-history — 3.6.1 de 06/04/2026."
+    },
+    {
+     "name": "Leitor de PDF do Microsoft Edge",
+     "url": "https://www.microsoft.com/edge",
+     "badge": "terceiros",
+     "why": "Se o Edge já estiver aberto, usa seu leitor integrado e dispensa abrir o Acrobat só para ler um PDF.",
+     "how": "Abra o PDF local no Edge sem entrar em conta. Use leitura, busca e impressão no navegador. Funções como serviços de nuvem, assinatura ou edição avançada podem exigir outro app.",
+     "evidence": "https://learn.microsoft.com/en-us/deployedge/microsoft-edge-policies/NewPDFReaderEnabled — leitor integrado no Windows, documentação de 07/10/2026."
+    }
+   ]
+  },
+  "battle.net.exe": {
+   "name": "Battle.net",
+   "note": "Não confirmei um substituto Windows para instalar, atualizar e autenticar a biblioteca. O fórum da Blizzard documenta a opção de sair do Battle.net ao iniciar um jogo. https://us.forums.blizzard.com/en/blizzard/t/stop-battlenet-client-from-opening-after-closing-a-game/24707",
+   "alts": []
+  },
+  "brave.exe": {
+   "name": "Brave",
+   "note": "Sem candidato com vantagem consistente. Ative Economia de memória nas configurações de desempenho do Brave. https://support.brave.app/hc/en-us/articles/13383683902733",
+   "alts": []
+  },
+  "chrome.exe": {
+   "name": "Google Chrome",
+   "note": "O consumo varia com sites e extensões, sem vencedor consistente nos testes consultados. Use Economia de memória em Configurações > Desempenho. https://support.google.com/chrome/answer/12929150?hl=en",
+   "alts": []
+  },
+  "creative cloud.exe": {
+   "name": "Adobe Creative Cloud",
+   "note": "O portal web não substitui o gerenciamento dos apps instalados. Se quiser atualizar só quando precisar, desative a atualização automática nas preferências. https://helpx.adobe.com/creative-cloud/apps/manage-apps/creative-cloud-apps/update-creative-cloud-apps-automatically.html",
+   "alts": []
+  },
+  "discord.exe": {
+   "name": "Discord",
+   "note": "Indicado para chat e chamadas comuns. Recursos de integração com jogos variam no navegador.",
+   "alts": [
+    {
+     "name": "Discord no navegador",
+     "url": "https://discord.com/app",
+     "badge": "oficial",
+     "why": "Usa o navegador que você já tem aberto e deixa fechar o aplicativo separado. Só compensa se você já mantém o navegador aberto: a aba também gasta memória.",
+     "how": "Entre na sua conta Discord no site oficial. Para voz e vídeo, autorize microfone e câmera na aba. O overlay do cliente desktop fica de fora.",
+     "evidence": "https://support.discord.com/hc/pt-br/articles/31676852332439-Guia-de-inscri%C3%A7%C3%A3o-e-registro-no-Discord — entrada pelo browser; https://discord.com/app — cliente web oficial."
+    }
+   ]
+  },
+  "dropbox.exe": {
+   "name": "Dropbox",
+   "note": "Serve para acesso eventual. O site não substitui o espelhamento automático de pastas.",
+   "alts": [
+    {
+     "name": "Dropbox na web",
+     "url": "https://www.dropbox.com/",
+     "badge": "oficial",
+     "why": "Evita o cliente sincronizando em segundo plano quando o uso é pontual.",
+     "how": "Entre no Dropbox oficial e faça uploads ou downloads pela aba. Você pode gerenciar e compartilhar arquivos remotos. A pasta local deixa de sincronizar se o cliente do PC estiver fechado.",
+     "evidence": "https://help.dropbox.com/pt-br/installs/homepage — acesso, gerenciamento e upload pelo dropbox.com."
+    }
+   ]
+  },
+  "eadesktop.exe": {
+   "name": "EA app",
+   "note": "Não confirmei uma alternativa leve que instale, atualize e autentique a biblioteca local. Jogos comprados em outra loja ainda podem pedir o EA app. https://help.ea.com/pt-br/articles/platforms/download-and-play-ea-app-games/",
+   "alts": []
+  },
+  "epicgameslauncher.exe": {
+   "name": "Epic Games Launcher",
+   "note": "Alternativa para quem aceita usar terminal. Compatibilidade varia por jogo e alguns títulos ainda exigem o launcher da editora.",
+   "alts": [
+    {
+     "name": "Legendary",
+     "url": "https://github.com/legendary-gl/legendary",
+     "badge": "aberto",
+     "why": "Executa pelo terminal sob demanda, sem a interface da loja nem um cliente gráfico residente.",
+     "how": "Cliente não oficial. Autoriza a conta pelo login da Epic e usa serviços da Epic. Instala e atualiza jogos na pasta escolhida. Jogos com anticheat ou launcher próprio podem falhar. O uso de software de terceiros não é endossado pela Epic; confira os termos aplicáveis à sua conta.",
+     "evidence": "https://github.com/legendary-gl/legendary — Windows, CLI, login Epic, GPL-3.0 e 5,4 mil estrelas; https://github.com/legendary-gl/legendary/releases e https://pypi.org/project/legendary-gl/0.21.1/ — 0.21.1 de 08/09/2026; https://www.epicgames.com/help/c-34254770/c-40491939/a15028164?lang=en-US — orientação sobre software de terceiros no Fortnite."
+    }
+   ]
+  },
+  "firefox.exe": {
+   "name": "Firefox",
+   "note": "Sem candidato com vantagem consistente. Descarregue abas inativas pelo menu de contexto para recuperar memória. https://support.mozilla.org/en-US/kb/unload-tabs-reduce-memory-usage-firefox",
+   "alts": []
+  },
+  "googledrivefs.exe": {
+   "name": "Google Drive",
+   "note": "Serve para acesso eventual. Para a unidade virtual do Explorador e acesso offline, mantenha o Drive para computador.",
+   "alts": [
+    {
+     "name": "Google Drive na web",
+     "url": "https://drive.google.com/",
+     "badge": "oficial",
+     "why": "Evita rodar a unidade virtual e a sincronização em segundo plano para acessos ocasionais.",
+     "how": "Entre com a conta Google. Arraste arquivos para enviar, baixe quando precisar e compartilhe pelo serviço oficial. A versão web não monta a unidade virtual nem sincroniza pastas do Explorador.",
+     "evidence": "https://support.google.com/drive/answer/2424384?co=GENIE.Platform%3DDesktop&hl=pt-BR — uso de drive.google.com no computador."
+    }
+   ]
+  },
+  "itunes.exe": {
+   "name": "iTunes",
+   "note": "A opção cobre reprodução local. Loja, streaming Apple Music e sincronização de iPhone exigem soluções próprias.",
+   "alts": [
+    {
+     "name": "foobar2000",
+     "url": "https://www.foobar2000.org/windows",
+     "badge": "terceiros",
+     "why": "É focado em áudio local e dispensa loja, streaming e sincronização de aparelhos.",
+     "how": "Abra pastas e arquivos de áudio que você já tem no PC. Funciona sem conta Apple. Pode manter uma biblioteca local e editar tags se solicitado. Não reproduz compras com DRM Apple nem sincroniza iPhone.",
+     "evidence": "https://www.foobar2000.org/windows — Windows, licença e preview 2.26.4 de 03/12/2026."
+    }
+   ]
+  },
+  "ms-teams.exe": {
+   "name": "Microsoft Teams",
+   "note": "A versão web cobre reuniões e mensagens. Alguns recursos do desktop variam por navegador e organização.",
+   "alts": [
+    {
+     "name": "Teams para Web",
+     "url": "https://teams.microsoft.com/",
+     "badge": "oficial",
+     "why": "Usa o navegador que você já tem aberto e deixa fechar o aplicativo separado. Só compensa se você já mantém o navegador aberto: a aba também gasta memória.",
+     "how": "Entre com a conta Microsoft da sua organização. Reuniões e mensagens passam pelo Teams oficial; câmera e microfone pedem permissão. Recursos de reunião variam em relação ao desktop.",
+     "evidence": "https://learn.microsoft.com/pt-br/microsoftteams/teams-client-web — browsers Windows, requisitos e diferenças; atualizado em 22/08/2026."
+    }
+   ]
+  },
+  "msedge.exe": {
+   "name": "Microsoft Edge",
+   "note": "Sem vantagem geral verificada em outro navegador. Ative as Guias em suspensão para reduzir trabalho das abas ociosas. https://explore.microsoft.com/en-us/edge/features/sleeping-tabs?form=MT0160",
+   "alts": []
+  },
+  "notion.exe": {
+   "name": "Notion",
+   "note": "Para uso online. Se depende de páginas offline do desktop, mantenha o app.",
+   "alts": [
+    {
+     "name": "Notion no navegador",
+     "url": "https://www.notion.so/login",
+     "badge": "oficial",
+     "why": "Usa o navegador que você já tem aberto e deixa fechar o aplicativo separado. Só compensa se você já mantém o navegador aberto: a aba também gasta memória.",
+     "how": "Entre na conta Notion pelo site oficial e abra ou edite os espaços de trabalho pela aba. Anexos e documentos usam o serviço Notion. Evite depender da aba para trabalhar offline.",
+     "evidence": "https://www.notion.com/help/system-requirements-for-notion — requisitos do Notion no navegador; https://www.notion.so/login — login oficial."
+    }
+   ]
+  },
+  "olk.exe": {
+   "name": "Outlook novo",
+   "note": "Indicado para quem usa conta Microsoft. Contas externas adicionadas ao app podem precisar do webmail do próprio provedor.",
+   "alts": [
+    {
+     "name": "Outlook na Web",
+     "url": "https://outlook.com/",
+     "badge": "oficial",
+     "why": "Usa o navegador que você já tem aberto e deixa fechar o aplicativo separado. Só compensa se você já mantém o navegador aberto: a aba também gasta memória.",
+     "how": "Entre com sua conta Microsoft pessoal ou use o portal da empresa para a conta de trabalho ou escola. E-mail e calendário usam servidores oficiais. Anexos baixados vão para a pasta do navegador.",
+     "evidence": "https://support.microsoft.com/en-us/outlook/how-to-sign-in-to-outlook-on-the-web — login pessoal, corporativo e escolar."
+    }
+   ]
+  },
+  "onedrive.exe": {
+   "name": "OneDrive",
+   "note": "Serve para acesso eventual. Quem precisa de sincronização contínua ou offline deve manter o cliente.",
+   "alts": [
+    {
+     "name": "OneDrive na web",
+     "url": "https://onedrive.live.com/",
+     "badge": "oficial",
+     "why": "Evita manter a sincronização local em segundo plano para quem só acessa arquivos quando precisa.",
+     "how": "Entre com sua conta Microsoft no site oficial. Veja, envie, baixe ou compartilhe arquivos por lá. As pastas do Explorador deixam de sincronizar automaticamente se você fechar o cliente desktop.",
+     "evidence": "https://www.microsoft.com/en-us/microsoft-365/onedrive/online-cloud-storage — armazenamento e compartilhamento web."
+    }
+   ]
+  },
+  "opera.exe": {
+   "name": "Opera / Opera GX",
+   "note": "Sem troca consistentemente mais leve no mesmo uso. No Opera GX, o GX Control permite limitar RAM e CPU. https://www.opera.com/pt-br/gx/features/gx-control",
+   "alts": []
+  },
+  "slack.exe": {
+   "name": "Slack",
+   "note": "Preserva canais, mensagens e busca. Chamadas e notificações dependem do navegador e do workspace.",
+   "alts": [
+    {
+     "name": "Slack no navegador",
+     "url": "https://slack.com/signin",
+     "badge": "oficial",
+     "why": "Usa o navegador que você já tem aberto e deixa fechar o aplicativo separado. Só compensa se você já mantém o navegador aberto: a aba também gasta memória.",
+     "how": "Entre no workspace pelo login oficial, com e-mail ou o método da sua empresa. O navegador pode pedir notificações, microfone e câmera. Arquivos baixados ficam na pasta escolhida.",
+     "evidence": "https://slack.com/help/articles/212681477-Sign-in-to-Slack — login pelo navegador e métodos por workspace."
+    }
+   ]
+  },
+  "spotify.exe": {
+   "name": "Spotify",
+   "note": "A versão web é a opção oficial. O SpotiFast é independente e pede configuração de desenvolvedor.",
+   "alts": [
+    {
+     "name": "Spotify Web Player",
+     "url": "https://open.spotify.com/",
+     "badge": "oficial",
+     "why": "Usa o navegador que você já tem aberto e deixa fechar o aplicativo separado. Só compensa se você já mantém o navegador aberto: a aba também gasta memória.",
+     "how": "Entre com a conta Spotify no site oficial. A aba reproduz pela internet e pode usar DRM do navegador. Para ouvir offline, use o app oficial.",
+     "evidence": "https://support.spotify.com/us/article/web-player-help/ — player e navegadores compatíveis; https://open.spotify.com/ — serviço oficial."
+    },
+    {
+     "name": "SpotiFast",
+     "url": "https://spotifast.rocks/",
+     "badge": "aberto",
+     "why": "A interface nativa em Rust dispensa uma janela baseada em navegador. O consumo depende do motor de áudio e dos efeitos.",
+     "how": "Cliente não oficial de Carmine Paolino (crmne). Pede Client ID próprio e login OAuth no site do Spotify. Tocar exige Premium. Usa Web API e pode usar APIs privadas; guarda tokens localmente. O uso pode contrariar termos e resultar em restrições de acesso à conta.",
+     "evidence": "https://spotifast.rocks/getting-started/ — OAuth, Client ID e Premium; https://spotifast.rocks/how-it-connects/ — serviços de reprodução; https://github.com/crmne/spotifast — MIT, Windows e 11,4 mil estrelas; https://github.com/crmne/spotifast/releases — 0.17.3 de 29/11/2026; https://www.spotify.com/legal/end-user-agreement/ — termos do Spotify. https://github.com/crmne — perfil de Carmine Paolino."
+    }
+   ]
+  },
+  "steam.exe": {
+   "name": "Steam",
+   "note": "A loja web cobre compras, mas não instala nem abre a biblioteca local. Desative a inicialização automática do Steam se só abre para jogar. https://help.steampowered.com/en/faqs/view/6089-6768-F7FB-C46F",
+   "alts": []
+  },
+  "steamwebhelper.exe": {
+   "name": "Steam",
+   "note": "A loja web cobre compras, mas não instala nem abre a biblioteca local. Desative a inicialização automática do Steam se só abre para jogar. https://help.steampowered.com/en/faqs/view/6089-6768-F7FB-C46F",
+   "alts": []
+  },
+  "teams.exe": {
+   "name": "Microsoft Teams",
+   "note": "A versão web cobre reuniões e mensagens. Alguns recursos do desktop variam por navegador e organização.",
+   "alts": [
+    {
+     "name": "Teams para Web",
+     "url": "https://teams.microsoft.com/",
+     "badge": "oficial",
+     "why": "Usa o navegador que você já tem aberto e deixa fechar o aplicativo separado. Só compensa se você já mantém o navegador aberto: a aba também gasta memória.",
+     "how": "Entre com a conta Microsoft da sua organização. Reuniões e mensagens passam pelo Teams oficial; câmera e microfone pedem permissão. Recursos de reunião variam em relação ao desktop.",
+     "evidence": "https://learn.microsoft.com/pt-br/microsoftteams/teams-client-web — browsers Windows, requisitos e diferenças; atualizado em 22/08/2026."
+    }
+   ]
+  },
+  "telegram.exe": {
+   "name": "Telegram Desktop",
+   "note": "A edição web cobre mensagens e canais. Confira chamadas e outras funções específicas antes de trocar.",
+   "alts": [
+    {
+     "name": "Telegram Web A",
+     "url": "https://web.telegram.org/a/",
+     "badge": "oficial",
+     "why": "Usa o navegador que você já tem aberto e deixa fechar o aplicativo separado. Só compensa se você já mantém o navegador aberto: a aba também gasta memória.",
+     "how": "Entre pelo QR do Telegram no celular ou pelo telefone e código. Usa o serviço oficial do Telegram. Envio e download de mídia passam pelo navegador; a aba pode guardar cache e a sessão.",
+     "evidence": "https://www.telegram.org/apps?setln=pt-br — lista oficial de clientes; https://web.telegram.org/a/ — Web A."
+    }
+   ]
+  },
+  "upc.exe": {
+   "name": "Ubisoft Connect",
+   "note": "Não confirmei substituto para login, biblioteca e instalação. Jogos Ubisoft comprados na Epic podem continuar exigindo o Connect.",
+   "alts": []
+  },
+  "whatsapp.exe": {
+   "name": "WhatsApp Desktop",
+   "note": "Para mensagens e arquivos. Confira no navegador os recursos de chamada de que precisa.",
+   "alts": [
+    {
+     "name": "WhatsApp Web",
+     "url": "https://web.whatsapp.com/",
+     "badge": "oficial",
+     "why": "Usa o navegador que você já tem aberto e deixa fechar o aplicativo separado. Só compensa se você já mantém o navegador aberto: a aba também gasta memória.",
+     "how": "Vincule a aba pelo QR no menu Aparelhos conectados do celular. As mensagens usam o WhatsApp oficial. Arquivos só são baixados quando solicitados ou conforme a configuração do navegador. Desvincule em PCs compartilhados.",
+     "evidence": "https://web.whatsapp.com/ — cliente oficial; https://web.whatsapp.com/mobile/ — vinculação."
+    }
+   ]
+  },
+  "winword.exe": {
+   "name": "Microsoft Word",
+   "note": "Indicado para edição comum online. Macros e layout avançado podem exigir o Word desktop.",
+   "alts": [
+    {
+     "name": "Word para a Web",
+     "url": "https://www.microsoft.com/microsoft-365/free-office-online-for-the-web",
+     "badge": "oficial",
+     "why": "Usa o navegador que você já tem aberto e deixa fechar o aplicativo separado. Só compensa se você já mantém o navegador aberto: a aba também gasta memória.",
+     "how": "Entre com conta Microsoft e abra ou envie um documento pelo Microsoft 365. A edição acontece no navegador e o arquivo fica no OneDrive ou SharePoint. Evite enviar arquivos confidenciais a contas pessoais.",
+     "evidence": "https://www.microsoft.com/en-us/microsoft-365/free-office-online-for-the-web — Word no navegador e OneDrive."
+    }
+   ]
+  },
+  "zoom.exe": {
+   "name": "Zoom",
+   "note": "Serve para reuniões comuns. O anfitrião pode limitar a entrada pelo navegador.",
+   "alts": [
+    {
+     "name": "Zoom Web App",
+     "url": "https://zoom.us/join",
+     "badge": "oficial",
+     "why": "Usa o navegador que você já tem aberto e deixa fechar o aplicativo separado. Só compensa se você já mantém o navegador aberto: a aba também gasta memória.",
+     "how": "Abra o convite ou informe o ID da reunião e selecione a entrada pelo navegador. Use a conta Zoom se a reunião exigir. Microfone e câmera são autorizados na aba; os dados passam pelo Zoom oficial.",
+     "evidence": "https://support.zoom.com/hc/en/article?id=zm_kb&sysparm_article=KB0064261 — entrada web e permissões; https://support.zoom.com/hc/en/article?id=zm_kb&sysparm_article=KB0058323 — requisitos."
+    }
+   ]
+  }
+ }
+}
