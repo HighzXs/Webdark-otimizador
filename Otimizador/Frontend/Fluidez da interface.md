@@ -3,12 +3,16 @@ tags: [frontend]
 ---
 # Fluidez da interface
 
-O objetivo é dar resposta imediata ao clique e suavizar a entrada e a desaceleração. As novas transições terminam em até 500 ms e os controles ficam disponíveis durante o movimento. Leituras do Windows podem levar mais tempo.
+O objetivo é dar resposta imediata ao clique e suavizar a entrada e a desaceleração. Os controles ficam disponíveis durante o movimento. Leituras do Windows podem levar mais tempo.
+
+**2026-12-06, mais lento e mais macio, e abertura em escada.** As entradas ficaram mais lentas por pedido do usuário (curva `--ease-soft` em `web/theme.css`: sai devagar e assenta aos poucos) e a abertura não puxa mais tudo de uma vez.
 
 | Área | Implementação |
 |---|---|
-| Abertura e páginas | `boot()` aplica `.app-launch`. `go()` monta a página imediatamente com `.page-launch` (420 ms) ou `.page-enter` (340 ms). Os efeitos ficam em `web/theme.css`. |
-| Abas | `makeGroup` em `web/core.js` anima o conteúdo por 320 ms conforme a direção da troca. Cancela o movimento anterior ao trocar ou sair. O indicador `.tab-marker` acompanha a aba selecionada e recalcula a posição ao mudar o tamanho dos botões. |
+| Abertura e páginas | `boot()` aplica `.app-launch` (dock 700 ms, barra de topo 600 ms com 80 ms de atraso). `go()` monta a página imediatamente com `.page-launch` (700 ms; o 2º bloco da página, o conteúdo, entra em 850 ms com 140 ms de atraso) ou `.page-enter` (550 ms). Os efeitos ficam em `web/theme.css`. Dock ao abrir/fechar 340 ms, aviso (`#toast`) 400 ms, janela de confirmação 340 ms, avisos de ajuste (`.tw2-detail`) 450 ms. |
+| Abertura em escada | `go()` define `SETTLE` (900 ms na abertura, 350 nas trocas). No Início só o barato (CPU/memória) sai na hora; depois de `SETTLE`: ajustes do usuário e varredura de sistema; `+700`: ping; `+1300`: resumo da faxina; `+1800`: dicas; `+2200`: ficha técnica. No Python as leituras de PowerShell vão uma por vez (`Api._heavy`), com prioridade baixa e a última leitura vem do disco na hora (`cache.py`). Ver [[webapi.py]]. |
+| Janela escondida | `window.setInterval` (em `core.js`) não roda com `document.hidden`; `pullLive`/`pullPing` e `refresh` das dicas também conferem. A barra `.busy` só anima com `.on`. |
+| Abas | `makeGroup` em `web/core.js` anima o conteúdo por 480 ms conforme a direção da troca (16 px). Cancela o movimento anterior ao trocar ou sair. O indicador `.tab-marker` (420 ms) acompanha a aba selecionada e recalcula a posição ao mudar o tamanho dos botões. |
 | Nota do PC | `Pages.home` em `web/pages.js` usa `TW.state.user` e `TW.state.sys` para marcar as duas leituras. Enquanto espera, exibe uma varredura sobre a grade do radar. Quando os dois resultados chegam, a nota fica disponível e o radar de espera desaparece em 380 ms. |
 | Gráficos ao vivo | No Início, os gráficos reutilizam as polilinhas SVG e interpolam por 280 ms. Em Rede, `slideChart` em `web/pagesnet.js` desloca o histórico no canvas por 300 ms, preserva as lacunas e encerra o movimento ao inspecionar um ponto. Ambos param a animação ao sair da tela. |
 | Controles e progresso | `web/components.css` suaviza interruptores e barras. `web/tweaks.css` anima a expansão dos avisos em 320 ms. Início recebe `opt:progress` e `clean:step`; Limpeza e Pastas usam `scanWait` em `web/pages3.js` com eventos reais do Python. |

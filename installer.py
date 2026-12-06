@@ -95,6 +95,23 @@ def register(desktop=False):
             winreg.SetValueEx(k, name, 0, winreg.REG_DWORD, val)
 
 
+def _registered():
+    """True se o registro de desinstalação já está nesta versão e apontando para este .exe."""
+    try:
+        with winreg.OpenKey(winreg.HKEY_CURRENT_USER, UNINST_KEY) as k:
+            return (winreg.QueryValueEx(k, "DisplayVersion")[0] == VERSION
+                    and winreg.QueryValueEx(k, "DisplayIcon")[0] == EXE + ",0")
+    except OSError:
+        return False
+
+
+def register_if_needed():
+    """Na abertura: só refaz o atalho e o registro se a versão mudou ou o atalho sumiu. Antes rodava um PowerShell
+    (WScript.Shell) em toda abertura, na hora em que a janela mais precisa de CPU."""
+    if not (os.path.exists(START_LNK) and _registered()):
+        register()
+
+
 def install():
     """Copia este .exe para a pasta de instalação e cria os atalhos. -> True se deu certo."""
     os.makedirs(INSTALL_DIR, exist_ok=True)

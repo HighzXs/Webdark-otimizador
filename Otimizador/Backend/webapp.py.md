@@ -6,7 +6,7 @@ arquivo: webapp.py
 
 - `main()`: trata `--selftest` / `--relaunch-test` / `--uninstall`, oferece instalar se for .exe solto ([[installer.py]]), garante instância única (`single.acquire`; espera 12 s se veio `--elevated`), cria a janela pywebview **sem moldura** (`frameless=True`, `easy_drag=False`, `shadow=True`; 1489×812, mín. 980×640) com `js_api=Api()` e um [[winframe.py]] `Frame`, passado em `api.attach(window, frame)`. `--netmon` roda o medidor de rede por app (netmon.py) e sai.
 - `winframe.set_app_id()` antes da janela: a barra de tarefas mostra o ícone do WebDark mesmo rodando pelo python.exe.
-- `on_start()`: espera a janela aparecer, `frame.setup(icon.ico)` (cantos arredondados no Windows 11 e ícone), `frame.center(1489, 812)` (o pywebview desconta uma moldura que não existe; aqui fica o tamanho exato), `api.make_overlay()`, bandeja se o segundo plano estiver ligado, checagem de atualização após 8 s.
+- `on_start()`: espera a janela aparecer, `frame.setup(icon.ico)` (cantos arredondados no Windows 11 e ícone), `frame.center(1489, 812)` (o pywebview desconta uma moldura que não existe; aqui fica o tamanho exato), bandeja se o segundo plano estiver ligado, `api.shrink_self` após 25 s, checagem de atualização após 8 s. A janelinha da temperatura não é mais criada aqui (ver `webapi._overlay_create`).
 - `resource(nome)`: caminho de arquivo empacotado (`sys._MEIPASS` no .exe).
 - `python webapp.py second` abre na segunda tela (testes).
 

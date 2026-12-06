@@ -79,12 +79,22 @@ def disk_usage(root):
     return total, used, free
 
 
+_low = threading.local()
+BELOW_NORMAL_PRIORITY = 0x00004000
+
+
+def ps_low_priority(on=True):
+    """Nesta thread, os PowerShell das leituras de fundo rodam com prioridade baixa (não competem com o jogo nem com a janela)."""
+    _low.on = bool(on)
+
+
 def ps(script, timeout=120):
     """Roda PowerShell e devolve stdout (utf-8)."""
     full = "[Console]::OutputEncoding=[Text.Encoding]::UTF8;" + script
+    flags = CREATE_NO_WINDOW | (BELOW_NORMAL_PRIORITY if getattr(_low, "on", False) else 0)
     r = subprocess.run(
         ["powershell", "-NoProfile", "-NonInteractive", "-ExecutionPolicy", "Bypass", "-Command", full],
-        capture_output=True, timeout=timeout, creationflags=CREATE_NO_WINDOW,
+        capture_output=True, timeout=timeout, creationflags=flags,
     )
     return r.stdout.decode("utf-8", errors="replace")
 

@@ -50,6 +50,10 @@ def selftest(out_path):
         import updater
         res["updater"] = updater.check()
         import pystray, psutil  # noqa: F401
+        import cache, memtrim
+        res["trim"] = memtrim.shrink()[1] >= 1           # consegue soltar a RAM de reserva do próprio processo
+        cache.put("selftest", 1)
+        res["cache"] = cache.get("selftest") == 1
         res["ok"] = True
         api._shutdown()
     except Exception:
@@ -108,12 +112,15 @@ def main():
         frame.setup(resource("icon.ico"))      # cantos arredondados (Windows 11) e ícone da janela
         if not second:
             frame.center(*WIN_SIZE)            # tamanho exato da janela inteira, no meio da tela
-        api.make_overlay()                     # janelinha da temperatura (fica escondida até precisar)
+        # a janelinha da temperatura não nasce aqui: o Python cria quando precisar mostrar (webapi._overlay_create)
+        threading.Timer(25.0, api.shrink_self).start()   # depois da abertura assentar, devolve ao Windows a RAM de reserva
         if api._prefs.get("background"):
             api._tray_start()                  # modo segundo plano ligado: volta pra bandeja
         threading.Timer(8.0, api.update_check).start()
         if installer.is_frozen() and installer.is_installed_copy():
-            threading.Thread(target=installer.register, daemon=True).start()   # atalho e versão em dia após atualizar
+            t = threading.Timer(20.0, installer.register_if_needed)            # atalho e versão em dia após atualizar (só se mudou)
+            t.daemon = True
+            t.start()
 
     webview.start(on_start, gui="edgechromium")
     api._shutdown()

@@ -21,6 +21,7 @@ import psutil
 import webview
 
 import backend as bk
+import cache
 import recs
 import regtweaks
 import cpu
@@ -29,6 +30,7 @@ import health
 import hwcheck
 import gamemode
 import mem
+import memtrim
 import overlay
 import risk
 import settings
@@ -74,6 +76,8 @@ class Api:
         self._cleaners, self._dups, self._tweaks = {}, {}, {}
         self._disk_kind, self._restore_done, self._specs = "", False, None
         self._hw = None                                       # última leitura de hardware/BIOS
+        self._heavy = threading.Lock()                        # leituras pesadas (PowerShell, disco) uma por vez: a abertura não puxa tudo junto
+        self._scan_last, self._scan_busy = None, False        # varredura dos ajustes de sistema: (quando, resultado) e se está rodando
         self._frame = None                                    # moldura própria da janela (attach)
         self._opt_running = False                             # "Otimizar tudo" rodando
         self._uq_busy, self._uq_skip, self._uq_cancel = False, threading.Event(), threading.Event()   # fila de desinstalação
@@ -157,6 +161,17 @@ class Api:
     def reveal(self, path):
         bk.open_in_explorer(path)
 
+    def shrink_self(self):
+        """Devolve ao Windows a RAM de reserva do WebDark e do WebView2 dele (memtrim.py). Chamada 25 s depois de abrir e
+        quando a janela fica escondida ou minimizada; não fecha nada. Devolve os MB liberados."""
+        if self._quitting:
+            return 0
+        try:
+            freed, _ = memtrim.shrink()
+        except Exception:
+            return 0
+        return round(freed / (1024 * 1024))
+
     # ----------------------------------------------------------------- início
     def summary(self):
         def with_ram(d):
@@ -164,7 +179,8 @@ class Api:
             return {**d, "ram_pct": vm.percent, "ram_used": vm.used, "ram_total": vm.total}
 
         def work():
-            d = bk.quick_summary(lambda part: self._emit("summary", with_ram(part)))
+            with self._heavy:
+                d = bk.quick_summary(lambda part: self._emit("summary", with_ram(part)))
             self._emit("summary", {**with_ram(d), "done": True})
 
         self._thread(work)
@@ -233,6 +249,11 @@ class Api:
         if self._specs:
             self._emit("specs", self._specs)
             return
+        saved = cache.get("specs", max_age=7 * 86400)         # o hardware quase nunca muda: usa a cópia da última vez
+        if saved and saved.get("pc") == os.environ.get("COMPUTERNAME", "") and (saved.get("data") or {}).get("cards"):
+            self._specs = saved["data"]
+            self._emit("specs", self._specs)
+            return
 
         def work():
             script = (
@@ -245,11 +266,15 @@ class Api:
                 "$mem=Get-CimInstance Win32_PhysicalMemory -EA $e|Select Capacity,Speed,SMBIOSMemoryType;"
                 "$dk=Get-PhysicalDisk -EA $e|Select FriendlyName,MediaType,Size;"
                 "[pscustomobject]@{cpu=$cpu;gpu=@($gpu);cs=$cs;os=$os;bb=$bb;mem=@($mem);dk=@($dk)}|ConvertTo-Json -Depth 4 -Compress")
-            try:
-                d = json.loads(bk.ps(script, timeout=60) or "{}")
-            except ValueError:
-                d = {}
+            with self._heavy:
+                bk.ps_low_priority(True)
+                try:
+                    d = json.loads(bk.ps(script, timeout=60) or "{}")
+                except ValueError:
+                    d = {}
             self._specs = system.format_specs(d)
+            if self._specs.get("cards"):
+                cache.put("specs", {"pc": os.environ.get("COMPUTERNAME", ""), "data": self._specs})
             self._emit("specs", self._specs)
 
         self._thread(work)
@@ -454,8 +479,19 @@ class Api:
             self._overlay = webview.create_window("WebDark temperatura", html=OVERLAY_HTML, width=380, height=48, frameless=True,
                                                   on_top=True, hidden=True, easy_drag=True, resizable=False, **kw)
 
+    def _overlay_create(self):
+        """A janelinha da temperatura só nasce na primeira vez que precisa aparecer. Escondida desde a abertura, ela
+        custava um WebView2 inteiro (outro processo de página, uns 50 MB) para quase ninguém ver."""
+        if self._overlay is None and not self._quitting:
+            try:
+                self.make_overlay()
+                self._overlay.events.loaded.wait(5)
+            except Exception:
+                pass
+        return self._overlay
+
     def _overlay_update(self, text, color):
-        ov = self._overlay
+        ov = self._overlay or self._overlay_create()
         if ov is None:
             return
         if (text, color) != self._ov_last:
@@ -485,6 +521,7 @@ class Api:
     # botões e bordas da moldura própria (web/index.html: .winctl e .grip)
     def win_min(self):
         self._window.minimize()
+        threading.Timer(4.0, self.shrink_self).start()         # minimizado ninguém usa a página: solta a RAM de reserva
 
     def win_max(self):
         """Maximiza ou volta ao tamanho anterior. Devolve True se ficou maximizada."""
@@ -513,6 +550,7 @@ class Api:
             return True
         if self._prefs.get("background") and self._tray is not None:
             self._window.hide()
+            threading.Timer(4.0, self.shrink_self).start()     # na bandeja: solta a RAM de reserva
             return False
         g = self._guard
         temp = (g.reading or {}).get("cpu")
@@ -815,10 +853,47 @@ class Api:
         except Exception:
             return False
 
-    def systweaks_scan(self):
+    def systweaks_scan(self, force=False):
+        """Lê o estado dos ajustes de sistema e manda o evento sys:state.
+        Abertura rápida: se já leu há menos de 2 min, devolve a leitura guardada; se tem cópia em disco (cache.py), mostra
+        ela na hora (`cached: true`) enquanto a leitura de verdade roda. `force=True` (depois de aplicar algo) lê de novo."""
+        last = self._scan_last
+        if not force and last and time.time() - last[0] < 120:
+            self._emit("sys:state", last[1])
+            return
+        if self._scan_busy:
+            return
+        self._scan_busy = True
+        disk = cache.get("sysscan") if last is None else None
+        if disk:
+            self._emit("sys:state", {**disk, "cached": True})
+
         def work():
-            states = system.service_states()
-            kind = system.system_disk_kind()
+            try:
+                with self._heavy:                       # uma leitura pesada por vez (varredura, ficha técnica, resumo da faxina)
+                    bk.ps_low_priority(True)               # e com prioridade baixa: não disputa CPU com o jogo nem com a janela
+                    payload = self._scan_payload()
+                self._scan_last = (time.time(), payload)
+                cache.put("sysscan", payload)
+                self._emit("sys:state", payload)
+            finally:
+                self._scan_busy = False
+
+        self._thread(work)
+
+    def _scan_payload(self):
+        # os scripts de leitura do PowerShell rodam juntos, num processo só (regtweaks.batch); eram uns 10, um por ajuste
+        # SSD ou HDD do C: não muda: lê uma vez por mês (era o trecho mais lento da varredura, ~2,5 s)
+        kind = cache.get("diskkind", max_age=30 * 86400)
+        extra = {"svc": system.service_script()}
+        if kind is None:
+            extra["disk"] = system.DISK_KIND_SCRIPT
+        with regtweaks.batch(extra) as pre:
+            states = system.service_states(pre.get("svc"))
+            if kind is None:
+                kind = system.system_disk_kind(pre.get("disk"))
+                if kind:
+                    cache.put("diskkind", kind)
             self._disk_kind = kind
             items = []
             for t in system.SYS_TWEAKS:
@@ -841,9 +916,7 @@ class Api:
                 items.append({"key": t.key, "name": t.name, "desc": t.desc, "on": bool(on), "available": on is not None,
                               "warning": regtweaks.warning_text(t, kind), "group": t.group, "reboot": t.reboot,
                               "screen": t.screen, "risk": t.risk})
-            self._emit("sys:state", {"items": items, "kind": kind, "trim": system.trim_status()})
-
-        self._thread(work)
+        return {"items": items, "kind": kind, "trim": system.trim_status()}
 
     def systweak_set(self, key, on):
         t = next((x for x in system.SYS_TWEAKS if x.key == key), None)
@@ -859,6 +932,7 @@ class Api:
                     ok, note = bk.create_restore_point("WebDark - antes de ajustes de sistema")
                     self._restore_done = ok
                 ok, msg = regtweaks.apply(rt, bool(on)) if rt else system.apply_tweak(t, bool(on))
+                self._scan_last = None                  # a leitura guardada ficou velha: a próxima varredura lê de novo
                 if ok and t.reboot:
                     note = (note + "  " if note else "") + "Reinicie o PC para valer."
             except Exception as e:                      # a tela espera este evento: responde mesmo com erro
@@ -890,21 +964,22 @@ class Api:
                     except Exception:
                         pass
                 if admin:
-                    states = system.service_states()
-                    for t in system.SYS_TWEAKS:
-                        if not t.risk and not t.legacy and system.tweak_state(t, states) is False:
-                            todo.append(("sys", t))
-                    for t in regtweaks.REG_TWEAKS:
-                        if t.risk or t.legacy:
-                            continue
-                        if t.only_if is not None:
-                            try:
-                                if not t.only_if():
-                                    continue
-                            except Exception:
-                                pass
-                        if regtweaks.state(t) is False:
-                            todo.append(("reg", t))
+                    with regtweaks.batch({"svc": system.service_script()}) as pre:     # leituras do PowerShell num processo só
+                        states = system.service_states(pre.get("svc"))
+                        for t in system.SYS_TWEAKS:
+                            if not t.risk and not t.legacy and system.tweak_state(t, states) is False:
+                                todo.append(("sys", t))
+                        for t in regtweaks.REG_TWEAKS:
+                            if t.risk or t.legacy:
+                                continue
+                            if t.only_if is not None:
+                                try:
+                                    if not t.only_if():
+                                        continue
+                                except Exception:
+                                    pass
+                            if regtweaks.state(t) is False:
+                                todo.append(("reg", t))
                 n, note = len(todo), ""
                 if any(k != "user" for k, _ in todo) and not self._restore_done:
                     self._emit("opt:progress", {"i": 0, "n": n, "name": "Criando um ponto de restauração"})

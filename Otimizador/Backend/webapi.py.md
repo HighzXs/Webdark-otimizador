@@ -8,12 +8,12 @@ Ponte JS ↔ Python. Todo método público vira `api.<nome>()` no JS. Ver [[Arqu
 
 ## Infra (privado)
 `_emit(evento, dados)`, `_throttled(evento, gap)`, `_thread(fn)`, `_shutdown`, `_guard_loop` (vigia de temperatura), `_tray_start`.
-Estado no `__init__`: `_prefs`, `_cancels`, `_found`, `_appx/_progs/_starts/_procs` (resultado da última busca por id), `_cleaners`, `_dups`, `_tweaks`, fila de desinstalação `_uq_*`, `_cfg/_sensor/_guard` (thermal).
+Estado no `__init__`: `_heavy` (trava: leituras pesadas de PowerShell uma por vez), `_scan_last`/`_scan_busy` (varredura dos ajustes de sistema), `_prefs`, `_cancels`, `_found`, `_appx/_progs/_starts/_procs` (resultado da última busca por id), `_cleaners`, `_dups`, `_tweaks`, fila de desinstalação `_uq_*`, `_cfg/_sensor/_guard` (thermal).
 
 ## Seções (comentários `# ---- nome`, na ordem do arquivo)
 | Seção | Métodos | Tela |
 |---|---|---|
-| geral | `info`, `set_theme`, `help_state`, `help_save`, `relaunch_admin`, `reveal` | global |
+| geral | `info`, `set_theme`, `help_state`, `help_save`, `relaunch_admin`, `reveal`, `shrink_self` | global |
 
 `optimize_all()` liga, em thread, os ajustes sem risco (`risk == ""`, não legados, existentes e desligados): os do usuário sempre, os de sistema só com admin; cria ponto de restauração antes do primeiro de sistema; recusa se já estiver rodando (`_opt_running`). `ping()` mede a conexão TCP com 1.1.1.1:443 (ms ou None).
 
@@ -39,5 +39,11 @@ Moldura própria: `attach(window, frame)`; `win_min()`, `win_max()` (alterna; de
 | inicialização | `start_scan`, `start_set`, `start_disable_recommended` | [[Otimização]] |
 | processos | `proc_list`, `proc_close` | [[Saúde]] |
 | arquivos grandes | `scan_files`, `cancel_scan`, `trash` | [[Limpeza]] |
+
+## Abertura leve e memória (2026-12-06)
+- `systweaks_scan(force=False)`: reaproveita a leitura de até 2 min; se há cópia em disco ([[Utilitários]], `cache.py`, chave `sysscan`) manda ela na hora com `cached: true` e lê de verdade em seguida. Lê tudo com `regtweaks.batch` (um PowerShell só, prioridade baixa via `bk.ps_low_priority`) dentro de `_heavy`. `_scan_payload()` monta o resultado. `systweak_set` zera `_scan_last`. O JS passa `force=true` depois de aplicar algo (`TW.load(true)`).
+- `specs()`: guarda a ficha em `cache.py` (chave `specs`, vale 7 dias, só no mesmo `COMPUTERNAME`).
+- `_overlay_create()`: a janelinha da temperatura só nasce quando precisa aparecer (`_overlay_update`); `webapp.on_start` não chama mais `make_overlay`. Escondida desde a abertura custava um WebView2 inteiro (~130 MB de working set).
+- `shrink_self()` (`memtrim.py`, ver [[Utilitários]]): solta a RAM de reserva do app e do WebView2. Chamada 25 s depois de abrir, 4 s depois de `win_min`/esconder na bandeja e pelo JS (60 s parado ou janela escondida, `core.js`). Devolve MB liberados.
 
 Arquivo grande (~1100 linhas): abra só a seção que interessa (busque o comentário da seção).

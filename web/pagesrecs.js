@@ -137,7 +137,7 @@ async function rcConsent() {
   }
 
   async function refresh() {
-    if (H.busy || !$("#rc-body")) return;
+    if (H.busy || document.hidden || !$("#rc-body")) return;
     H.busy = true;
     try {
       const s = await api.rec_state();
@@ -201,12 +201,13 @@ async function rcConsent() {
     live.parentNode.insertBefore(sec, live);
     sec.onclick = onClick;
     paint();
-    refresh();
+    clearTimeout(H.first);
+    H.first = setTimeout(refresh, SETTLE + 1800);          // lê processos e inicialização depois do resto da abertura (core.js: SETTLE)
     clearInterval(H.timer);
     H.timer = setInterval(refresh, 60000);
   };
   Pages.home.unmount = function () {
-    clearInterval(H.timer);
+    clearInterval(H.timer); clearTimeout(H.first);
     return origUnmount ? origUnmount.apply(this, arguments) : undefined;
   };
 })();
