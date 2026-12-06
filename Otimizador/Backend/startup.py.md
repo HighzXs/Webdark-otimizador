@@ -8,4 +8,4 @@ arquivo: startup.py
 - Ligar/desligar: `set_enabled` (usa `StartupApproved` como o Gerenciador de Tarefas: `_is_enabled`, `_write_approval`).
 - Conselhos por item: `ADVICE`, `_advice`.
 
-Tela: Inicialização em [[Velocidade]].
+Tela: Inicialização em [[Otimização]].

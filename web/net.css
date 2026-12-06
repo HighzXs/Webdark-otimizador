@@ -1,0 +1,56 @@
+/* Rede > Conexão: gráfico de consumo (download e upload do último minuto) e apps que mais usam a rede.
+   Ver web/pagesnet.js (bloco "uso da rede agora"). Lado a lado quando cabe; um embaixo do outro quando a área fica estreita
+   (container query: vale para janela pequena e para o menu aberto ou fechado). */
+.nt { container-type: inline-size; }
+.nt-grid { display: grid; grid-template-columns: minmax(0, 1.6fr) minmax(0, 1fr); gap: 12px; }
+@container (max-width: 960px) { .nt-grid { grid-template-columns: minmax(0, 1fr); } }
+
+/* gráfico */
+.nt-chart { padding: 16px 18px 12px; display: flex; flex-direction: column; gap: 14px; min-width: 0; }
+.nt-stats { display: flex; gap: 12px 32px; align-items: flex-start; flex-wrap: wrap; }
+.nt-stat { min-width: 128px; }
+.nt-stat .k, .nt-tot .k { display: flex; align-items: center; gap: 8px; font-size: 13px; color: var(--muted); }
+.nt-stat b { display: block; margin-top: 4px; font-size: 28px; font-weight: 600; letter-spacing: -.02em; line-height: 1.15; white-space: nowrap; }
+.nt-stat b small { margin-left: 5px; font-size: 14px; font-weight: 500; letter-spacing: 0; color: var(--soft); }
+.nt-stat .s { margin-top: 2px; font-size: 12px; color: var(--faint); white-space: nowrap; }
+.nt-key { display: inline-block; width: 14px; height: 3px; border-radius: 2px; flex: none; }
+.nt-key.down { background: var(--accent); }
+.nt-key.up { background: var(--soft); }
+.nt-tot { margin-left: auto; min-width: 200px; }
+.nt-tot .k { margin-bottom: 6px; }
+.nt-trow { display: flex; justify-content: space-between; gap: 16px; font-size: 12.5px; color: var(--muted); line-height: 1.7; }
+.nt-trow b { color: var(--text); font-weight: 600; white-space: nowrap; }
+.nt-plot { position: relative; flex: 1; min-height: 180px; cursor: crosshair; }
+.nt-plot canvas { position: absolute; inset: 0; width: 100%; height: 100%; display: block; }
+.nt-tip { position: absolute; top: 4px; left: 0; display: flex; flex-direction: column; gap: 3px; padding: 8px 10px; border-radius: var(--r-sm);
+  background: var(--raised); font-size: 12px; color: var(--soft); white-space: nowrap; pointer-events: none; }
+.nt-tip b { color: var(--text); font-weight: 600; }
+.nt-tip span { display: flex; align-items: center; gap: 7px; }
+
+/* apps */
+.nt-apps { padding: 16px 12px 12px; display: flex; flex-direction: column; min-width: 0; }
+.nt-apphead { display: flex; align-items: baseline; gap: 8px; padding: 0 6px 10px; }
+.nt-apphead b { font-size: 14px; font-weight: 600; }
+.nt-mode { margin-left: auto; font-size: 12px; color: var(--faint); white-space: nowrap; }
+.nt-cols, .nt-row { display: grid; grid-template-columns: minmax(0, 1fr) 76px 76px; gap: 10px; align-items: center; padding: 0 6px; }
+.nt-cols.conn, .nt-list.conn .nt-row { grid-template-columns: minmax(0, 1fr) 76px; }
+.nt-cols { padding-bottom: 7px; border-bottom: 1px solid var(--line-2); font-size: 12px; color: var(--faint); }
+.nt-cols span + span { text-align: right; }
+.nt-list { flex: 1; padding-top: 4px; }
+.nt-row { height: 46px; }
+.nt-row + .nt-row { border-top: 1px solid var(--line); }
+.nt-row .n { min-width: 0; }
+.nt-row .nm { font-size: 13.5px; font-weight: 600; white-space: nowrap; overflow: hidden; text-overflow: ellipsis; }
+.nt-row .nm span { margin-left: 4px; font-size: 12px; font-weight: 400; color: var(--faint); }
+.nt-bar { display: flex; height: 4px; margin-top: 6px; border-radius: 2px; background: var(--raised); overflow: hidden; }
+.nt-bar i { display: block; height: 100%; flex: none; transition: width .3s var(--ease); }
+.nt-bar i.d, .nt-bar i.c { background: var(--accent); }
+.nt-bar i.u { background: var(--soft); }
+.nt-row .r { text-align: right; font-size: 13px; white-space: nowrap; font-variant-numeric: tabular-nums; }
+.nt-row .r.u { color: var(--soft); }
+.nt-row .r.zero { color: var(--faint); }
+.nt-empty { padding: 16px 6px; font-size: 13px; color: var(--muted); }
+.nt-note { padding: 10px 6px 0; font-size: 12px; color: var(--faint); line-height: 1.5; }
+.nt-note.ask { display: flex; flex-direction: column; align-items: flex-start; gap: 10px; margin-top: 8px; padding: 12px 14px; border-radius: var(--r-sm);
+  background: var(--panel-2); color: var(--muted); }
+@container (max-width: 520px) { .nt-tot { margin-left: 0; } }

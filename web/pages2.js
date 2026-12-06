@@ -21,7 +21,7 @@ Pages.bloat = (() => {
           html += `<div class="grp" data-g="${it.level}"><div class="cb ${all ? "on" : ""}" data-a="group"></div>${LEVEL_TITLE[it.level]} <span class="muted">(${kids.length})</span></div>`;
         }
         html += `<div class="row slim" data-id="${esc(it.id)}" style="--cols:44px 1fr 1fr"><div class="cb ${S.checked.has(it.id) ? "on" : ""}" data-a="check"></div>
-          <div class="name" style="${it.level === "outro" ? "color:#fbbf24" : ""}">${esc(it.friendly)}</div><div class="why">${esc(it.desc)}</div></div>`;
+          <div class="name" style="${it.level === "outro" ? "color:#e5a93b" : ""}">${esc(it.friendly)}</div><div class="why">${esc(it.desc)}</div></div>`;
       }
       box.innerHTML = html;
     }
@@ -114,7 +114,7 @@ Pages.progs = (() => {
     box.innerHTML = S.loading ? '<div class="empty">Lendo programas…</div>' : !rows.length ? '<div class="empty">Nada aqui.</div>' :
       rows.map((p) => `<div class="row slim" data-id="${esc(p.id)}" style="--cols:${COLS}">
         <div class="cb ${S.checked.has(p.id) ? "on" : ""}" data-a="check" title="Marcar para desinstalar vários de uma vez"></div>
-        <div style="min-width:0"><div class="name" style="${p.suspect ? "color:#fbbf24" : ""}">${esc(p.name)}</div></div>
+        <div style="min-width:0"><div class="name" style="${p.suspect ? "color:#e5a93b" : ""}">${esc(p.name)}</div></div>
         <div class="why">${esc(p.publisher || "—")}</div><div class="size">${p.size ? fmt(p.size) : "—"}</div>
         <div class="acts"><button class="mini red" data-a="un">Desinstalar</button></div></div>`).join("");
     bar();
@@ -203,7 +203,7 @@ Pages.start = (() => {
   const SEC = { run: "Programas que abrem com o Windows (o Gerenciador de Tarefas também mostra)", task: "Tarefas agendadas — o Gerenciador de Tarefas NÃO mostra",
     service: "Serviços — o Gerenciador de Tarefas NÃO mostra (só na aba Serviços)" };
   const sec = (k) => (k === "folder" ? "run" : k);
-  const BADGE = { off: ["off", "PODE DESLIGAR"], keep: ["keep", "MANTENHA"], "?": ["q", "DEPENDE"] };
+  const BADGE = { off: ["off", "Pode desligar"], keep: ["keep", "Mantenha"], "?": ["q", "Depende"] };
 
   function paint() {
     const box = $("#list");
@@ -245,7 +245,7 @@ Pages.start = (() => {
       el.innerHTML = head("Inicialização", "Tudo que liga junto com o Windows, inclusive o que o Gerenciador de Tarefas esconde. Menos coisa ligando = PC liga mais rápido.") + `
         <div class="tools"><button class="ghost" id="re">Atualizar</button><span class="muted" id="cnt"></span><span style="flex:1"></span>
           <button class="btn" id="rec">Desligar os recomendados</button></div>
-        ${window.INFO && !window.INFO.admin ? '<div class="muted" style="color:#fbbf24">Sem administrador, só dá pra mexer nos itens do seu usuário. Tarefas e serviços precisam de admin.</div>' : ""}
+        ${window.INFO && !window.INFO.admin ? '<div class="muted" style="color:var(--care)">Sem administrador, só dá pra mexer nos itens do seu usuário. Tarefas e serviços precisam de admin.</div>' : ""}
         <div class="card" style="flex:1;min-height:0;display:flex;flex-direction:column;overflow:hidden"><div class="list" id="list"></div></div>
         <div class="card" style="padding:12px 16px;min-height:86px;user-select:text" id="detail"></div>`;
       $("#re").onclick = load;

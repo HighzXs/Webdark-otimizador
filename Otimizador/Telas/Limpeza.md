@@ -3,7 +3,7 @@ tags: [tela, grupo]
 id: space
 js: [web/pages.js, web/pages3.js, web/pages6.js]
 ---
-# 🧹 Espaço e limpeza (`Pages.space`)
+# Limpeza (`Pages.space`)
 
 Grupo montado em `web/pages6.js`. Abas:
 

@@ -3,75 +3,263 @@ const SpaceTabs = {};
 
 Pages._soon = (id) => ({
   mount(el) {
-    const [, label] = NAV.find((n) => n[0] === id);
+    const [, label] = NAV_ITEMS.find((n) => n[0] === id);
     el.innerHTML = `<div class="soon-card card">${ICON(id, "ico big")}<h1 style="margin:8px 0">${label}</h1>
-      <p class="muted">Essa aba ainda está no app antigo (Faxina Várzea) e vem para o WebDark nas próximas etapas.</p></div>`;
+      <p class="muted">Esta tela está sendo feita e chega numa das próximas versões.</p></div>`;
   },
 });
 
 // ================================================================== INÍCIO
+// Nota 0-100 por área (quanto dos ajustes recomendados já está ligado), radar do perfil, "Otimizar tudo",
+// ações rápidas e quatro leituras ao vivo (CPU, memória, disco, ping). A nota usa o estado das telas de ajustes (TW).
 Pages.home = (() => {
-  const st = { sum: null, pct: 0, text: "Pronto para começar.", cleaning: false, loadedAt: 0, loading: false };
+  const st = { sum: null, pct: 0, text: "", cleaning: false, loadedAt: 0, loading: false, opt: null, optRes: null, watching: false,
+    hist: { cpu: [], ram: [], disk: [], ping: [] }, lastIo: null, pinging: false };
+  const sparkMotion = new Map();
+  // área: id da tela de ajustes, nome, para onde o clique leva
+  const AREAS = [["fps", "FPS", ["fps", "fpsadj"]], ["input", "Input Lag", ["input"]], ["system", "Sistema", ["system", "sysadj"]],
+    ["mem", "Memória", ["mem", "memadj"]], ["net", "Rede", ["net", "netadj"]], ["storage", "Armazenamento", ["storage"]], ["privacy", "Privacidade", ["privacy"]]];
+  // Peso na nota: sem risco conta inteiro, risco médio conta metade, risco alto não conta (a nota nunca empurra você para ele).
+  const W = { "": 1, medio: 0.5, alto: 0 };
 
-  function paint() {
-    if (!$("#t-free")) return;
-    const s = st.sum || {};
-    const low = s.free !== undefined && s.free / s.total < 0.10;
-    $("#t-free").textContent = s.free !== undefined ? fmt(s.free) : "…";
-    $("#t-free-sub").textContent = s.free !== undefined ? "de " + fmt(s.total) + (low ? "  quase cheio" : "") : " ";
-    $("#tile-free").classList.toggle("warn", low);
-    $("#t-junk").textContent = s.junk !== undefined ? fmt(s.junk) : "…";
-    $("#t-start").textContent = s.startup !== undefined ? s.startup : "…";
-    $("#t-start-sub").textContent = s.startup !== undefined ? "programas ligados" + (s.startup > 12 ? "  (muitos!)" : "") : " ";
-    $("#t-ram").textContent = s.ram_pct !== undefined ? Math.round(s.ram_pct) + "%" : "…";
-    $("#t-ram-sub").textContent = s.ram_total ? fmt(s.ram_used) + " de " + fmt(s.ram_total) : " ";
-    $("#fill").style.width = st.pct + "%";
-    $("#ptxt").textContent = st.text;
-    $("#go").disabled = st.cleaning;
+  const ready = () => TW.state.user !== null && TW.state.sys !== null;
+  function scores() {
+    return AREAS.map(([id, name, to]) => {
+      let w = 0, g = 0;
+      TW.items(id).filter((t) => t.available).forEach((t) => { const k = W[t.risk || ""] ?? 0; w += k; if (t.on) g += k; });
+      return { id, name, to, score: w ? Math.round((g / w) * 100) : null };
+    });
+  }
+  // o que o "Otimizar tudo" ligaria agora (mesma regra do Python: sem risco, existe no PC, desligado)
+  const pending = () => AREAS.flatMap(([id]) => TW.items(id)).filter((t) => !t.risk && t.available && !t.on);
+
+  // ---- radar: um eixo por área, anéis de 25 em 25
+  function radar(sc, scanning = false) {
+    const N = sc.length, cx = 150, cy = 128, R = 92;
+    const pt = (i, v) => { const a = -Math.PI / 2 + (i * 2 * Math.PI) / N; return [cx + Math.cos(a) * R * v, cy + Math.sin(a) * R * v]; };
+    const ring = (v) => sc.map((_, i) => pt(i, v).map((n) => n.toFixed(1)).join(",")).join(" ");
+    const weak = sc.filter((s) => s.score !== null).sort((a, b) => a.score - b.score)[0];
+    const poly = sc.map((s, i) => pt(i, Math.max(0.04, (s.score || 0) / 100)).map((n) => n.toFixed(1)).join(",")).join(" ");
+    const labels = sc.map((s, i) => {
+      const [x, y] = pt(i, 1.2), anchor = Math.abs(x - cx) < 6 ? "middle" : x > cx ? "start" : "end";
+      return `<text x="${x.toFixed(1)}" y="${(y + 4).toFixed(1)}" text-anchor="${anchor}" class="${s === weak ? "weak" : ""}">${esc(s.name)}</text>`;
+    }).join("");
+    const dots = sc.map((s, i) => { const [x, y] = pt(i, Math.max(0.04, (s.score || 0) / 100)); return `<circle cx="${x.toFixed(1)}" cy="${y.toFixed(1)}" r="${s === weak ? 4 : 2.5}" class="${s === weak ? "weak" : ""}"/>`; }).join("");
+    return `<svg viewBox="-56 0 412 256" ${scanning ? 'aria-hidden="true"' : 'role="img" aria-label="Nota por área"'}>
+      ${[0.25, 0.5, 0.75, 1].map((v) => `<polygon class="ring" points="${ring(v)}"/>`).join("")}
+      ${sc.map((_, i) => { const [x, y] = pt(i, 1); return `<line class="axis" x1="${cx}" y1="${cy}" x2="${x.toFixed(1)}" y2="${y.toFixed(1)}"/>`; }).join("")}
+      ${scanning ? "" : `<polygon class="area" points="${poly}"/>${dots}`}${labels}</svg>`;
   }
 
+  function paintScore() {
+    const box = $("#h-score");
+    if (!box) return;
+    const loading = !ready();
+    const scanRadar = $("#h-scan-radar"), result = $("#h-radar");
+    const revealing = !loading && result.hidden && !scanRadar.hidden;
+    $("#h-scan").hidden = !loading;
+    result.hidden = loading;
+    box.parentElement.hidden = loading;
+    $("#h-weak").hidden = loading;
+    if (loading) {
+      scanRadar.hidden = false;
+      for (const key of ["user", "sys"]) {
+        const status = $("#h-scan-" + key);
+        const done = TW.state[key] !== null;
+        const message = done ? "Concluída" : "Verificando";
+        status.parentElement.classList.toggle("done", done);
+        if (status.textContent !== message) status.textContent = message;
+      }
+      return;
+    }
+    if (revealing && !reducedMotion.matches) {
+      result.classList.add("reveal");
+      const fade = scanRadar.animate([{ opacity: 1 }, { opacity: 0 }], { duration: 380, easing: motionEase });
+      fade.onfinish = () => { scanRadar.hidden = true; result.classList.remove("reveal"); };
+    } else if (reducedMotion.matches || !scanRadar.getAnimations().length) scanRadar.hidden = true;
+    const sc = scores(), valid = sc.filter((s) => s.score !== null);
+    const total = valid.length ? Math.round(valid.reduce((a, s) => a + s.score, 0) / valid.length) : 0;
+    const weak = [...valid].sort((a, b) => a.score - b.score)[0];
+    box.textContent = total;
+    $("#h-weak").innerHTML = weak && weak.score < 100
+      ? `Ponto mais fraco: <button class="link" data-go="${weak.to.join("/")}">${esc(weak.name)}</button>, com ${weak.score}.`
+      : "Todos os ajustes recomendados estão ligados.";
+    $("#h-areas").innerHTML = sc.map((s) => `<button class="area-row ${s === weak && s.score < 100 ? "weak" : ""}" data-go="${s.to.join("/")}">
+      <span>${esc(s.name)}</span><div class="meter"><i style="width:${s.score || 0}%"></i></div><b>${s.score === null ? "–" : s.score}</b></button>`).join("");
+    const chart = radar(sc);
+    if (result.dataset.chart !== chart) {
+      result.dataset.chart = chart;
+      result.innerHTML = chart;
+    }
+    paintOpt();
+  }
+
+  // ---- Otimizar tudo
+  function paintProgress(bar, value) {
+    const pct = Math.max(0, Math.min(100, value));
+    $("i", bar).style.width = pct + "%";
+    bar.setAttribute("aria-valuenow", Math.round(pct));
+  }
+  function paintOpt() {
+    const btn = $("#h-opt");
+    if (!btn) return;
+    const txt = $("#h-opt-txt"), bar = $("#h-opt-bar");
+    if (st.opt) {
+      btn.disabled = true; btn.textContent = "Otimizando…";
+      bar.hidden = false;
+      paintProgress(bar, st.opt.n ? (st.opt.i / st.opt.n) * 100 : 0);
+      txt.textContent = st.opt.i ? `${st.opt.i} de ${st.opt.n}: ${st.opt.name}` : st.opt.name;
+      return;
+    }
+    bar.hidden = true;
+    btn.textContent = "Otimizar tudo";
+    if (!ready()) { btn.disabled = true; txt.textContent = ""; return; }
+    const p = pending(), admin = isAdminNow(), mine = p.filter((t) => t.kind === "user");
+    btn.disabled = !p.length;
+    if (st.optRes) {
+      const r = st.optRes;
+      txt.innerHTML = `Pronto: ${r.applied.length} ${r.applied.length === 1 ? "ajuste ligado" : "ajustes ligados"}.${r.reboot ? " Reinicie o PC para alguns valerem." : ""}`
+        + (r.failed.length ? ` <button class="link" id="h-fail">${r.failed.length} não ${r.failed.length === 1 ? "deu" : "deram"} certo</button>` : "");
+      const f = $("#h-fail");
+      if (f) f.onclick = () => confirmBox({ title: "O que não deu certo", ok: "Fechar", cancel: "Voltar",
+        bodyHtml: r.failed.map((x) => `<p><b class="h">${esc(x.name)}</b>${esc(x.msg || "Sem detalhe.")}</p>`).join("") });
+      return;
+    }
+    txt.textContent = !p.length ? "Tudo o que não tem risco já está ligado."
+      : admin || mine.length === p.length ? `Liga ${p.length} ${p.length === 1 ? "ajuste" : "ajustes"} sem risco. Risco médio e alto ficam de fora.`
+      : `Liga ${p.length} ajustes sem risco (${p.length - mine.length} precisam de administrador).`;
+  }
+
+  async function optimize() {
+    const p = pending(), admin = isAdminNow(), mine = p.filter((t) => t.kind === "user");
+    let list = p;
+    if (!admin && mine.length < p.length) {
+      const c = await choiceBox({ title: "Otimizar tudo", body: `${p.length - mine.length} dos ${p.length} ajustes sem risco mexem no sistema e precisam de administrador.`,
+        options: [{ id: "admin", label: "Reabrir como administrador", hint: `Recomendado: liga todos os ${p.length}.`, primary: true }]
+          .concat(mine.length ? [{ id: "user", label: `Ligar só ${mine.length === 1 ? "o 1" : "os " + mine.length} do seu usuário`, hint: "Não precisam de administrador." }] : []) });
+      if (!c) return;
+      if (c === "admin") return $("#adminBtn").click();
+      list = mine;
+    }
+    const by = AREAS.map(([id, name]) => [name, list.filter((t) => t.screen === id).length]).filter(([, n]) => n);
+    const boot = list.filter((t) => t.reboot).length, sys = list.some((t) => t.kind === "sys");
+    const body = `<p>Vou ligar <b>${list.length} ${list.length === 1 ? "ajuste" : "ajustes"} sem risco</b>, um por um:</p>
+      <p>${by.map(([n, k]) => `${esc(n)} ${k}`).join(" · ")}</p>
+      <p>Ajustes de risco médio ou alto não entram.${sys ? " Antes, crio um ponto de restauração." : ""}${boot ? ` ${boot} ${boot === 1 ? "pede" : "pedem"} reiniciar o PC.` : ""}
+      Dá para desfazer cada um no botão dele, na tela de cada ajuste.</p>`.replace(/\s*\n\s*/g, " ");
+    if (!await confirmBox({ title: "Otimizar tudo", bodyHtml: body, ok: "Otimizar" })) return;
+    st.optRes = null; st.opt = { i: 0, n: list.length, name: "Começando…" }; busy(1); paintOpt();
+    if (!await api.optimize_all()) { st.opt = null; busy(-1); toast("Já tem uma otimização rodando."); paintOpt(); }
+  }
+  on("opt:progress", (d) => { st.opt = d; paintOpt(); });
+  on("opt:done", (d) => {
+    st.opt = null; st.optRes = d; busy(-1);
+    toast(`${d.applied.length} ${d.applied.length === 1 ? "ajuste ligado" : "ajustes ligados"}.${d.note ? " " + d.note : ""}`);
+    TW.load();
+    paintOpt();
+  });
+
+  // ---- ações rápidas e faxina
+  function paintQuick() {
+    const s = st.sum || {};
+    const c = $("#q-clean");
+    if (!c) return;
+    c.textContent = st.cleaning || st.text ? st.text
+      : s.junk !== undefined ? `Temporários, cache e lixeira. Dá para limpar ${fmt(s.junk)}.` : "Temporários, cache e lixeira. Medindo…";
+    $("#q-start").textContent = s.startup !== undefined ? `${s.startup} ${s.startup === 1 ? "programa abre" : "programas abrem"} junto com o PC.` : "Lendo…";
+    $("#go").disabled = st.cleaning;
+    $("#q-bar").hidden = !st.cleaning;
+    paintProgress($("#q-bar"), st.pct);
+  }
   function load() {
     if (st.loading) return;
     st.loading = true;
-    busy(1);
     api.summary();
   }
-
   on("summary", (d) => {
     st.sum = { ...(st.sum || {}), ...d };
-    if (d.done) { st.loading = false; st.loadedAt = Date.now(); busy(-1); }
-    paint();
+    if (d.done) { st.loading = false; st.loadedAt = Date.now(); }
+    paintQuick();
   });
-  on("clean:step", (d) => { st.pct = Math.round((d.i / d.n) * 100); st.text = `→ ${d.name}…  ${st.pct}%`; paint(); });
+  on("clean:step", (d) => { st.pct = Math.round((d.i / d.n) * 100); st.text = `Limpando: ${d.name} (${st.pct}%)`; paintQuick(); });
   on("clean:done", (d) => {
     st.cleaning = false; st.pct = 100; busy(-1);
-    st.text = `Pronto! ${fmt(d.freed)} liberados.  Espaço livre no C: ${fmt(d.before)} → ${fmt(d.after)}`;
-    toast("" + fmt(d.freed) + " liberados");
+    st.text = `Pronto: ${fmt(d.freed)} liberados.`;
+    toast(fmt(d.freed) + " liberados");
     st.loadedAt = 0;
-    paint();
+    paintQuick();
     load();
-    api.info().then((i) => { window.INFO = i; const h = $("#hist"); if (h) h.textContent = histText(i); });
+    api.info().then((i) => (window.INFO = i));
   });
-
-  const adminNote = () => { const n = $("#adminnote"); if (n) n.hidden = !!(window.INFO && window.INFO.admin) || !window.INFO; };
-  const upText = (s) => { const d = Math.floor(s / 86400), h = Math.floor((s % 86400) / 3600), m = Math.floor((s % 3600) / 60); return (d ? d + "d " : "") + h + "h " + m + "min"; };
-
-  async function pullLive() {
-    const d = await api.live();
-    if (!$("#l-cpu")) return;
-    $("#l-cpu").textContent = Math.round(d.cpu) + "%";
-    $("#l-cpu-b").style.width = d.cpu + "%";
-    $("#l-ram").textContent = Math.round(d.ram_pct) + "%";
-    $("#l-ram-s").textContent = fmt(d.ram_used) + " de " + fmt(d.ram_total);
-    $("#l-ram-b").style.width = d.ram_pct + "%";
-    $("#l-up").textContent = upText(d.uptime);
-    $("#l-up-s").textContent = d.uptime > 7 * 86400 ? "Faz tempo sem reiniciar. Reiniciar ajuda." : "Reiniciar de vez em quando ajuda";
-    $("#drives").innerHTML = d.drives.map((x) => {
-      const pct = (x.used / x.total) * 100;
-      return `<div class="drv"><span class="n">${esc(x.root)}</span><div class="meter"><i class="${pct > 90 ? "hot" : ""}" style="width:${pct.toFixed(1)}%"></i></div>
-        <span class="u">${fmt(x.free)} livres de ${fmt(x.total)}</span></div>`;
-    }).join("");
+  async function quickClean() {
+    const ok = await confirmBox({ title: "Faxina rápida", ok: "Limpar agora",
+      body: "Vou limpar arquivos temporários, cache dos navegadores, lixeira e restos de atualização.\n\nFeche os navegadores antes para limpar mais. Seus documentos, fotos e senhas não são tocados." });
+    if (!ok) return;
+    st.cleaning = true; st.pct = 0; st.text = "Começando…"; busy(1); paintQuick();
+    api.quick_clean();
   }
+
+  // ---- ao vivo
+  const SPARK_SIZE = 30;
+  const sparkMax = (key, values) => key === "cpu" || key === "ram" ? 100 : Math.max(1, ...values);
+  function drawSpark(line, points, top, shift = 0, reveal = 1) {
+    const pts = points.map((v, i) => {
+      const x = (i + shift - (i === points.length - 1 ? 1 - reveal : 0)) * 100 / (SPARK_SIZE - 1);
+      const value = i === points.length - 1 && i > 0 ? points[i - 1] + (v - points[i - 1]) * reveal : v;
+      const y = 28 - Math.min(1, value / top) * 26;
+      return `${x.toFixed(2)},${y.toFixed(2)}`;
+    });
+    line.setAttribute("points", pts.join(" "));
+  }
+  function sampleSpark(key, value) {
+    const line = $(`#s-${key} polyline`);
+    const history = st.hist[key], previousTop = sparkMax(key, history);
+    const points = [...history, value], scroll = points.length > SPARK_SIZE;
+    history.push(value);
+    if (scroll) history.shift();
+    const top = sparkMax(key, history);
+    sparkMotion.get(key)?.();
+    if (history.length < 2) return drawSpark(line, history, top);
+    sparkMotion.set(key, animateReading(280, (t) => {
+      if (t === 1) drawSpark(line, history, top);
+      else drawSpark(line, points, previousTop + (top - previousTop) * t, scroll ? -t : 0, scroll ? 1 : t);
+    }));
+  }
+  async function pullLive() {
+    const mount = $("#l-cpu");
+    const d = await api.live();
+    if (!d || !mount || $("#l-cpu") !== mount) return;
+    sampleSpark("cpu", d.cpu); sampleSpark("ram", d.ram_pct);
+    const c = d.drives.find((x) => /^C/i.test(x.root)) || d.drives[0];
+    let rate = null;
+    if (d.disk_io !== null && d.disk_io !== undefined) {
+      if (st.lastIo) rate = Math.max(0, (d.disk_io - st.lastIo.io) / Math.max(0.5, d.t - st.lastIo.t));
+      st.lastIo = { io: d.disk_io, t: d.t };
+    }
+    if (rate !== null) sampleSpark("disk", rate);
+    $("#l-cpu").textContent = Math.round(d.cpu) + "%";
+    $("#l-ram").textContent = Math.round(d.ram_pct) + "%";
+    $("#l-ram-s").textContent = `${fmt(d.ram_used)} de ${fmt(d.ram_total)}`;
+    if (c) {
+      const pct = (c.used / c.total) * 100;
+      $("#l-disk").textContent = Math.round(pct) + "%";
+      $("#l-disk").classList.toggle("hot", pct > 90);
+      $("#l-disk-s").textContent = `${fmt(c.free)} livres em ${c.root.replace(/\\$/, "")}${rate !== null ? ` · ${fmt(rate)}/s agora` : ""}`;
+    }
+  }
+  async function pullPing() {
+    if (st.pinging) return;
+    st.pinging = true;
+    const ms = await api.ping();
+    st.pinging = false;
+    if (!$("#l-ping")) return;
+    if (ms === null || ms === undefined) { $("#l-ping").textContent = "sem rede"; $("#l-ping-s").textContent = "Não consegui falar com a internet."; return; }
+    sampleSpark("ping", ms);
+    $("#l-ping").textContent = ms + " ms";
+    $("#l-ping").classList.toggle("warn", ms > 100);
+    $("#l-ping-s").textContent = ms > 100 ? "Alto para jogo online." : "Até a internet (1.1.1.1).";
+  }
+
   function paintSpecs() {
     const box = $("#specs");
     if (!box || !st.specs) return;
@@ -80,63 +268,88 @@ Pages.home = (() => {
   }
   on("specs", (d) => { st.specs = d; paintSpecs(); });
 
-  const histText = (i) => i.history_total ? `Total liberado até hoje: ${fmt(i.history_total)}` : "Ainda não liberei nada por aqui. Bora fazer a primeira faxina!";
+  const lv = (id, label, sub) => `<div class="card lv"><div class="k">${label}</div><b id="l-${id}">…</b><div class="s" id="l-${id}-s">${sub}</div>
+    <svg class="spark" id="s-${id}" viewBox="0 0 100 30" preserveAspectRatio="none" aria-hidden="true"><polyline/></svg></div>`;
+  const qa = (q, title, subId, sub) => `<button class="qa-row" data-q="${q}" ${q === "clean" ? 'id="go"' : ""}><div><b>${title}</b><div class="muted" ${subId ? `id="${subId}"` : ""}>${sub}</div>
+    ${q === "clean" ? '<div class="bar" id="q-bar" role="progressbar" aria-label="Faxina rápida" hidden><i></i></div>' : ""}</div>${ICON("chev")}</button>`;
 
   return {
     mount(el) {
       el.innerHTML = `
-        <div><h1>Início</h1><div class="muted">Resumo do seu PC e uma faxina segura com um clique.</div></div>
+        <div><h1>Início</h1><div class="muted">Como o seu PC está para jogos agora, e o que dá para melhorar sem risco.</div></div>
         <div class="scroll">
-        <div class="card adminnote" id="adminnote" hidden><div class="t"><b>Você está sem permissão de administrador</b>
-          <div class="muted">Algumas faxinas, reparos e ajustes do Windows ficam travados. Reabra como administrador pra liberar tudo.</div></div>
-          <button class="btn" id="adminnow">Reabrir como administrador</button></div>
-        <div class="tiles">
-          <div class="card tile" id="tile-free"><span class="muted">Espaço livre (C:)</span><b id="t-free">…</b><span class="muted" id="t-free-sub"> </span></div>
-          <div class="card tile"><span class="muted">Dá pra limpar</span><b id="t-junk">…</b><span class="muted">lixo seguro</span></div>
-          <div class="card tile"><span class="muted">Abrem com o Windows</span><b id="t-start">…</b><span class="muted" id="t-start-sub"> </span></div>
-          <div class="card tile"><span class="muted">Memória em uso</span><b id="t-ram">…</b><span class="muted" id="t-ram-sub"> </span></div>
-        </div>
-        <div class="homegrid">
-          <div class="card faxina">
-            <b>Faxina rápida</b>
-            <div class="muted">Limpa só o que é seguro: temporários, cache, lixeira e restos do Windows. Seus arquivos não são tocados.</div>
-            <div class="bar"><i id="fill"></i></div>
-            <div class="faxina-row"><span class="muted" id="ptxt"></span><button class="btn" id="go">Limpar agora</button></div>
+          <div class="home">
+            <section class="panel score">
+              <div class="sc-main">
+                <div class="sc-k">Nota de otimização</div>
+                <div class="sc-scan" id="h-scan">
+                  <strong>Verificando o PC</strong>
+                  <ul class="sc-checks" aria-live="polite">
+                    <li><span>Preferências do usuário</span><span id="h-scan-user"></span></li>
+                    <li><span>Ajustes do Windows</span><span id="h-scan-sys"></span></li>
+                  </ul>
+                </div>
+                <div class="sc-n" hidden><strong id="h-score"></strong><span>de 100</span></div>
+                <div class="sc-why" id="h-weak" hidden></div>
+                <div class="sc-act"><button class="btn" id="h-opt" disabled>Otimizar tudo</button><div class="muted" id="h-opt-txt"></div></div>
+                <div class="bar" id="h-opt-bar" role="progressbar" aria-label="Otimização" hidden><i></i></div>
+              </div>
+              <div class="sc-radar" id="h-radar" hidden></div>
+              <div class="sc-radar sc-scan-radar" id="h-scan-radar" aria-hidden="true" ${ready() ? "hidden" : ""}>
+                ${radar(AREAS.map(([id, name, to]) => ({ id, name, to, score: null })), true)}
+                <div class="sc-scan-circle">
+                  <div class="sc-scan-beam"></div>
+                  <i></i><i></i><i></i>
+                </div>
+              </div>
+              <div class="areas" id="h-areas"></div>
+              <div class="sc-foot">A nota é quanto dos ajustes recomendados de cada área já está ligado. Risco médio conta metade; risco alto não conta.</div>
+            </section>
+            <section class="panel quick">
+              <div class="ph"><b>Ações rápidas</b></div>
+              ${qa("clean", "Faxina rápida", "q-clean", "")}
+              ${qa("start", "O que abre com o Windows", "q-start", "Lendo…")}
+              ${qa("dns", "Achar o DNS mais rápido", "", "Testa servidores conhecidos e mostra o melhor para você.")}
+              ${qa("game", "Verificar os jogos", "", "Confere o que tira FPS nos jogos instalados.")}
+            </section>
           </div>
-          <div class="card now">
-            <b>Seu PC agora</b>
-            <div class="metric"><span class="muted">Processador</span><div class="meter"><i id="l-cpu-b" style="width:0"></i></div><span><b id="l-cpu">…</b></span></div>
-            <div class="metric"><span class="muted">Memória</span><div class="meter"><i id="l-ram-b" style="width:0"></i></div><span><b id="l-ram">…</b> <span class="muted" id="l-ram-s"></span></span></div>
-            <div class="metric up"><span class="muted">Ligado há</span><span><b id="l-up">…</b></span><span class="muted" id="l-up-s"></span></div>
+          <div class="live4">
+            ${lv("cpu", "Processador", "Uso agora")}
+            ${lv("ram", "Memória", "")}
+            ${lv("disk", "Disco do sistema", "")}
+            ${lv("ping", "Ping", "Medindo…")}
           </div>
-        </div>
-        <div class="card" style="padding:6px 18px" id="drives"><div class="muted" style="padding:8px 0">Lendo os discos…</div></div>
-        <h2>Ficha técnica</h2>
-        <div class="specs" id="specs"><div class="muted">Lendo as especificações… (leva alguns segundos)</div></div>
-        <div class="histrow"><div class="muted" id="hist"></div>
-          <button class="ghost" id="restore">Criar ponto de restauração</button></div>
+          <h2>Ficha técnica</h2>
+          <div class="specs" id="specs"><div class="muted">Lendo as especificações… (leva alguns segundos)</div></div>
         </div>`;
-      $("#adminnow").onclick = () => $("#adminBtn").click();
-      adminNote();
-      pullLive(); st.timer = setInterval(pullLive, 3000);
+      const goTo = (s) => { const [p, t] = s.split("/"); go(p, t); };
+      el.onclick = (e) => {
+        const g = e.target.closest("[data-go]");
+        if (g) return goTo(g.dataset.go);
+        const q = e.target.closest("[data-q]");
+        if (!q) return;
+        if (q.dataset.q === "clean") return !st.cleaning && quickClean();
+        goTo({ start: "apps/start", dns: "net/net", game: Pages.game ? "fps/game" : "fps/fpsadj" }[q.dataset.q]);
+      };
+      $("#h-opt").onclick = optimize;
+      if (!st.watching) { st.watching = true; TW.watch(paintScore); }
+      paintScore(); paintQuick();
+      for (const [key, values] of Object.entries(st.hist)) drawSpark($(`#s-${key} polyline`), values, sparkMax(key, values));
+      pullLive(); pullPing();
+      st.timer = setInterval(pullLive, 2000);
+      st.ptimer = setInterval(pullPing, 4000);
       if (st.specs) paintSpecs(); else api.specs();
-      $("#restore").onclick = async () => {
-        if (!(window.INFO && window.INFO.admin)) return toast("Precisa de administrador. Use “Reabrir como administrador”.");
-        busy(1); const r = await api.restore_point(); busy(-1); toast(r.msg);
-      };
-      $("#go").onclick = async () => {
-        const ok = await confirmBox({ title: "Faxina rápida", ok: "Limpar agora",
-          body: "Vou limpar arquivos temporários, cache dos navegadores, lixeira e restos de atualização.\n\nFeche os navegadores antes para limpar mais. Seus documentos, fotos e senhas não são tocados." });
-        if (!ok) return;
-        st.cleaning = true; st.pct = 0; st.text = "Começando…"; busy(1); paint();
-        api.quick_clean();
-      };
-      paint();
-      if (window.INFO) $("#hist").textContent = histText(window.INFO);
     },
-    show() { if (Date.now() - st.loadedAt > 60000) load(); },
-    unmount() { clearInterval(st.timer); },
-    info(i) { const h = $("#hist"); if (h) h.textContent = histText(i); adminNote(); },
+    show() {
+      if (!st.opt) TW.load();
+      if (Date.now() - st.loadedAt > 60000) load();
+    },
+    unmount() {
+      clearInterval(st.timer); clearInterval(st.ptimer);
+      for (const cancel of sparkMotion.values()) cancel();
+      sparkMotion.clear();
+    },
+    info() { paintOpt(); },
   };
 })();
 
@@ -256,43 +469,46 @@ SpaceTabs.files = (() => {
 // ============================================================================ AJUSTES
 Pages.settings = {
   mount(el) {
-    const accents = ["#8b5cf6", "#4fd1e6", "#b043d1", "#22c55e", "#f59e0b", "#ef4444", "#ec4899", "#3b82f6"];
+    const accents = ["#c6f24e", "#3ddc97", "#4fd1e6", "#5b9dff", "#f2c94c", "#ff8a3d", "#ef5d8f", "#e9eaed"];
     el.innerHTML = `
-      <div><h1>Ajustes</h1><div class="muted">Deixe o WebDark com a sua cara. Tudo muda na hora e fica salvo.</div></div>
-      <div class="scroll">
-        <h2>Atualizações</h2>
-        <div class="card" style="padding:16px 18px"><div class="set" style="padding:0"><div class="t"><b>Você está na v${esc((window.INFO || {}).version || "")}</b>
-          <div class="muted">O WebDark confere sozinho a cada 6 horas. Quando tem versão nova, aparece uma faixa no topo e um botão na lateral.</div></div>
-          <button class="ghost" id="updcheck">Procurar agora</button></div></div>
-        <h2>Aparência</h2>
-        <div class="card" style="padding:16px 18px;display:flex;flex-direction:column;gap:16px">
-          <div>Cor de destaque
-            <div class="swatches" style="margin-top:10px" id="sw">${accents.map((c) => `<i style="background:${c}" data-c="${c}"></i>`).join("")}
-              <input type="color" id="custom" title="Outra cor"></div></div>
-          <div class="set" style="padding:0"><div class="t"><b>Blur (vidro fosco)</b><div class="muted">Desfoca o fundo atrás dos cartões e do menu.</div></div><div class="sw" id="s-blur"></div></div>
-          <div class="set" style="padding:0"><div class="t"><b>Intensidade do blur</b></div><input type="range" id="r-blur" min="0" max="50"></div>
-          <div class="set" style="padding:0"><div class="t"><b>Brilho colorido no fundo</b></div><div class="sw" id="s-glow"></div></div>
-          <div class="set" style="padding:0"><div class="t"><b>Fonte</b></div>
-            <select id="font"><option>Segoe UI</option><option>Georgia</option><option>Consolas</option><option>Arial</option></select></div>
-          <div><button class="ghost" id="reset">Voltar ao padrão</button></div>
-        </div>
-      </div>`;
+      <div><h1>Configurações</h1><div class="muted">Atualizações, proteção, aparência e segundo plano. Tudo muda na hora e fica salvo.</div></div>
+      <div class="scroll"><div class="tw-wrap">
+        <section class="tw-grp"><div class="tw-lab"><b>Atualizações</b><div class="cnt">Você está na <strong>v${esc((window.INFO || {}).version || "")}</strong></div>
+          <div class="sum">O WebDark confere sozinho a cada 6 horas.</div></div>
+          <div class="panel tw-list"><div class="tw-row"><div><div class="nm">Procurar versão nova</div>
+            <div class="ds">Quando tem versão nova, aparece uma faixa no topo e um botão na lateral.</div></div>
+            <button class="ghost sm" id="updcheck">Procurar agora</button></div></div></section>
+        <section class="tw-grp"><div class="tw-lab"><b>Proteção</b><div class="sum">Para voltar atrás se um ajuste der problema.</div></div>
+          <div class="panel tw-list"><div class="tw-row"><div><div class="nm">Ponto de restauração</div>
+            <div class="ds">Uma cópia das configurações do Windows para voltar se algo der errado. O WebDark já cria um sozinho antes do primeiro ajuste de sistema. Precisa de administrador.</div></div>
+            <button class="ghost sm" id="restore">Criar agora</button></div></div></section>
+        <section class="tw-grp"><div class="tw-lab"><b>Aparência</b><div class="sum">A cor de destaque aparece no que é dado: interruptor ligado, barras e contagens.</div></div>
+          <div class="panel tw-list">
+            <div class="tw-row"><div><div class="nm">Cor de destaque</div><div class="ds">Escolha uma ou use o seletor para qualquer cor.</div>
+              <div class="swatches" style="margin-top:12px" id="sw">${accents.map((c) => `<i style="background:${c}" data-c="${c}" title="${c}"></i>`).join("")}
+                <input type="color" id="custom" title="Outra cor"></div></div></div>
+            <div class="tw-row"><div><div class="nm">Fonte</div><div class="ds">A fonte de todas as telas.</div></div>
+              <select id="font"><option>Segoe UI</option><option>Georgia</option><option>Consolas</option><option>Arial</option></select></div>
+            <div class="tw-row"><div><div class="nm">Voltar ao padrão</div><div class="ds">Cor verde-limão e Segoe UI.</div></div>
+              <button class="ghost sm" id="reset">Voltar ao padrão</button></div>
+          </div></section>
+      </div></div>`;
     const sync = () => {
       $$("#sw i").forEach((i) => i.classList.toggle("on", i.dataset.c.toLowerCase() === theme.accent.toLowerCase()));
       $("#custom").value = theme.accent;
-      $("#s-blur").classList.toggle("on", theme.blur);
-      $("#s-glow").classList.toggle("on", theme.glow);
-      $("#r-blur").value = theme.blurpx;
       $("#font").value = theme.font;
     };
     const change = (patch) => { applyTheme({ ...theme, ...patch }); saveTheme(); sync(); };
     $("#sw").onclick = (e) => { if (e.target.dataset.c) change({ accent: e.target.dataset.c }); };
     $("#custom").oninput = (e) => change({ accent: e.target.value });
-    $("#s-blur").onclick = () => change({ blur: !theme.blur });
-    $("#s-glow").onclick = () => change({ glow: !theme.glow });
-    $("#r-blur").oninput = (e) => change({ blurpx: +e.target.value });
     $("#font").onchange = (e) => change({ font: e.target.value });
     $("#reset").onclick = () => change({ ...THEME_DEFAULT });
+    $("#restore").onclick = async () => {
+      if (needAdmin()) return;
+      const b = $("#restore"); b.disabled = true; b.textContent = "Criando…"; busy(1);
+      const r = await api.restore_point();
+      busy(-1); b.disabled = false; b.textContent = "Criar agora"; toast(r.msg);
+    };
     $("#updcheck").onclick = async () => {
       const b = $("#updcheck"); b.disabled = true; b.textContent = "Procurando…";
       const r = await api.update_check_now();

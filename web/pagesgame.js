@@ -5,10 +5,10 @@ Pages.game = (() => {
   const alive = () => current === "game";
   const isAdmin = () => !!(window.INFO && window.INFO.admin);
   const ok = (r) => { if (r && r.ok === false) { toast("" + r.msg); return false; } return true; };
-  const adminTag = () => (isAdmin() ? "" : ' <span class="tag q">PRECISA DE ADMIN</span>');
+  const adminTag = () => (isAdmin() ? "" : ' <span class="tag q">Precisa de admin</span>');
   const act = async (fn) => { busy(1); try { return await fn(); } finally { busy(-1); } };
   // nível de cada item: a cor só aparece no pontinho de status (vermelho = tira FPS, amarelo = vale ver)
-  const LV = { bad: ["#f87171", "Tira FPS"], care: ["#fbbf24", "Vale ver"], ok: ["#4ade80", "Certo"], info: ["#8d8da8", "Informação"] };
+  const LV = { bad: ["#ef6b78", "Tira FPS"], care: ["#e5a93b", "Vale ver"], ok: ["#c6f24e", "Certo"], info: ["#8a8e96", "Informação"] };
   const item = (lv, title, body, tools = "") => ({ lv, html: `<div class="gc-row"><i class="gc-dot" style="background:${LV[lv][0]}" title="${LV[lv][1]}"></i>
       <div class="gc-txt"><b>${title}</b><div class="muted">${body}</div></div>${tools ? `<div class="gc-acts">${tools}</div>` : ""}</div>` });
   const ago = (days) => (days >= 365 ? `${Math.floor(days / 365)} ano${days >= 730 ? "s" : ""}` : `${Math.max(1, Math.round(days / 30))} meses`);

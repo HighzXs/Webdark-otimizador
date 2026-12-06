@@ -7,12 +7,16 @@ arquivo: web/core.js
 | Parte | O quê |
 |---|---|
 | Helpers | `$`, `$$` (respeitam `muted`), `esc`, `fmt` |
-| Eventos | `handlers`, `window.__emit`, `on(evento, fn)`, **`OWNER`** (prefixo → tela dona), `current`, `curPage`, `INTAB` |
+| Eventos | `handlers`, `window.__emit`, `on(evento, fn)`, **`OWNER`** (prefixo → id da tela/aba dona; pode ser lista, ex. `perf: ["power","storage"]`; sem dono = handler sempre roda), `current`, `curPage`, `INTAB` |
 | Python | `ready`, `api` (Proxy → `window.pywebview.api`) |
-| Avisos | `toast`, `adminPrompt`, `confirmBox`, `choiceBox`, `inputBox`, `busy` |
-| Tema | `THEME_DEFAULT`, `applyTheme`, `saveTheme` |
-| Ícones | `ICON(nome, classe)`: SVG de traço único (home, space, apps, speed, protect, help, settings, refresh, shield). **Não usar emoji como ícone** em menu, abas, títulos e botões novos |
-| Rotas | `Pages`, **`NAV`** (menu: `[id, rótulo]`, o ícone vem de `ICON(id)`), `go(id, tab)`, `makeGroup(title, sub, tabs)` |
+| Avisos | `toast`, `adminPrompt`, `confirmBox`, `choiceBox`, `inputBox` (os três aceitam `bodyHtml`: corpo já escapado por quem chama), `busy` |
+| Tema | `THEME_DEFAULT` (só `accent` e `font`), `applyTheme`, `accentIsLight`, `saveTheme` |
+| Barra de topo | `setCrumb(aba)` monta seção / tela / aba; `go()` e `makeGroup` chamam. `boot()` preenche `#pcname` com `info.pc` |
+| Dock | `dockSetup()`: abre ao passar o mouse (90 ms) ou com o teclado, fecha ao sair (160 ms) e ao escolher uma tela; `#dockpin` fixa aberto (`localStorage` `wd-dock-pinned`, classe `.pinned` no `#app`) |
+| Moldura | `frameSetup()`: `#wmin`/`#wmax`/`#wclose` chamam `api.win_min/win_max/win_close`; duplo clique no `#crumb` maximiza; maximizada põe `html.max` e tira o arrastar; as `.grip` acompanham o mouse e mandam `api.win_place(x, y, w, h)` (uma chamada por vez, mínimo 980x640) |
+| Ícones | `ICON(nome, classe)`: SVG de traço único (home, fps, input, system, mem, net, storage, bios, space, apps, privacy, heart, help, settings, folder, bolt, refresh, close, shield, wmin, wmax, wrestore, pin, unpin). **Não usar emoji como ícone** em menu, abas, títulos e botões novos |
+| Animação | `boot()` inicia `.app-launch`. `go()` usa `.page-launch` (420 ms) na abertura e `.page-enter` (340 ms) na navegação. `makeGroup.open` monta a aba imediatamente, cancela a animação anterior e move o indicador em 320 ms. Ver [[Fluidez da interface]] |
+| Rotas | `Pages`, **`NAV`** (menu: `[id, rótulo, ícone?]`; texto solto = título de seção, `"-"` = fio antes de Ajuda/Configurações; `NAV_ITEMS` = só os itens), `go(id, tab)`, `makeGroup(title, sub, tabs)` |
 | Início | `boot()`: monta menu, `api.info()` → `window.INFO` (admin, versão, drives, tema), botão de admin |
 
 Ver [[Arquitetura]], [[Eventos]], [[Receitas]].

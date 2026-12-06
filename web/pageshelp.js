@@ -2,12 +2,31 @@
 // com "mostrar onde fica" que acende o botão) e a tela "Ajuda" com um plano de otimização no seu ritmo.
 
 // ---- dicas por tela (a chave é a aba aberta; sel = o botão que acende)
+// dicas comuns das telas de ajustes (pagestweaks.js)
+const TW_TIPS = [
+  ["Aplicar e desfazer", "Cada ajuste tem um botão. Aplicado quer dizer que já está valendo; com o mouse em cima ele vira Desfazer e volta ao padrão do Windows.", "#twk"],
+  ["Etiquetas", "Risco médio e Risco alto avisam que algo pode dar errado. Reiniciar quer dizer que só vale depois de reiniciar o PC.", "#twk"],
+  ["Antes de ligar", "Abra “O que muda e o que pode dar errado” para ler o detalhe. O primeiro ajuste de sistema cria um ponto de restauração.", "#twk"]];
 const TIPS = {
-  home: ["Início", "Um resumo do seu PC e a faxina segura de um clique.", [
+  fpsadj: ["Ajustes de FPS", "Ajustes do Windows para jogos e placa de vídeo.", TW_TIPS],
+  input: ["Input Lag", "Mouse, teclado e relógio do Windows.", TW_TIPS],
+  sysadj: ["Ajustes do sistema", "CPU, interface e energia.", TW_TIPS],
+  memadj: ["Ajustes de memória", "Como o Windows usa a RAM.", TW_TIPS],
+  netadj: ["Ajustes de rede", "Registro e placa de rede.", TW_TIPS],
+  storage: ["Armazenamento", "SSD, NTFS e o disco do sistema.", TW_TIPS.concat([["Otimizar o disco (TRIM)", "Em SSD, avisa o disco o que sobrou livre. Mantém a velocidade com o tempo.", "#opt"]])],
+  privacy: ["Privacidade", "Telemetria, serviços e Explorador de Arquivos.", TW_TIPS],
+  home: ["Início", "A nota do seu PC, o Otimizar tudo, ações rápidas e o PC ao vivo.", [
+    ["Nota de otimização", "Quanto dos ajustes recomendados de cada área já está ligado. Clique numa área para ir aos ajustes dela. Risco médio conta metade; risco alto não conta.", ".score"],
+    ["Otimizar tudo", "Liga de uma vez só os ajustes sem risco que estão desligados. Antes cria um ponto de restauração. Cada um dá para desfazer no botão dele, na tela de cada ajuste.", "#h-opt"],
     ["Faxina rápida", "Apaga só o que é seguro: temporários, cache dos navegadores, lixeira e restos de atualização. Documentos, fotos e senhas não são tocados.", "#go"],
-    ["Ponto de restauração", "Tira uma “foto” do Windows pra você voltar atrás se um ajuste der problema. Precisa de administrador.", "#restore"],
-    ["Seu PC agora", "Uso de processador, memória e discos em tempo real. Disco acima de 90% cheio fica vermelho.", ".live"],
+    ["Ao vivo", "Processador, memória, disco do sistema e ping, atualizados a cada poucos segundos.", ".live4"],
     ["Ficha técnica", "Modelo, processador, placa de vídeo, memória e discos do seu PC.", "#specs"]]],
+  hw: ["Hardware e BIOS", "O que dá para ler da placa, da BIOS e das peças. Esta tela só lê: nada é mudado.", [
+    ["Nota", "Quantas conferências estão em ordem. Os itens para ajustar aparecem logo abaixo, com o passo a passo.", ".hw-score"],
+    ["Desenho da placa", "Feito com o que foi lido: núcleos, pentes de memória, placa de vídeo e discos.", ".hw-draw"],
+    ["Salvar relatório", "Grava tudo num arquivo de texto, bom para mandar para quem vai te ajudar.", "#hwsave"]]],
+  biosguide: ["Passo a passo da BIOS", "Onde fica cada opção, pelo fabricante da sua placa.", [
+    ["Entrar na BIOS", "A tecla certa para a sua placa. Com administrador, dá para reiniciar direto na BIOS.", "#hwboot"]]],
   clean: ["Limpeza", "Escolha o que limpar. Nada aqui apaga documentos, fotos ou senhas.", [
     ["Analisar de novo", "Mede de novo quanto cada item ocupa.", "#clre"],
     ["Limpar marcados", "Limpa os itens marcados. Feche os navegadores antes pra liberar mais.", "#clrun"],
@@ -35,11 +54,10 @@ const TIPS = {
     ["Marcar suspeitos", "Marca antivírus de teste, barras de ferramentas e “otimizadores” duvidosos.", "#marksus"],
     ["Desinstalar marcados", "Desinstala vários de uma vez. Você escolhe: automático, um de cada vez ou todos juntos. Cada desinstalador pede sua confirmação.", "#unmany"],
     ["Fila de desinstalação", "Quando o desinstalador não aceita dois ao mesmo tempo, o próximo só abre quando o anterior termina. Dá pra pular ou parar.", "#uq"]]],
-  perf: ["Desempenho", "Plano de energia, clock da CPU e ajustes do Windows.", [
+  power: ["Energia e clock", "Plano de energia e clock da CPU.", [
     ["Plano de energia", "Em PC de mesa, “Alto desempenho” deixa tudo mais ágil e não gasta bateria. Em notebook gasta mais bateria.", "#plans"],
     ["Tela e suspensão", "Define depois de quanto tempo parado a tela desliga e o PC dorme.", "#tapply"],
-    ["Ajustes do Windows", "Interruptores: ligado = ajuste aplicado, desligue pra voltar ao padrão. Alguns precisam de administrador.", "#sy"],
-    ["Otimizar o disco (TRIM)", "Em SSD, avisa o disco o que sobrou livre. Mantém a velocidade com o tempo.", "#opt"]]],
+    ["Clock da CPU", "Limita o clock máximo para a CPU esquentar menos. Abaixo de 100% desliga o turbo.", "#clk"]]],
   start: ["Inicialização", "Tudo que liga junto com o Windows, inclusive o que o Gerenciador de Tarefas esconde.", [
     ["Desligar os recomendados", "Desliga o que quase ninguém precisa abrindo sozinho. O Windows liga mais rápido. Dá pra religar depois.", "#rec"],
     ["Detalhes", "Clique num item da lista pra ler o que ele é e se vale desligar.", "#detail"]]],
@@ -50,11 +68,15 @@ const TIPS = {
     ["Limitar programas", "Limita o que um programa envia. Pode causar instabilidade: use com cuidado.", "#n-lim"],
     ["Drivers de rede", "Mostra a idade do driver do Wi-Fi e do cabo e leva você ao Windows Update pra baixar drivers.", "#n-drv"],
     ["Reparar a rede", "Os comandos clássicos de reparo (ipconfig e netsh). Os mais fortes pedem reiniciar o PC.", "#n-fix"]]],
-  mem: ["Memória", "Veja o uso da RAM e congele o que pesa enquanto você joga.", [
-    ["Congelar", "Para um programa de vez enquanto você joga: ele não usa mais o processador. Descongela sozinho no prazo ou ao fechar o WebDark.", "#m-apps"],
-    ["Congelar sozinho ao jogar", "Detecta jogo em tela cheia e congela só os programas que você marcou, menos quem está em chamada. Descongela quando o jogo sai.", "#m-auto"],
+  gamemode: ["Modo game", "Mais RAM para o jogo sem fechar nada e sem cortar a chamada nem a música.", [
+    ["Ligar sozinho", "Com isto ligado, quando um jogo abre, os apps fora da tela ficam só com o que você usa e o resto sai da RAM. Desligar devolve tudo na hora.", "#gmsw"],
+    ["Ver o que aconteceria", "Simula agora, sem mudar nada: mostra o que cada app pausaria, aliviaria ou manteria e quanto liberaria.", "#gmprev"],
+    ["Regra de cada app", "Automático mantém a chamada e a música. Não mexer deixa o app como está. Congelar tudo para o app inteiro durante o jogo.", "#gmrows"],
+    ["O que aconteceu", "O registro do que o Modo game fez e desfez.", "#gmlog"]]],
+  mem: ["Memória", "Veja o uso da RAM e o arquivo de paginação.", [
+    ["Modo game", "Congelar e aliviar os apps que ficam abertos enquanto você joga agora fica no Modo game.", "#m-apps"],
     ["Arquivo de paginação", "Mostra se está no automático (o melhor). Se estiver fixo, dá pra voltar ao automático.", "#m-pf"]]],
-  game: ["Jogos", "O que costuma estar errado e tira FPS sem você saber.", [
+  game: ["Verificação de jogos", "O que costuma estar errado e tira FPS sem você saber.", [
     ["Placa de vídeo certa", "Em notebook com duas placas, marca os jogos pra usar a dedicada. Dá pra desfazer.", "#g-list"],
     ["Monitor e driver", "Avisa se a tela está abaixo da taxa máxima ou se o driver de vídeo está velho.", "#g-list"],
     ["Verificar de novo", "Roda a verificação outra vez depois de mudar algo.", "#g-again"]]],
@@ -62,15 +84,16 @@ const TIPS = {
     ["Saúde do disco", "Mostra se o disco avisa que vai falhar. Se aparecer alerta, faça backup antes de qualquer coisa.", "#hd"],
     ["Diagnóstico geral", "Confere sinais de problema no Windows.", "#rd"],
     ["Atualizações e drivers", "Só avisa o que está pendente. Não instala nada sozinho.", "#updbtn"]]],
-  security: ["Segurança (temperatura)", "Vigia o calor do PC e baixa o clock sozinho se esquentar demais. Tudo começa desligado.", [
+  security: ["Temperatura", "Vigia o calor do PC e baixa o clock sozinho se esquentar demais. Tudo começa desligado.", [
     ["Interruptor do vigia", "Liga ou desliga o vigia. Desligado, o app não mexe em nada.", "#sw-on"],
     ["Curva de temperatura", "Arraste os pontos: em cada temperatura, quanto do clock o PC pode usar.", "#curve"],
     ["Sugerir pra mim", "Monta uma curva sob medida pro seu processador.", "#sug"]]],
   proc: ["Processos", "Quem está pesando agora.", [
     ["Atualizar sozinho", "Mantém a lista viva. Desligue se quiser olhar com calma.", "#auto"],
     ["Fechar um programa", "Você perde o que não foi salvo nele. Os do Windows ficam trancados.", "#list"]]],
-  settings: ["Ajustes", "Cor, blur, fonte, modo segundo plano e atualizações.", [
+  settings: ["Configurações", "Atualizações, ponto de restauração, aparência e modo segundo plano.", [
     ["Procurar atualização", "Confere agora se tem versão nova do WebDark.", "#updcheck"],
+    ["Ponto de restauração", "Tira uma “foto” do Windows pra você voltar atrás se um ajuste der problema. Precisa de administrador.", "#restore"],
     ["Modo segundo plano", "Fecha na bandeja e confere o PC de tempos em tempos com prioridade mínima.", "#s-bg"]]],
 };
 
@@ -78,19 +101,21 @@ const TIPS = {
 const PLAN = [
   { k: "quick", icon: "", t: "Faça a faxina rápida", where: ["home"], sel: "#go", level: "Seguro", time: "1 min",
     d: "Limpa temporários, lixeira e sobras do Windows Update.", why: "É o jeito mais rápido de liberar espaço sem risco.", care: "Seus arquivos pessoais não são tocados." },
+  { k: "optall", icon: "", t: "Ligue os ajustes sem risco", where: ["home"], sel: "#h-opt", level: "Seguro", time: "2 min",
+    d: "O botão Otimizar tudo liga, de uma vez, os ajustes que não têm risco.", why: "É a forma mais rápida de subir a nota do PC.", care: "Cria um ponto de restauração antes, e cada ajuste dá para desfazer no botão dele." },
   { k: "bloat", icon: "", t: "Tire o bloatware", where: ["apps", "bloat"], sel: "#rec", level: "Seguro", time: "3 min",
     d: "Remove apps de fábrica que ninguém usa.", why: "Libera espaço e tira coisa rodando à toa.", care: "Dá pra reinstalar pela Microsoft Store." },
   { k: "progs", icon: "", t: "Desinstale o que você não usa", where: ["apps", "progs"], sel: "#marksus", level: "Cuidado", time: "5 min",
     d: "Marque vários programas e desinstale em lote.", why: "Programas parados ocupam GBs.", care: "Só marque o que você reconhece. Cada desinstalador pede sua confirmação." },
-  { k: "start", icon: "", t: "Limpe a inicialização", where: ["speed", "start"], sel: "#rec", level: "Seguro", time: "2 min",
+  { k: "start", icon: "", t: "Limpe a inicialização", where: ["apps", "start"], sel: "#rec", level: "Seguro", time: "2 min",
     d: "Desliga o que abre junto com o Windows sem precisar.", why: "O PC liga mais rápido e sobra memória.", care: "Dá pra religar qualquer item depois." },
   { k: "space", icon: "", t: "Ache o que está comendo espaço", where: ["space", "files"], sel: "#scan", level: "Cuidado", time: "5 min",
     d: "Arquivos grandes, duplicados e downloads velhos, com aviso de risco.", why: "Costuma ser onde estão dezenas de GB.", care: "Tudo vai pra lixeira do Windows: dá pra recuperar." },
-  { k: "power", icon: "", t: "Ajuste o plano de energia", where: ["speed", "perf"], sel: "#plans", level: "Seguro", time: "1 min",
+  { k: "power", icon: "", t: "Ajuste o plano de energia", where: ["system", "power"], sel: "#plans", level: "Seguro", time: "1 min",
     d: "Escolha entre economia e desempenho máximo.", why: "Em PC de mesa, Alto desempenho deixa tudo mais ágil.", care: "Em notebook, gasta mais bateria." },
   { k: "health", icon: "", t: "Confira a saúde do PC", where: ["protect", "health"], sel: "#rd", level: "Seguro", time: "2 min",
     d: "Saúde do disco e diagnóstico do Windows.", why: "Descobre problema antes de virar perda de dados.", care: "Se o disco der alerta, faça backup antes de tudo." },
-  { k: "net", icon: "", t: "Melhore a internet", where: ["speed", "net"], sel: "#n-dnstest", level: "Seguro", time: "3 min",
+  { k: "net", icon: "", t: "Melhore a internet", where: ["net", "net"], sel: "#n-dnstest", level: "Seguro", time: "3 min",
     d: "Teste o melhor DNS e confira o Wi-Fi e os drivers.", why: "Sites começam a abrir mais rápido (o ping dos jogos não muda).", care: "Trocar DNS é opcional e dá pra voltar ao automático." },
   { k: "sec", icon: "", t: "Ligue o vigia de temperatura (opcional)", where: ["protect", "security"], sel: "#sw-on", level: "Opcional", time: "2 min",
     d: "Baixa o clock sozinho se o PC esquentar demais.", why: "Protege notebooks e PCs que esquentam.", care: "Vem desligado: só funciona se você ligar." },
@@ -162,11 +187,11 @@ const TOPICS = [
   ["O que é bloatware?", "São programas que já vêm instalados no Windows ou no PC novo (jogos de fábrica, propagandas, testes de antivírus) e quase ninguém usa. Ocupam espaço e às vezes rodam em segundo plano."],
   ["O que é DNS?", "É a “agenda telefônica” da internet: transforma o nome do site (google.com) no endereço dele. Se o DNS é lento, todo site demora um pouco mais pra começar a abrir."],
   ["Por que o app pede administrador?", "Mexer em serviços, no registro e em pastas do Windows exige permissão especial. O WebDark funciona sem administrador, mas algumas limpezas, reparos e ajustes ficam travados e aparecem com a etiqueta PRECISA DE ADMIN."],
-  ["Posso desfazer o que o WebDark faz?", "Quase tudo. Apps removidos reinstalam pela Microsoft Store. Arquivos apagados vão pra lixeira do Windows. Ajustes do sistema têm interruptor pra voltar ao padrão, e o app cria um ponto de restauração antes de mexer no sistema (como administrador)."],
+  ["Posso desfazer o que o WebDark faz?", "Quase tudo. Apps removidos reinstalam pela Microsoft Store. Arquivos apagados vão pra lixeira do Windows. Cada ajuste tem o botão Desfazer pra voltar ao padrão, e o app cria um ponto de restauração antes de mexer no sistema (como administrador)."],
   ["O que é o ponto de restauração?", "Uma “foto” das configurações do Windows num momento. Se algo der errado, você volta pra essa foto pela Restauração do Sistema do Windows."],
   ["Posso desligar a hibernação?", "Pode. O arquivo dela ocupa vários GB. Você perde o Iniciar Rápido e a hibernação, mas desligar e suspender continuam normais."],
   ["O que é TRIM?", "Um aviso que o Windows manda pro SSD dizendo quais partes estão livres. Com ele ligado o SSD mantém a velocidade com o tempo."],
-  ["Meu PC está esquentando. E agora?", "Limpe a poeira, deixe as saídas de ar livres e use a aba Segurança: ela baixa o clock sozinho quando passa da temperatura que você definir (vem desligada)."],
+  ["Meu PC está esquentando. E agora?", "Limpe a poeira, deixe as saídas de ar livres e use a aba Temperatura (em Saúde): ela baixa o clock sozinho quando passa da temperatura que você definir (vem desligada)."],
   ["A Faxina rápida é segura?", "Sim. Ela só apaga temporários, cache, lixeira e restos de atualização. Nunca toca em documentos, fotos, senhas ou programas instalados."],
   ["Uma pasta ou arquivo está como “NÃO APAGUE”. Por quê?", "O app reconheceu que ele é parte do Windows ou de um programa em uso. Apagar pode quebrar o sistema, por isso fica trancado."],
 ];
@@ -212,12 +237,10 @@ function helpToggle(open) {
 }
 (() => {
   const stage = document.querySelector(".stage");
-  const fab = document.createElement("button");
-  fab.id = "helpfab"; fab.title = "Dicas sobre esta tela"; fab.innerHTML = ICON("help");
-  fab.onclick = () => helpToggle();
+  document.getElementById("helpfab").onclick = () => helpToggle();   // botão "Dicas" da barra de topo
   const panel = document.createElement("div");
   panel.id = "helppanel"; panel.hidden = true;
-  stage.append(fab, panel);
+  stage.append(panel);
 })();
 
 // ---- tela Ajuda: plano + perguntas
@@ -229,7 +252,7 @@ Pages.help = (() => {
     $("#planprog").textContent = progress();
     $("#planbar").style.width = (PLAN.filter((s) => HELP.done.includes(s.k)).length / PLAN.length) * 100 + "%";
     box.innerHTML = PLAN.map((s, i) => `<div class="card step ${HELP.done.includes(s.k) ? "done" : ""}" data-k="${s.k}">
-      <div class="num">${HELP.done.includes(s.k) ? "✓" : i + 1}</div>
+      <div class="num">${HELP.done.includes(s.k) ? '<i class="tick"></i>' : i + 1}</div>
       <div style="flex:1;min-width:0"><b>${s.icon} ${esc(s.t)}</b> <span class="pill ${s.level === "Seguro" ? "ok" : "care"}">${esc(s.level.toUpperCase())}</span> <span class="muted">• ${esc(s.time)}</span>
         <div>${esc(s.d)}</div><div class="muted">Pra quê: ${esc(s.why)} • Cuidado: ${esc(s.care)}</div></div>
       <div class="acts" style="opacity:1;flex-direction:column;align-items:stretch"><button class="btn" data-go="${s.k}">Ir pra lá</button>

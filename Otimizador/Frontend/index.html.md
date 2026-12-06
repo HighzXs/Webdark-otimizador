@@ -4,19 +4,26 @@ arquivo: web/index.html
 ---
 # web/index.html
 
-Esqueleto: `aside` (logo, `#ver`, `#nav`, `#updside`, `#adminBtn`, `#busy`) + `.stage` (`#updbar`, `#main`) + `#toast` + `#modal`.
+Esqueleto (janela sem a moldura do Windows desde 2026-12-05): `div.app#app` com
+- `aside.dock#dock`: o menu em dock. Logo (`logo.png`, cópia pequena do `icon.png`) + nome, `#nav`, `#updside`, rodapé `.foot` com `#dockpin` (manter aberto), assinatura `.sig` e `#ver`. Textos que só aparecem com o dock aberto têm a classe `.lbl`.
+- `.scrim#scrim`: escurece a tela quando o dock abre por cima.
+- `.stage`: barra de topo `header.top` (`#crumb` é a área de arrastar a janela, classe `pywebview-drag-region`; `#pcname`, `#adminBtn`, `#helpfab` "Dicas"; `.winctl` com `#wmin`, `#wmax`, `#wclose`; `#busy`), depois `#updbar` e `#main`.
+- `.grip` (8 bordas e cantos, `data-edge`): redimensionar a janela.
 
-Scripts em ordem (importa!): `core.js` → `pages.js` → `pages2.js` → `pages3.js` → `pages4.js` → `pages5.js` → `pagesnet.js` → `pagesmem.js` → `pagesgame.js` → `pages6.js` (grupos com abas) → `pageshelp.js` → `boot()`.
+Depois de `.app`: `#toast` e `#modal`. CSS: `theme.css`, `components.css`, `tweaks.css` (telas de ajustes), `net.css` (Rede).
+
+Scripts em ordem (importa!): `core.js` → `pages.js` → `pages2.js` → `pages3.js` → `pages4.js` → `pages5.js` → `pagesnet.js` → `pagesmem.js` → `pagesgame.js` → `pagestweaks.js` → `pagesbios.js` → `pagesdisk.js` → `pages6.js` (grupos com abas) → `pageshelp.js` → `boot()`.
 
 | Arquivo | Telas |
 |---|---|
-| pages.js | [[Início]], Arquivos grandes, [[Ajustes]] |
+| pages.js | [[Início]], Arquivos grandes, [[Configurações]] |
 | pages2.js | Bloatware, Programas, Inicialização, Processos |
 | pages3.js | Limpeza, Pastas, Duplicados, Downloads antigos |
-| pages4.js | Saúde, Desempenho |
+| pages4.js | Saúde, Energia e clock |
 | pages5.js | Segurança, segundo plano, banner de atualização |
 | pagesnet.js | Rede |
 | pagesmem.js | Memória |
-| pagesgame.js | Jogos |
-| pages6.js | grupos: [[Espaço e limpeza]], [[Aplicativos]], [[Velocidade]], [[Saúde e proteção]] |
+| pagesgame.js | FPS → Verificação |
+| pagestweaks.js | telas de ajustes (FPS, Input Lag, Sistema, Memória, Rede, Armazenamento, Privacidade) |
+| pages6.js | grupos: FPS, Sistema, Memória, Rede ([[Otimização]]), [[Limpeza]], [[Apps]], [[Saúde]] |
 | pageshelp.js | [[Ajuda]] |

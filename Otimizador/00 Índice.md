@@ -1,6 +1,6 @@
 ---
 tags: [mapa, indice]
-atualizado: 2026-11-01
+atualizado: 2026-12-04
 versao: 1.2.0
 ---
 # Mapa do WebDark Otimizador
@@ -20,19 +20,28 @@ Mapa do código para agentes (e pessoas): diz **onde fica cada coisa** para alte
 - [[Build e release]]: gerar o .exe, versão, atualizador
 - [[Legado]]: arquivos antigos (Tk) que **não** fazem parte do app
 
-## Telas (menu lateral)
-| Menu | Nota | Abas |
-|---|---|---|
-| 🏠 Início | [[Início]] | (sem abas) |
-| 🧹 Espaço e limpeza | [[Espaço e limpeza]] | Limpeza, Pastas, Arquivos grandes, Duplicados, Downloads antigos |
-| 📦 Aplicativos | [[Aplicativos]] | Bloatware, Programas instalados |
-| ⚡ Velocidade | [[Velocidade]] | Desempenho, Inicialização, Rede, Memória, Jogos |
-| 🩺 Saúde e proteção | [[Saúde e proteção]] | Saúde, Segurança (temperatura), Processos |
-| 💡 Ajuda | [[Ajuda]] | (sem abas) |
-| 🎨 Ajustes | [[Ajustes]] | (sem abas) |
+## Telas (menu lateral, em seções desde 2026-12-04)
+| Seção | Menu (id) | Nota | Abas |
+|---|---|---|---|
+| | Início (`home`) | [[Início]] | (sem abas) |
+| Otimização | FPS (`fps`) | [[Otimização]] | Ajustes, Verificação |
+| | Input Lag (`input`) | [[Otimização]] | (sem abas) |
+| | Sistema (`system`) | [[Otimização]] | Ajustes, Energia e clock |
+| | Memória (`mem`) | [[Otimização]] | Uso e programas, Ajustes |
+| | Rede (`net`) | [[Otimização]] | Conexão, Ajustes |
+| | Armazenamento (`storage`) | [[Otimização]] | (sem abas) |
+| | BIOS (`bios`) | [[Hardware e BIOS]] | Leituras, Passo a passo |
+| Sistema | Limpeza (`space`) | [[Limpeza]] | Limpeza, Pastas, Arquivos grandes, Duplicados, Downloads antigos |
+| | Apps (`apps`) | [[Apps]] | Programas instalados, Bloatware, Inicialização |
+| | Privacidade (`privacy`) | [[Otimização]] | (sem abas) |
+| | Saúde (`protect`) | [[Saúde]] | Saúde, Temperatura, Processos |
+| | Ajuda (`help`) | [[Ajuda]] | (sem abas) |
+| | Configurações (`settings`) | [[Configurações]] | (sem abas) |
+
+Decisões da UI nova e das fases: ver `PRODUCT.md` na raiz.
 
 ## Backend (Python)
-[[webapi.py]] · [[webapp.py]] · [[backend.py]] · [[thermal.py]] · [[netopt.py]] · [[mem.py]] · [[svcopt.py]] · [[system.py]] · [[health.py]] · [[startup.py]] · [[cpu.py]] · [[tweaks.py]] · [[regtweaks.py]] · [[risk.py]] · [[updater.py]] · [[installer.py]] · [[gamecheck.py]] · [[Utilitários]] (settings, single, tray, overlay, version)
+[[webapi.py]] · [[webapp.py]] · [[backend.py]] · [[thermal.py]] · [[netopt.py]] · [[mem.py]] · [[svcopt.py]] · [[system.py]] · [[health.py]] · [[startup.py]] · [[cpu.py]] · [[tweaks.py]] · [[regtweaks.py]] · [[risk.py]] · [[updater.py]] · [[installer.py]] · [[gamecheck.py]] · [[hwcheck.py]] · [[winframe.py]] · [[gamemode.py]] · [[Utilitários]] (settings, single, tray, overlay, version)
 
 ## Frontend (web/)
-[[core.js]] · [[CSS]] · [[index.html]]
+[[core.js]] · [[CSS]] · [[index.html]] · telas de ajustes em `web/pagestweaks.js` ([[Otimização]])

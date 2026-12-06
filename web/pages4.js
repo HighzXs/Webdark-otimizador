@@ -1,8 +1,8 @@
 // Telas: Saúde e Desempenho.
 const isAdminNow = () => !!(window.INFO && window.INFO.admin);
 const needAdmin = () => { if (isAdminNow()) return false; toast("Isso precisa de administrador. Use “Reabrir como administrador”."); return true; };
-const LV = { ok: ["", "#4ade80"], care: ["", "#fbbf24"], bad: ["", "#f87171"] };      // [0] não é mais usado: o status é o ponto colorido
-const LV_TEXT = { ok: "SAUDÁVEL", care: "ATENÇÃO", bad: "RUIM" };
+const LV = { ok: ["", "#c6f24e"], care: ["", "#e5a93b"], bad: ["", "#ef6b78"] };      // [0] não é mais usado: o status é o ponto colorido
+const LV_TEXT = { ok: "Saudável", care: "Atenção", bad: "Ruim" };
 const PILL = { ok: "ok", care: "care", bad: "danger" };
 
 // ===================================================================== SAÚDE
@@ -66,9 +66,9 @@ Pages.health = (() => {
   };
 })();
 
-// ================================================================ DESEMPENHO
-Pages.perf = (() => {
-  const S = { plans: null, battery: false, tweaks: null, sys: null, clock: null, live: null, timer: null, log: "", opt: false };
+// ============================================================ ENERGIA E CLOCK (tela Sistema)
+Pages.power = (() => {
+  const S = { plans: null, battery: false, clock: null, live: null, timer: null };
   const QUICK = [["ultimate", "Desempenho máximo"], ["high", "Alto desempenho"], ["balanced", "Equilibrado"], ["saver", "Economia"]];
   const MIN = { "5 min": 5, "10 min": 10, "15 min": 15, "30 min": 30, "1 hora": 60, Nunca: 0 };
   const sw = (on, attr) => `<div class="sw ${on ? "on" : ""}" ${attr}></div>`;
@@ -77,31 +77,8 @@ Pages.perf = (() => {
     const box = $("#plans");
     if (!box) return;
     box.innerHTML = !S.plans ? "" : S.plans.map((p) => `<div class="card set" style="padding:10px 16px"><b class="t">${esc(p.name)}</b>
-      ${p.active ? '<span class="pill ok">ATIVO</span>' : `<button class="mini" data-guid="${esc(p.guid)}">Ativar</button>`}</div>`).join("");
+      ${p.active ? '<span class="pill ok">Ativo</span>' : `<button class="mini" data-guid="${esc(p.guid)}">Ativar</button>`}</div>`).join("");
     $("#phint").textContent = S.battery ? "Notebook: use Equilibrado na bateria. Alto desempenho gasta bateria rápido." : "PC de mesa: Alto desempenho não gasta bateria e deixa o PC mais ágil.";
-  }
-  function paintTweaks() {
-    const box = $("#tw");
-    if (box && S.tweaks) box.innerHTML = S.tweaks.map((t) => `<div class="card set" data-k="${t.key}"><div class="t"><b>${esc(t.name)}</b>${t.privacy ? ' <span class="tag q">PRIVACIDADE</span>' : ""}<div class="muted">${esc(t.desc)}</div></div>${sw(t.on, 'data-a="tw"')}</div>`).join("");
-  }
-  function paintSys() {
-    const box = $("#sy");
-    if (!box) return;
-    if (!S.sys) { box.innerHTML = '<div class="muted">Lendo…</div>'; return; }
-    let last = "";
-    box.innerHTML = S.sys.items.map((t) => {
-      const g = t.group && t.group !== last ? `<div class="muted" style="margin-top:8px"><b>${esc(t.group)}</b></div>` : "";
-      last = t.group || last;
-      const tag = (t.group || "Serviços") === "Serviços" ? '<span class="tag q">CUIDADO</span>' : t.reboot ? '<span class="tag q">REINICIAR</span>' : "";
-      return g + `<div class="card set" data-k="${t.key}" style="${t.available ? "" : "opacity:.5"}"><div class="t"><b>${esc(t.name)}</b> ${tag}<div class="muted">${esc(t.desc)}</div></div>
-      ${t.available ? sw(t.on, 'data-a="sys"') : '<span class="muted">não existe neste Windows</span>'}</div>`;
-    }).join("");
-    const k = { SSD: "SSD", HDD: "HD" }[S.sys.kind] || "tipo de disco desconhecido";
-    $("#trim").textContent = S.sys.trim === null ? `Disco do sistema: ${k}. Não consegui ler o estado do TRIM.` :
-      S.sys.trim ? `Disco do sistema: ${k}. TRIM está ativo.` : `Disco do sistema: ${k}. TRIM está DESLIGADO. Em SSD isso deixa o disco mais lento com o tempo.`;
-    $("#trimon").hidden = S.sys.trim !== false;
-    $("#opt").disabled = S.opt;
-    $("#plog").textContent = S.log;
   }
   function paintClock() {
     const c = S.clock;
@@ -115,18 +92,8 @@ Pages.perf = (() => {
   }
   const loadAll = () => {
     api.power_info().then((r) => { S.plans = r.plans; S.battery = r.battery; paintPower(); });
-    api.tweaks_list().then((t) => { S.tweaks = t; paintTweaks(); });
-    api.systweaks_scan(); api.clock_info();
+    api.clock_info();
   };
-  on("sys:state", (d) => { S.sys = d; paintSys(); });
-  on("sys:applied", (d) => {
-    const it = S.sys.items.find((x) => x.key === d.key);
-    if (d.ok) { it.on = d.on; S.log += `${it.name}: ${d.on ? "aplicado" : "desfeito"}.${d.note ? "  " + d.note : ""}\n`; }
-    else { toast("Não consegui mudar: " + d.msg); }
-    paintSys();
-  });
-  on("perf:log", (l) => { S.log += l + "\n"; paintSys(); });
-  on("perf:opt_done", () => { S.opt = false; busy(-1); S.log += "Terminou.\n"; paintSys(); });
   on("perf:clock", (c) => {
     S.clock = c; paintClock();
     const s = c.snap;
@@ -149,7 +116,7 @@ Pages.perf = (() => {
 
   return {
     mount(el) {
-      el.innerHTML = head("Desempenho", "Plano de energia, clock da CPU e ajustes do Windows. Tudo dá pra desfazer.") + `<div class="scroll">
+      el.innerHTML = head("Energia e clock", "Plano de energia, tempos de tela e o clock da CPU. Vale para o plano ativo.") + `<div class="scroll">
         <h2>Plano de energia</h2><div class="muted" id="phint"></div>
         <div class="tools">${QUICK.map(([k, t]) => `<button class="ghost" data-q="${k}">${t}</button>`).join("")}</div>
         <div id="plans" style="display:flex;flex-direction:column;gap:6px"></div>
@@ -170,49 +137,13 @@ Pages.perf = (() => {
           </div>
           <div class="muted">Máximo abaixo de 100% desliga o turbo: a CPU fica mais fria e silenciosa, mas mais lenta. Vale pro plano ativo. Alguns notebooks ignoram.</div></div>
 
-        <h2>Ajustes do Windows</h2><div class="muted">Ligado = ajuste aplicado. Desligue o interruptor para voltar ao padrão do Windows.</div>
-        <div id="tw" style="display:flex;flex-direction:column;gap:10px"></div>
-
-        <h2>Ajustes de sistema <span class="muted">(mexem no Windows, com aviso e precisam de administrador)</span></h2>
-        <div class="muted">Antes de aplicar, mostro o que muda, o que pode dar errado e como desfazer. Crio um ponto de restauração antes do primeiro ajuste.</div>
-        <div id="sy" style="display:flex;flex-direction:column;gap:10px"></div>
-        <div class="card" style="padding:14px 18px;display:flex;flex-direction:column;gap:10px"><b>Otimizar unidades (TRIM)</b><span class="muted" id="trim"></span>
-          <div><button class="ghost" id="trimon" hidden>Ativar TRIM</button> <button class="ghost" id="opt">Otimizar o C: agora</button></div></div>
-        <div class="logbox" id="plog"></div></div>`;
+</div>`;
 
       $$("[data-q]").forEach((b) => (b.onclick = async () => { busy(1); const ok = await api.power_quick(b.dataset.q); busy(-1);
         if (!ok) toast("Seu PC não aceita esse plano de energia."); api.power_info().then((r) => { S.plans = r.plans; paintPower(); }); }));
       $("#plans").onclick = async (e) => { const g = e.target.dataset.guid; if (!g) return; await api.power_set(g); api.power_info().then((r) => { S.plans = r.plans; paintPower(); }); };
       $("#tapply").onclick = async () => { await api.power_timeouts(MIN[$("#tmon").value], MIN[$("#tslp").value]); toast("Tempos aplicados no plano ativo."); };
 
-      $("#tw").onclick = async (e) => {
-        if (e.target.dataset.a !== "tw") return;
-        const t = S.tweaks.find((x) => x.key === e.target.closest("[data-k]").dataset.k), want = !t.on;
-        const ok = await api.tweak_set(t.key, want);
-        if (ok) t.on = want; else toast("Não consegui aplicar.");
-        paintTweaks();
-      };
-      $("#sy").onclick = async (e) => {
-        if (e.target.dataset.a !== "sys") return;
-        const t = S.sys.items.find((x) => x.key === e.target.closest("[data-k]").dataset.k), want = !t.on;
-        if (needAdmin()) return;
-        if (want && !await confirmBox({ title: "Mexer no sistema", body: t.warning, ok: "Aplicar", danger: true })) return;
-        busy(1); await api.systweak_set(t.key, want); busy(-1);
-      };
-      $("#trimon").onclick = async () => {
-        if (needAdmin()) return;
-        if (!await confirmBox({ title: "Ativar o TRIM?", body: "O TRIM avisa o SSD quais blocos não são mais usados. Só faz sentido em SSD e normalmente já vem ligado.\n\nPra desligar de novo: fsutil behavior set DisableDeleteNotify 1", ok: "Ativar" })) return;
-        toast((await api.trim_enable()) ? "TRIM ativado." : "Não consegui ativar o TRIM."); api.systweaks_scan();
-      };
-      $("#opt").onclick = async () => {
-        if (needAdmin()) return;
-        const kind = S.sys && S.sys.kind;
-        const body = kind === "SSD" ? "Vou rodar o TRIM no SSD (C:). É rápido e seguro." :
-          kind === "HDD" ? "Seu disco é um HD, então vou DESFRAGMENTAR o C:.\n\nDemora de minutos a horas, o PC fica lento nesse tempo e você NÃO deve desligar nem fechar o programa até terminar." :
-          "Não sei se é SSD ou HD, então só vou ANALISAR o C: (não muda nada).";
-        if (!await confirmBox({ title: "Otimizar o C:", body, ok: "Continuar", danger: kind === "HDD" })) return;
-        S.opt = true; S.log += "Otimizando o C:… não feche o programa.\n"; busy(1); paintSys(); api.optimize_disk();
-      };
 
       // clock
       const sync = (src) => { const mx = $("#mx"), mn = $("#mn"); if (+mn.value > +mx.value) { if (src === "mx") mn.value = mx.value; else mx.value = mn.value; } paintClock(); };
@@ -223,7 +154,7 @@ Pages.perf = (() => {
         $("#bst").value = Object.entries(S.clock.boost_modes).find(([, v]) => v === boost)[0]; $("#frq").value = String(mhz); paintClock(); clockApply(mn, mx, boost, mhz); };
       $("#creset").onclick = () => S.clock && preset("Normal");
       $("#clk").addEventListener("click", (e) => { if (e.target.dataset.p) preset(e.target.dataset.p); });
-      paintPower(); paintTweaks(); paintSys();
+      paintPower();
       if (S.clock) { $("#clk").hidden = false; $("#presets").innerHTML = Object.keys(S.clock.presets).map((n) => `<button class="ghost" data-p="${esc(n)}">${esc(n)}</button>`).join(""); paintClock(); }
     },
     show() {

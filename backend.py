@@ -7,6 +7,7 @@ import os
 import re
 import shutil
 import subprocess
+import threading
 import time
 import winreg
 from concurrent.futures import ThreadPoolExecutor
@@ -108,13 +109,17 @@ def open_in_explorer(path):
 
 
 # ------------------------------------------------------------------- tamanhos
-def dir_size(path, cancel=None):
+def dir_size(path, cancel=None, progress=None):
+    """Soma o tamanho dos arquivos de `path` (sem seguir atalhos de pasta).
+    `progress(pasta, arquivos, bytes)` (opcional) é chamado uma vez por pasta lida, com o que achou só nela.
+    Quem lê um arquivo solto (path_size, scan_children) chama `progress(arquivo, 1, bytes, False)`."""
     total = 0
     stack = [path]
     while stack:
         if cancel is not None and cancel.is_set():
             break
         d = stack.pop()
+        nf = nb = 0
         try:
             with os.scandir(d) as it:
                 for e in it:
@@ -127,35 +132,48 @@ def dir_size(path, cancel=None):
                                 continue
                             stack.append(e.path)
                         else:
-                            total += st.st_size
+                            nf += 1
+                            nb += st.st_size
                     except OSError:
                         pass
         except OSError:
             pass
+        total += nb
+        if progress is not None:
+            progress(d, nf, nb)
     return total
 
 
-def path_size(p, cancel=None):
+def path_size(p, cancel=None, progress=None):
     try:
         if os.path.isfile(p):
-            return os.path.getsize(p)
+            n = os.path.getsize(p)
+            if progress is not None:
+                progress(p, 1, n, False)
+            return n
         if os.path.isdir(p):
-            return dir_size(p, cancel)
+            return dir_size(p, cancel, progress)
     except OSError:
         pass
     return 0
 
 
-def scan_children(path, cancel=None):
-    """Tamanho de cada item direto de `path`. -> [(nome, caminho, tamanho, é_pasta)]"""
+def scan_children(path, cancel=None, progress=None, step=None):
+    """Tamanho de cada item direto de `path`. -> [(nome, caminho, tamanho, é_pasta)]
+    Opcionais: `progress(pasta, arquivos, bytes)` a cada pasta lida (vem de várias threads ao mesmo tempo) e
+    `step(prontos, total)` quando termina cada item direto de `path`."""
     items = []
     try:
         with os.scandir(path) as it:
             entries = list(it)
     except OSError:
         return items
+    count = [0]
+    lock = threading.Lock()
+    if step is not None:
+        step(0, len(entries))
 
-    def one(e):
+    def measure_one(e):
         try:
             if e.is_symlink():
                 return None
@@ -163,10 +181,21 @@ def scan_children(path, cancel=None):
             if e.is_dir(follow_symlinks=False):
                 if st.st_file_attributes & FILE_ATTRIBUTE_REPARSE_POINT:
                     return None
-                return (e.name, e.path, dir_size(e.path, cancel), True)
+                return (e.name, e.path, dir_size(e.path, cancel, progress), True)
+            if progress is not None:
+                progress(e.path, 1, st.st_size, False)
             return (e.name, e.path, st.st_size, False)
         except OSError:
             return None
+
+    def one(e):
+        r = measure_one(e)
+        if step is not None:
+            with lock:
+                count[0] += 1
+                n = count[0]
+            step(n, len(entries))
+        return r
 
     with ThreadPoolExecutor(max_workers=8) as ex:
         for r in ex.map(one, entries):
@@ -360,11 +389,19 @@ def recycle_size():
     return 0
 
 
-def measure(c, cancel=None):
+def measure(c, cancel=None, progress=None, step=None):
+    """Mede quanto o item de limpeza ocupa. Opcionais: `progress(pasta, arquivos, bytes)` a cada pasta lida e
+    `step(prontos, total)` a cada caminho do item terminado (a Lixeira não tem nenhum dos dois)."""
     if c.special == "recycle":
         c.size = recycle_size()
     else:
-        c.size = sum(path_size(p, cancel) for p in c.targets())
+        paths = c.targets()
+        total = 0
+        for k, p in enumerate(paths):
+            total += path_size(p, cancel, progress)
+            if step is not None:
+                step(k + 1, len(paths))
+        c.size = total
     return c.size
 
 

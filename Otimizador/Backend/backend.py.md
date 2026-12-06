@@ -19,4 +19,4 @@ Lógica sem interface (herdada do "Faxina Várzea"). ~950 linhas, agrupadas assi
 | Restauração | `create_restore_point` |
 | Duplicados | `user_folders`, `_hash_file`, `find_duplicates`, `_DUP_SKIP` |
 
-Usado por: [[Espaço e limpeza]], [[Aplicativos]], [[Início]].
+Usado por: [[Limpeza]], [[Apps]], [[Início]].

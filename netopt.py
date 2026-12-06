@@ -9,6 +9,8 @@ import socket
 import statistics
 import struct
 import subprocess
+import sys
+import threading
 import time
 import winreg
 from concurrent.futures import ThreadPoolExecutor
@@ -27,6 +29,11 @@ DNS_SERVERS = [
     ("OpenDNS", "208.67.222.222", "208.67.220.220", "Estável, da Cisco"),
     ("AdGuard", "94.140.14.14", "94.140.15.15", "Bloqueia anúncios e rastreadores"),
     ("CleanBrowsing", "185.228.168.9", "185.228.169.9", "Filtro para família"),
+    ("NextDNS", "45.90.28.0", "45.90.30.0", "Privado e configurável"),
+    ("Quad9 sem bloqueio", "9.9.9.10", "149.112.112.10", "Rápido, sem bloquear sites"),
+    ("AdGuard sem filtro", "94.140.14.140", "94.140.14.141", "Privado, sem bloquear anúncios"),
+    ("Comodo Secure", "8.26.56.26", "8.20.247.20", "Bloqueia sites perigosos"),
+    ("Cloudflare Segurança", "1.1.1.2", "1.0.0.2", "Rápido, bloqueia malware"),
 ]
 TEST_NAMES = ["google.com", "youtube.com", "facebook.com", "wikipedia.org", "microsoft.com", "amazon.com", "netflix.com", "instagram.com"]
 _IPV4 = re.compile(r"^(\d{1,3}\.){3}\d{1,3}$")
@@ -375,3 +382,375 @@ def repair_all():
     """Renova a conexão e depois zera a pilha de rede (os 5 comandos)."""
     yield from repair_renew()
     yield from repair_reset()
+
+
+# ------------------------------------------------- uso da rede agora (gráfico e apps da aba Conexão)
+# Placas que não são a saída real: contar elas somaria o mesmo tráfego duas vezes (VPN, máquina virtual, loopback).
+# Reserva por nome, para quando o Windows não disser quais placas são de hardware (ver _hw_nics).
+_VIRTUAL_NIC = re.compile(r"loopback|pseudo|isatap|teredo|6to4|vethernet|hyper-v|vmware|virtualbox|zerotier|hamachi|radmin|"
+                          r"wireguard|openvpn|wintun|tap-|nordlynx|tailscale|vpn|npcap|wsl", re.I)
+
+
+class _IfRow2(ctypes.Structure):
+    """MIB_IF_ROW2 (netioapi.h), linha de GetIfTable2. 1352 bytes no Windows de 64 bits."""
+    _fields_ = [("InterfaceLuid", ctypes.c_uint64), ("InterfaceIndex", ctypes.c_ulong), ("InterfaceGuid", ctypes.c_ubyte * 16),
+                ("Alias", ctypes.c_wchar * 257), ("Description", ctypes.c_wchar * 257),
+                ("PhysicalAddressLength", ctypes.c_ulong), ("PhysicalAddress", ctypes.c_ubyte * 32),
+                ("PermanentPhysicalAddress", ctypes.c_ubyte * 32), ("Mtu", ctypes.c_ulong), ("Type", ctypes.c_ulong),
+                ("TunnelType", ctypes.c_int), ("MediaType", ctypes.c_int), ("PhysicalMediumType", ctypes.c_int),
+                ("AccessType", ctypes.c_int), ("DirectionType", ctypes.c_int),
+                ("Flags", ctypes.c_ubyte),           # InterfaceAndOperStatusFlags: bit 0 HardwareInterface, bit 1 FilterInterface
+                ("OperStatus", ctypes.c_int), ("AdminStatus", ctypes.c_int), ("MediaConnectState", ctypes.c_int),
+                ("NetworkGuid", ctypes.c_ubyte * 16), ("ConnectionType", ctypes.c_int),
+                ("TransmitLinkSpeed", ctypes.c_uint64), ("ReceiveLinkSpeed", ctypes.c_uint64)]
+    _fields_ += [(n, ctypes.c_uint64) for n in ("InOctets", "InUcastPkts", "InNUcastPkts", "InDiscards", "InErrors",
+                                                "InUnknownProtos", "InUcastOctets", "InMulticastOctets", "InBroadcastOctets",
+                                                "OutOctets", "OutUcastPkts", "OutNUcastPkts", "OutDiscards", "OutErrors",
+                                                "OutUcastOctets", "OutMulticastOctets", "OutBroadcastOctets", "OutQLen")]
+
+
+_HW = {"at": -1e9, "nics": None, "dll": None}
+
+
+def _hw_nics():
+    """{nome da placa: ligada agora?} só das placas de hardware (Wi-Fi, cabo, modem USB), como o Windows marca cada uma.
+
+    VPN, máquina virtual, loopback e filtros ficam de fora mesmo com nome genérico (a VPN do Kaspersky se chama
+    "Conexão Local"). Os nomes são os mesmos do psutil. Lê de novo a cada 10 s (leva poucos ms); None se falhar."""
+    now = time.monotonic()
+    if now - _HW["at"] < 10:
+        return _HW["nics"]
+    nics = None
+    try:
+        iph = _HW["dll"]
+        if iph is None:
+            iph = ctypes.WinDLL("iphlpapi")
+            iph.GetIfTable2.argtypes = [ctypes.POINTER(ctypes.c_void_p)]
+            iph.GetIfTable2.restype = ctypes.c_ulong
+            iph.FreeMibTable.argtypes = [ctypes.c_void_p]
+            iph.FreeMibTable.restype = None
+            _HW["dll"] = iph
+        p = ctypes.c_void_p()
+        if iph.GetIfTable2(ctypes.byref(p)) == 0 and p.value:
+            try:
+                n = ctypes.c_ulong.from_address(p.value).value              # MIB_IF_TABLE2: NumEntries e depois as linhas
+                rows = (_IfRow2 * n).from_address(p.value + max(ctypes.sizeof(ctypes.c_ulong), ctypes.alignment(_IfRow2)))
+                nics = {}
+                for r in rows:
+                    if r.Flags & 1 and not r.Flags & 2:
+                        nics[r.Alias] = nics.get(r.Alias, False) or r.OperStatus == 1      # IfOperStatusUp
+            finally:
+                iph.FreeMibTable(p)
+    except (OSError, ValueError, AttributeError, TypeError):
+        nics = None
+    _HW["at"], _HW["nics"] = now, nics
+    return nics
+
+
+def net_rate():
+    """Bytes recebidos e enviados desde que o PC ligou, por placa de rede real, e a hora da leitura.
+
+    Conta só as placas de hardware: o tráfego de uma VPN passa também pela placa de verdade e contaria duas vezes.
+    Se nenhuma placa de hardware ligada aparecer (internet por Bluetooth ou modem discado, ou a leitura falhou),
+    usa o filtro por nome. A tela guarda a leitura anterior e calcula a velocidade (diferença / tempo), só com as
+    placas que aparecem nas duas leituras (uma placa que liga no meio não vira um pico falso)."""
+    nics = {}
+    try:
+        per = psutil.net_io_counters(pernic=True) or {}
+    except Exception:
+        per = {}
+    hw = _hw_nics() or {}
+    only_hw = any(up and name in per for name, up in hw.items())
+    for name, c in per.items():
+        if not (c.bytes_recv or c.bytes_sent):
+            continue
+        if (name not in hw) if only_hw else _VIRTUAL_NIC.search(name):
+            continue
+        nics[name] = [c.bytes_recv, c.bytes_sent]
+    return {"t": time.time(), "recv": sum(v[0] for v in nics.values()), "sent": sum(v[1] for v in nics.values()), "nics": nics}
+
+
+class NetMon:
+    """Liga o medidor de rede por app (netmon.py, processo à parte), guarda as últimas linhas dele e desliga quando
+    a tela para de pedir.
+
+    A tela chama sample() a cada segundo. O medidor desliga depois de IDLE segundos sem chamada, se travar ou se
+    demorar para começar. Nada aqui pode travar ou derrubar o app: o medidor é outro processo, a leitura é numa
+    thread e todo erro vira o estado "failed" com o motivo."""
+    IDLE = 15.0          # sem a tela pedir por esse tempo: desliga
+    BOOT = 25.0          # prazo para a primeira linha (o .exe de arquivo único precisa se descompactar antes)
+    MUTE = 10.0          # sem linha nova por esse tempo: travou
+    RETRY = 30.0         # depois de uma falha, espera isso antes de tentar de novo
+    FRESH = 3.5          # linha mais velha que isso não vale como "agora"
+
+    def __init__(self, cmd=None, cleanup=None):
+        self._cmd = cmd
+        self._cleanup = cleanup          # para a sessão ETW pelo nome se o medidor precisar ser morto
+        self._lock = threading.Lock()
+        self._proc = None
+        self._lines = []                 # [(monotonic, linha)] mais novas no fim, até 5
+        self._started = self._asked = 0.0
+        self._err = ""
+        self._fail_at = -1e9
+
+    def command(self):
+        if self._cmd:
+            return list(self._cmd)
+        if getattr(sys, "frozen", False):
+            base = [sys.executable, "--netmon"]
+        else:
+            base = [sys.executable, os.path.join(os.path.dirname(os.path.abspath(__file__)), "webapp.py"), "--netmon"]
+        return base + ["--parent", str(os.getpid())]
+
+    def running(self):
+        with self._lock:
+            return self._proc is not None
+
+    def sample(self):
+        """("ok", [linhas recentes]) | ("starting", None) | ("failed", motivo). Liga o medidor se precisar."""
+        try:
+            with self._lock:
+                now = time.monotonic()
+                self._asked = now
+                if self._proc is not None:
+                    if self._lines and now - self._lines[-1][0] <= self.FRESH:
+                        return "ok", [d for _, d in self._lines]
+                    return "starting", None          # ligando (ou atrasou um pouco; o vigia decide se travou)
+                if now - self._fail_at < self.RETRY:
+                    return "failed", self._err or "o medidor não ligou"
+                return self._start(now)
+        except Exception as e:                       # noqa: BLE001
+            return "failed", str(e)
+
+    def _start(self, now):
+        """Abre o medidor. Chamado com o lock pego (duas chamadas ao mesmo tempo não abrem dois)."""
+        self._err, self._lines = "", []
+        try:
+            p = subprocess.Popen(self.command(), stdin=subprocess.PIPE, stdout=subprocess.PIPE, stderr=subprocess.DEVNULL,
+                                 creationflags=bk.CREATE_NO_WINDOW)
+        except (OSError, ValueError) as e:
+            self._fail_at, self._err = now, f"não consegui abrir o medidor: {e}"
+            return "failed", self._err
+        self._proc, self._started = p, now
+        threading.Thread(target=self._read, args=(p,), name="netmon-read", daemon=True).start()
+        threading.Thread(target=self._watch, args=(p,), name="netmon-watch", daemon=True).start()
+        return "starting", None
+
+    def _read(self, p):
+        try:
+            for raw in p.stdout:
+                try:
+                    d = json.loads(raw)
+                except ValueError:
+                    continue                         # qualquer coisa que não for JSON (aviso de biblioteca etc.)
+                if not isinstance(d, dict):
+                    continue
+                with self._lock:
+                    if p is not self._proc:
+                        break
+                    if "error" in d:
+                        self._err = str(d.get("error") or "")[:160]
+                    elif isinstance(d.get("pids"), dict):
+                        self._lines.append((time.monotonic(), d))
+                        del self._lines[:-5]
+        except Exception:                            # noqa: BLE001
+            pass
+        self._fail(p, "o medidor fechou sozinho")    # só vale se ninguém pediu para parar
+
+    def _watch(self, p):
+        while True:
+            time.sleep(1.0)
+            with self._lock:
+                if p is not self._proc:
+                    return
+                now = time.monotonic()
+                idle = now - self._asked > self.IDLE
+                if not self._lines and now - self._started > self.BOOT:
+                    why = "o medidor demorou demais para começar"
+                elif self._lines and now - self._lines[-1][0] > self.MUTE:
+                    why = "o medidor parou de responder"
+                else:
+                    why = None
+            if idle:
+                self.stop()
+                return
+            if why:
+                self._fail(p, why)
+                return
+
+    def _fail(self, p, why):
+        with self._lock:
+            if p is not self._proc:
+                return
+            self._proc, self._lines = None, []
+            self._fail_at = time.monotonic()
+            self._err = self._err or why
+        self._end(p)
+
+    def stop(self, wait=1.0):
+        """Desliga: fecha a entrada do medidor (ele para a sessão e sai). Não levanta exceção."""
+        with self._lock:
+            p, self._proc, self._lines = self._proc, None, []
+        if p is not None:
+            self._end(p, wait)
+
+    def _end(self, p, wait=1.0):
+        try:
+            p.stdin.close()
+        except Exception:                            # noqa: BLE001
+            pass
+        try:
+            p.wait(wait)
+            return
+        except Exception:                            # noqa: BLE001
+            pass
+        try:
+            p.kill()
+            p.wait(1.0)
+        except Exception:                            # noqa: BLE001
+            pass
+        try:                                         # morto à força: a sessão ETW ficaria ligada sem ninguém lendo
+            if self._cleanup is not None:
+                self._cleanup()
+            else:
+                import netmon
+                netmon.stop_session()
+        except Exception:                            # noqa: BLE001
+            pass
+
+
+_MON = None
+_MON_LOCK = threading.Lock()
+_NAMES = {}                  # pid -> (nome do processo, quando leu)
+_CONNS = {"at": -1e9, "by": {}}
+_CONNS_LOCK = threading.Lock()
+_FRIENDLY = {"system": "Sistema do Windows", "svchost.exe": "Serviços do Windows", "": "App que já fechou"}
+
+
+def _monitor():
+    global _MON
+    with _MON_LOCK:
+        if _MON is None:
+            _MON = NetMon()
+        return _MON
+
+
+def netmon_stop():
+    """Desliga o medidor por app (o app está fechando). Não levanta exceção."""
+    try:
+        if _MON is not None:
+            _MON.stop()
+    except Exception:                                # noqa: BLE001
+        pass
+
+
+def _pid_name(pid, now):
+    v = _NAMES.get(pid)
+    if v and now - v[1] < 30:
+        return v[0]
+    if pid in (0, 4):
+        name = "System"
+    else:
+        try:
+            name = psutil.Process(pid).name()
+        except (psutil.Error, OSError, ValueError):
+            name = ""                                # o processo já fechou
+    if len(_NAMES) > 3000:
+        _NAMES.clear()
+    _NAMES[pid] = (name, now)
+    return name
+
+
+def _conn_counts():
+    """Conexões TCP abertas com outro computador, por nome de processo ({nome em minúsculas: n}). Guarda por 2,5 s."""
+    with _CONNS_LOCK:
+        now = time.monotonic()
+        if now - _CONNS["at"] < 2.5:
+            return _CONNS["by"]
+        try:
+            conns = psutil.net_connections(kind="inet")
+        except (psutil.Error, OSError):
+            conns = []
+        per = {}
+        for c in conns:
+            if c.pid is not None and c.raddr and c.status == psutil.CONN_ESTABLISHED and not c.raddr.ip.startswith(("127.", "::1", "::ffff:127.")):
+                per[c.pid] = per.get(c.pid, 0) + 1
+        by = {}
+        for pid, n in per.items():
+            name = _pid_name(pid, now)
+            if name:
+                by[name.lower()] = by.get(name.lower(), [name, 0])
+                by[name.lower()][1] += n
+        _CONNS["at"], _CONNS["by"] = now, by
+        return by
+
+
+def _row(name, down=None, up=None, conns=None):
+    return {"name": name, "label": _FRIENDLY.get(name.lower(), name), "down": down, "up": up, "conns": conns}
+
+
+def _conn_rows(limit):
+    by = _conn_counts()
+    rows = [_row(name, conns=n) for name, n in by.values()]
+    rows.sort(key=lambda r: (-r["conns"], r["name"].lower()))
+    return rows[:limit]
+
+
+def _etw_rows(lines, limit):
+    """Linhas do medidor -> apps somados por nome. Velocidade = último segundo; quem usou nos últimos 3 s continua na lista."""
+    now = time.monotonic()
+    conns = _conn_counts()
+    rows, total = {}, [0.0, 0.0]
+    recent = lines[-3:]
+    for d in recent:
+        last = d is recent[-1]
+        try:
+            dt = min(5.0, max(0.2, float(d.get("dt") or 1.0)))
+        except (TypeError, ValueError):
+            dt = 1.0
+        for pid, v in d.get("pids", {}).items():
+            try:
+                down, up = max(0, int(v[0])), max(0, int(v[1]))
+                name = _pid_name(int(pid), now)
+            except (TypeError, ValueError, IndexError):
+                continue
+            r = rows.get(name.lower())
+            if r is None:
+                c = conns.get(name.lower())
+                r = rows[name.lower()] = dict(_row(name, 0.0, 0.0, c[1] if c else 0), recent=0)
+            r["recent"] += down + up
+            if last:
+                r["down"] += down / dt
+                r["up"] += up / dt
+                total[0] += down / dt
+                total[1] += up / dt
+    out = sorted((r for r in rows.values() if r["recent"] > 0), key=lambda r: (-(r["down"] + r["up"]), -r["recent"]))
+    for r in out:
+        r["down"], r["up"] = round(r["down"]), round(r["up"])
+        del r["recent"]
+    return out[:limit], [round(total[0]), round(total[1])]
+
+
+NOTE_NO_ADMIN = ("Sem administrador o Windows não mostra quanto cada app baixa e envia: a lista mostra quantas conexões "
+                 "cada app tem abertas. Para ver a velocidade de cada app, use Reabrir como administrador.")
+
+
+def net_top(admin, limit=8):
+    """Apps que mais usam a rede agora. Nunca levanta exceção.
+
+    Com administrador: bytes por segundo de cada app, medidos pelo netmon.py (mode "etw").
+    Sem administrador, ou se o medidor falhar: número de conexões abertas por app (mode "conn"), sem bytes.
+    Devolve {"admin", "mode", "rows": [{"name", "label", "down", "up", "conns"}], "note", ("starting", "total")}."""
+    try:
+        if admin:
+            state, data = _monitor().sample()
+            if state == "ok":
+                rows, total = _etw_rows(data, limit)
+                return {"admin": True, "mode": "etw", "rows": rows, "total": total, "note": ""}
+            if state == "starting":
+                return {"admin": True, "mode": "etw", "rows": [], "starting": True, "note": "Ligando a medição por app…"}
+            return {"admin": True, "mode": "conn", "rows": _conn_rows(limit),
+                    "note": f"Não deu para medir quanto cada app baixa e envia: {data}. A lista mostra quantas conexões cada app tem abertas."}
+        return {"admin": False, "mode": "conn", "rows": _conn_rows(limit), "note": NOTE_NO_ADMIN}
+    except Exception as e:                           # noqa: BLE001
+        return {"admin": bool(admin), "mode": "conn", "rows": [], "note": f"Não consegui ler a rede por app agora ({e})."}

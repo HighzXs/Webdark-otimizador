@@ -4,17 +4,25 @@ arquivos: [web/theme.css, web/components.css]
 ---
 # CSS
 
-- **web/theme.css**: variáveis em `:root` (`--accent`, `--glass`, `--blurpx`, `--glow`, `--font`, `--muted`, `--line`…; algumas são trocadas por `applyTheme` em [[core.js]]) e o layout: `.app` (grid menu 236px + conteúdo), `aside`, `.logo`, `.stage`, `.page`, `.busy`.
-- **web/components.css**: peças reutilizáveis — `.card`, `.tiles/.tile`, `.btn`, `.ghost`, `.chip`, `.tabs`, `.tabbody`, `.list`, `.row`, `.cb`, `.pill`, `.tag`, `.bar`, `.meter`, `.sw` (interruptor), `.set`, `.logbox`, `.modal/.dialog`, `.empty`, `.tools`, `.filters`, `.fld`. Seções no fim: aviso de atualização (`.updside`, `.updbar`), admin (`.admincta`, `.adminnote`), Início (`.specs`, `.spec`, `.drv`, `.live`).
+- **web/theme.css**: variáveis em `:root` (`--accent` e `--on-accent` são trocadas por `applyTheme` em [[core.js]]; o resto é fixo) e o esqueleto: `.app` (grid: coluna do dock + conteúdo; `.pinned` alarga a coluna), dock `.dock` (placa `--dock` #17191d solta das bordas por `--gap`; fechado `--dock-w` 64px só com ícones, aberto `--dock-open` 236px por cima da tela com `.scrim`; `.lbl` some fechado; item ativo `--raised` + risquinho `--accent` na beira), `.logo`, `.navsec` (fechado vira um fio), `nav button`, `.foot`/`.pin`/`.sig`/`.ver`, `.stage`, barra de topo `.top` (`.crumb` arrasta a janela, `.topr`, `.pcname`, `.winctl` minimizar/maximizar/fechar em pílula, fechar vermelho no hover, `.busy`), bordas `.grip`, `.page`, `h1`, `h2`.
+- **Movimento**: `.app-launch`, `.page-launch` e `.page-enter` cuidam da abertura e da entrada das telas. As abas animam o conteúdo em JavaScript e movem o indicador `.tab-marker` em CSS. Durações e detalhes em [[Fluidez da interface]].
+- **web/components.css**: peças reutilizáveis: `.card`, `.panel`, `.tiles/.tile`, `.btn`, `.ghost`, `.sm`, `.chip`, `.tabs`, `.tabbody`, `.list`, `.row`, `.cb`, `.pill`, `.tag`, `.bar`, `.meter`, `.sw` (interruptor), `.set`, `.logbox`, `.modal/.dialog`, `.empty`, `.tools`, `.filters`, `.fld`. Seções no fim: atualização (`.updside`, `.updbar`), ajuda (`#helppanel`, `#tutor`), Início (`.specs`, `.spec`, `.drv`, `.live`), Verificação de jogos (`.gc-*`), telas de ajustes (`.tw-*`, `.rk`, `.tally`, `.segs`, `.adminbar`).
 
 Antes de criar classe nova, procure uma parecida aqui.
 
-## Regras do visual (refinado em 2026-11-15 com as skills design-taste-frontend e impeccable)
-- Cor de destaque **lisa** em botão, barra e marca: sem degradê, sem brilho (`box-shadow` colorido) e sem pulsar.
-- Menu: item ativo = pílula neutra (`rgba(255,255,255,.09)`) com o ícone na cor de destaque.
-- Abas das telas-mãe (`.tabs .chip`): texto com linha de 2px embaixo, sobre um fio de 1px. Chips fora de `.tabs` continuam pílula.
-- Rótulos em sentence case (nada de caixa-alta espaçada). Números em `tabular-nums`.
-- `.scroll` tem 72px de folga embaixo para o botão de dicas (`#helpfab`) nunca cobrir conteúdo.
-- Fundo com brilho, desfoque e fonte continuam escolha do usuário em Ajustes (`--glow`, `--blurpx`, `--font`).
-- Sem emoji nem símbolo-ícone na interface (nem nos textos que o Python manda): status = ponto colorido (`.gc-dot`), fechar = `ICON("close")`. Ficam só "→" no texto, "✓" da caixa de seleção e a assinatura do rodapé.
-- Aba Jogos: `.gc-*` (lista em painel, ponto de status). Bloco neutro: `.autonote`; `.adminnote` é só para aviso de administrador.
+## Regras do visual (preto chapado, 2026-12-04)
+Feito com a skill design-taste-frontend (estilo `true-black-flat`, telas de app) e revisado com o Impeccable.
+
+- **Camadas por claridade, sem borda e sem sombra.** `--bg` #0c0d0f (fundo e topo usam o mesmo; o dock usa `--dock`, um pouco mais claro), `--panel` #15171a (cartão), `--panel-2` #1e2125 (campo, aviso, ajuda), `--raised` #272a30 (trilho de barra, botão pequeno). Fios: `--line` (separa lateral e topo), `--line-2` (separa linhas dentro do cartão), `--control` #44474e (contorno de botão secundário, interruptor desligado). Texto: `--text`, `--soft`, `--muted`, `--faint`.
+- **Sem vidro, sem desfoque, sem brilho, sem degradê.** O tema antigo tinha blur e brilho; `applyTheme` ignora esses campos.
+- **Botões em pílula.** Principal `.btn` = branco com texto preto; perigo `.btn.red`; secundário `.ghost` = contorno cinza. `.sm` deixa com 30px. Altura padrão 36px.
+- **A cor de destaque é só para dado**: interruptor ligado, segmento aplicado (`.segs`), barras (`.bar`, `.meter`), logo. Nunca em botão, aba, menu ou seleção. Padrão verde-limão #c6f24e; o usuário troca em Configurações. `--on-accent` (preto ou branco) é calculado para a bolinha do interruptor.
+- **Status** (fixo, não segue o destaque): ok #c6f24e em #222a10, atenção #e5a93b em #2b2414, perigo #ef6b78 em #2c1a20. Mesmos pares em `.pill`, `.tag`, `.rk`, `.adminbar`, `.adminnote`.
+- **Menu**: item ativo só fica branco (texto e ícone), sem fundo. Seções com rótulo pequeno em sentence case.
+- **Barra de topo** (`header.top`, 56px, mesmo fundo): caminho seção / tela / aba à esquerda (`setCrumb` em [[core.js]]); à direita nome do PC (ponto verde = administrador), "Reabrir como administrador" (`#adminBtn`) e "Dicas" (`#helpfab`). A barra de atividade `#busy` é o fio de 2px embaixo dela.
+- **Abas** (`.tabs .chip`): texto, ativa em branco com linha branca de 2px.
+- **Grupos de ajuste em duas colunas** (`.tw-grp`): rótulo à esquerda (`.tw-lab`: nome, "X de Y ligados", resumo de risco) e cartão com as linhas à direita. Abaixo de 1080px vira uma coluna. A tela Configurações usa o mesmo padrão.
+- **Linha de ajuste** `.tw-row`: nome + etiquetas `.rk.med` / `.rk.high` / `.rk.boot`, explicação, link "O que muda e o que pode dar errado" que abre `.warn` (blocos com título curto em negrito). A janela de confirmação usa o mesmo texto formatado (`confirmBox({ bodyHtml })`).
+- Rótulos em sentence case (nada de caixa-alta; nada de "kicker" acima de título). Números em `tabular-nums` (já no `body`). Pesos até 600.
+- Sem emoji nem símbolo-ícone na interface: ícones só por `ICON()`. A marca de "feito" é desenhada em CSS (`.cb.on::after`, `.step .num .tick`). Exceção: a assinatura do rodapé (marcada `taste-skill-ignore`).
+- Fonte: Segoe UI Variable (nativa do Windows; o app é offline e não carrega fonte de fora).

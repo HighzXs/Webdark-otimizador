@@ -3,14 +3,14 @@
 // ================================================================ SEGURANÇA
 Pages.security = (() => {
   const S = { cfg: null, tick: null, events: null, procs: null, drag: null, timers: [], tip: "" };
-  const STATE = { ok: ["Tudo tranquilo", "#4ade80"], warn: ["Esquentando — fique de olho", "#fbbf24"], hot: ["QUENTE! Reduzindo o clock pra esfriar", "#f87171"],
-    crit: ["PERIGO! Clock no mínimo de segurança", "#fca5a5"], nosensor: ["Sem leitura de temperatura", "#8d8da8"] };
+  const STATE = { ok: ["Tudo tranquilo", "#c6f24e"], warn: ["Esquentando — fique de olho", "#e5a93b"], hot: ["Quente: reduzindo o clock pra esfriar", "#ef6b78"],
+    crit: ["Perigo: clock no mínimo de segurança", "#ef6b78"], nosensor: ["Sem leitura de temperatura", "#8a8e96"] };
   const OVL = { hot: "Só quando esquentar", always: "Sempre", never: "Nunca" };
   const KIND = { ok: "ok", warn: "aviso", hot: "quente", crit: "crítico", clock: "clock", info: "•" };
   const TIPS = "• Notebook: use em superfície dura e plana, nunca em cama ou sofá.\n• Limpe a poeira das saídas de ar a cada 6 meses.\n• Limite o FPS do jogo (ex.: 60). Menos FPS = menos calor.\n• Plano de energia Equilibrado + clock máximo em 90% já tira vários graus (aba Desempenho).\n• Fechar navegador e apps pesados enquanto joga ajuda bastante.";
   const T_MIN = 50, T_MAX = 105, P_MIN = 20, P_MAX = 100, PL = 50, PR = 20, PT = 22, PB = 34, HIT = 13, MAXP = 8;
   const clamp = (v, lo, hi) => Math.max(lo, Math.min(hi, v));
-  const tcolor = (t) => t == null ? "#8d8da8" : t >= S.cfg.limit ? "#f87171" : t >= S.cfg.warn ? "#fbbf24" : "#4ade80";
+  const tcolor = (t) => t == null ? "#8a8e96" : t >= S.cfg.limit ? "#ef6b78" : t >= S.cfg.warn ? "#e5a93b" : "#c6f24e";
 
   // ---------- gráfico da curva (arraste os pontos; duplo clique cria; botão direito apaga)
   const cv = () => $("#curve");
@@ -31,8 +31,8 @@ Pages.security = (() => {
     g.fillStyle = "rgba(34,197,94,.14)"; g.fillRect(X(T_MIN), top, X(warn) - X(T_MIN), bot - top);
     g.fillStyle = "rgba(234,179,8,.17)"; g.fillRect(X(warn), top, X(limit) - X(warn), bot - top);
     g.fillStyle = "rgba(239,68,68,.2)"; g.fillRect(X(limit), top, X(T_MAX) - X(limit), bot - top);
-    g.font = "bold 10px Segoe UI"; g.fillStyle = "#9a9ab5"; g.textAlign = "center";
-    [["LIVRE", T_MIN, warn], ["AVISO", warn, limit], ["LIMITANDO", limit, T_MAX]].forEach(([n, a, b]) => { if (X(b) - X(a) > 50) g.fillText(n, (X(a) + X(b)) / 2, top - 8); });
+    g.font = "bold 10px Segoe UI"; g.fillStyle = "#a2a5ad"; g.textAlign = "center";
+    [["Livre", T_MIN, warn], ["Aviso", warn, limit], ["Limitando", limit, T_MAX]].forEach(([n, a, b]) => { if (X(b) - X(a) > 50) g.fillText(n, (X(a) + X(b)) / 2, top - 8); });
     g.font = "10px Segoe UI"; g.strokeStyle = "rgba(255,255,255,.1)"; g.lineWidth = 1;
     for (let t = 60; t < T_MAX; t += 10) { g.beginPath(); g.moveTo(X(t), top); g.lineTo(X(t), bot); g.stroke(); g.fillText(t + "°C", X(t), bot + 14); }
     g.textAlign = "right";
@@ -44,10 +44,10 @@ Pages.security = (() => {
     if (tk && tk.cpu != null) {
       const xt = X(clamp(tk.cpu, T_MIN, T_MAX)), cap = tk.cur_max || 100;
       g.setLineDash([4, 3]); g.strokeStyle = "#e5e7eb"; g.lineWidth = 1; g.beginPath(); g.moveTo(xt, top); g.lineTo(xt, bot); g.stroke(); g.setLineDash([]);
-      g.fillStyle = "#22c55e"; g.beginPath(); g.arc(xt, Y(cap), 5, 0, 7); g.fill();
+      g.fillStyle = "#c6f24e"; g.beginPath(); g.arc(xt, Y(cap), 5, 0, 7); g.fill();
       g.fillStyle = "#e5e7eb"; g.font = "bold 11px Segoe UI"; g.textAlign = "right"; g.fillText(`agora: ${Math.round(tk.cpu)}°C  •  clock ${cap}%`, w - PR, top + 12);
     }
-    S.cfg.curve.forEach(([t, p], i) => { g.fillStyle = i === S.drag ? "#fff" : "#facc15"; g.strokeStyle = "#1f2937"; g.lineWidth = 2; g.beginPath(); g.arc(X(t), Y(p), 7, 0, 7); g.fill(); g.stroke(); });
+    S.cfg.curve.forEach(([t, p], i) => { g.fillStyle = i === S.drag ? "#fff" : "#e5a93b"; g.strokeStyle = "#1f2937"; g.lineWidth = 2; g.beginPath(); g.arc(X(t), Y(p), 7, 0, 7); g.fill(); g.stroke(); });
     if (S.tip) { g.fillStyle = "#e5e7eb"; g.font = "bold 12px Segoe UI"; g.textAlign = "left"; g.fillText(S.tip, PL + 8, bot - 10); }
   }
   function curveEvents() {
@@ -83,12 +83,12 @@ Pages.security = (() => {
     c.width = w * dpr; c.height = h * dpr;
     const g = c.getContext("2d"); g.scale(dpr, dpr);
     const lo = 30, hi = 105, y = (t) => h - 14 - (clamp(t, lo, hi) - lo) / (hi - lo) * (h - 24);
-    [[S.cfg.warn, "#fbbf24"], [S.cfg.limit, "#f87171"]].forEach(([t, col]) => { g.setLineDash([4, 3]); g.strokeStyle = col; g.beginPath(); g.moveTo(0, y(t)); g.lineTo(w, y(t)); g.stroke(); g.setLineDash([]);
+    [[S.cfg.warn, "#e5a93b"], [S.cfg.limit, "#ef6b78"]].forEach(([t, col]) => { g.setLineDash([4, 3]); g.strokeStyle = col; g.beginPath(); g.moveTo(0, y(t)); g.lineTo(w, y(t)); g.stroke(); g.setLineDash([]);
       g.fillStyle = col; g.font = "10px Segoe UI"; g.textAlign = "right"; g.fillText(t + "°C", w - 4, y(t) - 4); });
     const hist = S.tick.history || [];
-    if (hist.length < 2) { g.fillStyle = "#8d8da8"; g.textAlign = "center"; g.fillText("Coletando dados…", w / 2, h / 2); return; }
+    if (hist.length < 2) { g.fillStyle = "#8a8e96"; g.textAlign = "center"; g.fillText("Coletando dados…", w / 2, h / 2); return; }
     const step = (w - 10) / 149, x0 = w - 5 - (hist.length - 1) * step;
-    [[0, "#4fd1e6", 2], [1, "#a78bfa", 1.5]].forEach(([idx, col, lw]) => { g.strokeStyle = col; g.lineWidth = lw; g.beginPath(); let open = false;
+    [[0, "#4fd1e6", 2], [1, "#f2c94c", 1.5]].forEach(([idx, col, lw]) => { g.strokeStyle = col; g.lineWidth = lw; g.beginPath(); let open = false;
       hist.forEach((s, i) => { if (s[idx] == null) return; const px = x0 + i * step; open ? g.lineTo(px, y(s[idx])) : (g.moveTo(px, y(s[idx])), open = true); }); g.stroke(); });
   }
 
@@ -125,7 +125,7 @@ Pages.security = (() => {
   return {
     async mount(el) {
       S.cfg = await api.sec_state();
-      el.innerHTML = head("Segurança", "Vigia a temperatura do PC. Se chegar perto do perigo, avisa num cantinho da tela e baixa o clock sozinho até esfriar. Tudo começa desligado.") + `<div class="scroll">
+      el.innerHTML = `<div class="muted tabsub">${"Vigia a temperatura do PC. Se chegar perto do perigo, avisa num cantinho da tela e baixa o clock sozinho até esfriar. Tudo começa desligado."}</div>` + `<div class="scroll">
         <h2>Temperatura agora</h2><div class="card" style="padding:14px 18px">
           <div style="display:flex;align-items:baseline;gap:30px"><span style="font-size:34px;font-weight:800" id="cpuBig">CPU —</span><span style="font-size:34px;font-weight:800" id="gpuBig">GPU —</span><span style="flex:1"></span><span class="muted" id="clk"></span></div>
           <div style="font-weight:700;margin:2px 0 8px" id="stt"></div><canvas id="hist" style="width:100%;height:150px"></canvas></div>
@@ -140,7 +140,7 @@ Pages.security = (() => {
             <div class="sw" id="sw-snd"></div><span>Apitar ao esquentar</span></div>
           <div class="tools"><button class="ghost" id="exp">Copiar meu perfil</button><button class="ghost" id="imp">Colar perfil de um amigo</button></div>
           <div class="muted">O cantinho aparece por cima de jogos em janela ou tela cheia sem bordas. Em tela cheia exclusiva (alguns jogos) o Windows esconde — nesse caso o PC apita.</div></div>
-        <h2>O que aconteceu</h2><div class="muted" style="color:#fbbf24" id="evtip"></div><div class="logbox" id="evl" style="max-height:140px"></div>
+        <h2>O que aconteceu</h2><div class="muted" style="color:var(--care)" id="evtip"></div><div class="logbox" id="evl" style="max-height:140px"></div>
         <h2>Quem está pesando agora</h2><div class="logbox" id="prc" style="max-height:none"></div>
         <h2>Como esfriar o PC</h2><div class="muted" style="white-space:pre-line">${esc(TIPS)}</div></div>`;
       info(); drawCurve(); curveEvents(); paintExtra();
@@ -184,17 +184,23 @@ on("confirm_close", async () => {
   const orig = Pages.settings.mount;
   Pages.settings.mount = async function (el) {
     orig.call(this, el);
-    const bg = await api.bg_get();
-    const box = document.createElement("div");
-    box.innerHTML = `<h2>Modo segundo plano</h2><div class="card" style="padding:16px 18px;display:flex;flex-direction:column;gap:14px">
-      <div class="set" style="padding:0"><div class="t"><b>Fechar na bandeja e vigiar em silêncio</b><div class="muted">Ao fechar a janela, o programa vai pra bandeja (perto do relógio). De tempos em tempos confere o PC com prioridade mínima e só avisa se achar algo importante. O vigia de temperatura continua funcionando. Para sair de vez: botão direito no ícone > “Sair de vez”.</div></div><div class="sw ${bg.on ? "on" : ""}" id="s-bg"></div></div>
-      <div class="set" style="padding:0"><div class="t"><b>Conferir a cada</b></div><select id="bgmin">${[[30, "30 min"], [60, "1 hora"], [180, "3 horas"]].map(([v, t]) => `<option value="${v}" ${v === bg.minutes ? "selected" : ""}>${t}</option>`).join("")}</select></div></div>`;
-    $(".scroll", el).appendChild(box);
+    const bg = (await api.bg_get()) || { on: false, minutes: 60 };
+    const box = document.createElement("section");
+    box.className = "tw-grp";
+    box.innerHTML = `<div class="tw-lab"><b>Segundo plano</b><div class="sum">O que o WebDark faz com a janela fechada.</div></div>
+      <div class="panel tw-list">
+        <div class="tw-row"><div><div class="nm">Fechar na bandeja e vigiar em silêncio</div>
+          <div class="ds">Ao fechar a janela, o programa vai para a bandeja (perto do relógio). De tempos em tempos confere o PC com prioridade mínima e só avisa se achar algo importante. O vigia de temperatura continua funcionando. Para sair de vez: botão direito no ícone, “Sair de vez”.</div></div>
+          <div class="sw ${bg.on ? "on" : ""}" id="s-bg" role="switch" tabindex="0" aria-checked="${!!bg.on}" aria-label="Fechar na bandeja"></div></div>
+        <div class="tw-row"><div><div class="nm">Conferir a cada</div><div class="ds">Quanto tempo entre uma conferência e outra.</div></div>
+          <select id="bgmin">${[[30, "30 min"], [60, "1 hora"], [180, "3 horas"]].map(([v, t]) => `<option value="${v}" ${v === bg.minutes ? "selected" : ""}>${t}</option>`).join("")}</select></div>
+      </div>`;
+    ($(".scroll .tw-wrap", el) || $(".scroll", el)).appendChild(box);
     const save = async () => {
       const on = $("#s-bg").classList.contains("on"), r = await api.bg_set(on, +$("#bgmin").value);
       if (!r.ok) { $("#s-bg").classList.remove("on"); toast("Não consegui criar o ícone da bandeja."); }
     };
-    $("#s-bg").onclick = () => { $("#s-bg").classList.toggle("on"); save(); };
+    $("#s-bg").onclick = () => { const sw = $("#s-bg"); sw.classList.toggle("on"); sw.setAttribute("aria-checked", sw.classList.contains("on")); save(); };
     $("#bgmin").onchange = save;
   };
 })();
