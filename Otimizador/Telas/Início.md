@@ -13,6 +13,7 @@ js: web/pages.js
 - **Otimizar tudo** (`optimize()`): liga só os ajustes **sem risco**, que existem no PC e estão desligados (`pending()`, mesma regra do Python). Sem administrador, oferece reabrir como admin ou ligar só os do usuário. Mostra quantos por área antes de começar. Progresso e resultado ficam no cartão; o que falhou abre numa janela.
 - **Ações rápidas**: Faxina rápida (`#go`, roda aqui mesmo), O que abre com o Windows (→ Apps / Inicialização), DNS mais rápido (→ Rede / Conexão), Verificar os jogos (→ FPS / Verificação).
 - **Ao vivo** (`.live4`): processador, memória, disco do sistema (uso do C: e MB/s agora) e ping, com mini gráfico dos últimos 30 pontos. `live` a cada 2 s, `ping` a cada 4 s.
+- **Recomendações** (`#rc-home`, entre as ações rápidas e o ao vivo): vem de `web/pagesrecs.js`, que envolve `Pages.home.mount`. Ver [[Recomendações]].
 - **Ficha técnica** (`#specs`).
 
 | O quê | Api ([[webapi.py]]) | Python | Eventos |

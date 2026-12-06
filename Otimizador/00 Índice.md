@@ -18,6 +18,7 @@ Mapa do código para agentes (e pessoas): diz **onde fica cada coisa** para alte
 - [[Eventos]]: todos os eventos Python → JS e a tela dona de cada um
 - [[Receitas]]: passo a passo para mudanças comuns
 - [[Build e release]]: gerar o .exe, versão, atualizador
+- [[Recomendações]]: dicas pelo seu uso (cartão no Início, aviso no canto, opt-in em Configurações)
 - [[Legado]]: arquivos antigos (Tk) que **não** fazem parte do app
 
 ## Telas (menu lateral, em seções desde 2026-12-04)
