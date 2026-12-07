@@ -24,10 +24,10 @@ Moldura própria: `attach(window, frame)`; `win_min()`, `win_max()` (alterna; de
 `info()` devolve `name`, `version`, `admin`, `drives`, `theme`, `history_total` e `pc` (nome do computador, mostrado na barra de topo).
 | início | `summary`, `live` (também `disk_io` e `t` para a taxa do disco), `ping`, `specs`, `quick_clean`, `optimize_all` | [[Início]] |
 | segurança | `sec_state`, `sec_open`, `sec_save`, `sec_preset`, `sec_suggest`, `sec_import`, `sec_events`, `sec_procs`, `make_overlay` | [[Saúde]] |
-| bandeja / janela | `attach`, `quit`, `bg_get`, `bg_set`, `autostart_get` (`{available, on}`; `available` só na cópia instalada), `autostart_set(on)` (grava `prefs["autostart"]`; [[installer.py]]) | [[Configurações]] |
-| atualização | `update_check`, `update_check_now`, `update_apply` | [[Build e release]] |
+| bandeja / janela | `attach`, `quit`, `bg_get`, `bg_set`, `autostart_get` (`{available, on}`; `available` só na cópia instalada; sempre ligado, sem `autostart_set` desde a 1.4.6; [[installer.py]]) | [[Configurações]] |
+| atualização | `update_check`, `update_check_now`, `update_apply`, `update_auto_get`, `update_auto_set(on)` (`prefs["auto_update"]`, ligado por padrão), `_auto_update` (baixa com `updater.pace`, instala com a janela fora de uso via `_window_in_use`/`winframe.Frame.in_use`; ou em `_shutdown` sem reabrir) | [[Build e release]] |
 | rede | `net_*` | [[Otimização]] |
-| memória | `mem_scan`, `mem_groups`, `mem_deep` (evento `mem:deep` com paginação e `legacy`), `mem_lower`, `mem_freeze`, `mem_unfreeze`, `mem_pagefile_auto`, `mem_legacy_undo`, `mem_auto_get`, `mem_auto_set` (módulos [[mem.py]] e [[svcopt.py]]; `_freezer` no `__init__`, descongela em `_shutdown`) | [[Otimização]] |
+| memória | `mem_scan`, `mem_groups`, `mem_deep` (evento `mem:deep` com a paginação), `mem_alternatives` (programas do catálogo abertos, instalados ou no histórico, com alternativas mais leves), `mem_lower`, `mem_freeze`, `mem_unfreeze`, `mem_pagefile_auto`, `mem_auto_get`, `mem_auto_set` (módulos [[mem.py]] e [[svcopt.py]]; `_freezer` no `__init__`, descongela em `_shutdown`) | [[Otimização]] |
 | jogos | `game_scan` (evento `game:scan`), `game_gpu_apply`, `game_gpu_add`, `game_gpu_undo`, `game_refresh_set`, `game_hags_set`, `game_mode_enable`, `game_open` ([[gamecheck.py]]; `self._games` guarda a última varredura) | [[Otimização]] |
 | uso e recomendações | `usage_state`, `usage_set`, `usage_clear`, `usage_cfg_set`, `rec_state`, `rec_act`, `rec_open_alt` ([[usage.py]] observa, [[recs.py]] decide; `_usage` no `__init__`, `stop()` em `_shutdown`; prefs `usage_on`, `rec_cfg`, `rec_never`, `rec_dismiss`, `rec_notified`, `rec_notify_ts`) | [[Configurações]] (e o cartão no Início, fase 3) |
 | saúde | `health_scan`, `updates_check`, `repair` | [[Saúde]] |
@@ -47,3 +47,6 @@ Moldura própria: `attach(window, frame)`; `win_min()`, `win_max()` (alterna; de
 - `shrink_self()` (`memtrim.py`, ver [[Utilitários]]): solta a RAM de reserva do app e do WebView2. Chamada 25 s depois de abrir, 4 s depois de `win_min`/esconder na bandeja e pelo JS (60 s parado ou janela escondida, `core.js`). Devolve MB liberados.
 
 Arquivo grande (~1100 linhas): abra só a seção que interessa (busque o comentário da seção).
+
+- Apps > Sem uso: `progs_idle_scan` → evento `idle:list` ([[Apps]], módulo `lastuse.py`). Ids `u<n>` no mesmo `_progs` da aba Programas instalados (`prog_uninstall`).
+- Histórico de uso com temperatura: `usage.Observer(..., thermal.QuickTemp(self._sensor).read)`. `rec_act` aceita o tipo `hot`.

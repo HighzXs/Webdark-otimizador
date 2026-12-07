@@ -56,8 +56,28 @@ def check():
     return None
 
 
-def download(up, progress=None):
-    """Baixa o .exe novo para a pasta temporária e confere o SHA-256 quando o GitHub informa. -> caminho"""
+_LOAD = {"t": 0.0, "lvl": 0}
+
+
+def load():
+    """Quanto o PC está ocupado agora: 0 tranquilo, 1 médio, 2 pesado (CPU ou RAM quase no limite)."""
+    import psutil
+    now = time.monotonic()
+    if now - _LOAD["t"] >= 2.0:                     # mede no máximo a cada 2 s (cpu_percent sem esperar)
+        cpu, ram = psutil.cpu_percent(None), psutil.virtual_memory().percent
+        _LOAD.update(t=now, lvl=2 if cpu >= 70 or ram >= 92 else 1 if cpu >= 40 or ram >= 85 else 0)
+    return _LOAD["lvl"]
+
+
+def pace():
+    """Para a atualização automática: depois de cada pedaço baixado, espera mais quanto mais ocupado o PC está.
+    Pesado: ~130 KB/s (o .exe leva uns 10 min). Médio: ~600 KB/s. Tranquilo: sem freio."""
+    time.sleep((0, 0.1, 0.5)[load()])
+
+
+def download(up, progress=None, pace=None):
+    """Baixa o .exe novo para a pasta temporária e confere o SHA-256 quando o GitHub informa. -> caminho
+    `pace()` (opcional) roda depois de cada pedaço de 64 KB: é o freio da atualização automática."""
     # Não usar tempfile.mkdtemp: no Python 3.13+ ele cria a pasta só para SISTEMA/Administradores/dono. O .exe
     # herdava essa permissão e, baixado pelo app como administrador, o Explorer sem admin não abria mais
     # ("O Windows não pode acessar o dispositivo, caminho ou arquivo especificado").
@@ -78,6 +98,8 @@ def download(up, progress=None):
             got += len(chunk)
             if progress and total:
                 progress(got / total)
+            if pace:
+                pace()
     if up.sha256 and h.hexdigest() != up.sha256:
         os.remove(dest)
         raise ValueError("O arquivo baixado não bate com o SHA-256 do GitHub. Não vou instalar.")
@@ -91,9 +113,11 @@ def can_self_update():
     return bool(getattr(sys, "frozen", False))
 
 
-def apply(new_path):
-    """Troca o .exe em uso pelo novo depois que este programa fechar, e abre de novo. Quem chamou deve fechar o app."""
+def apply(new_path, args="", restart=True):
+    """Troca o .exe em uso pelo novo depois que este programa fechar e, com restart, abre de novo (com `args`).
+    Quem chamou deve fechar o app."""
     exe = sys.executable
+    again = (f'start "" "{exe}" {args}'.rstrip() + "\r\n") if restart else ""
     bat = os.path.join(os.path.dirname(new_path), "atualizar.bat")
     script = (
         "@echo off\r\n"
@@ -107,7 +131,7 @@ def apply(new_path):
         "exit /b 1\r\n"
         ":ok\r\n"
         f'del "{new_path}" >nul 2>&1\r\n'
-        f'start "" "{exe}"\r\n'
+        + again +
         "ping 127.0.0.1 -n 9 >nul\r\n"                      # o app novo confere quem o abriu: este script não pode sumir antes
         '(goto) 2>nul & del "%~f0"\r\n'
     )

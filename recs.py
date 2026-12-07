@@ -5,6 +5,7 @@ Quatro tipos:
   startup    abre com o Windows mas quase nunca fica em foco -> tirar da inicialização
   forgotten  aberto há horas, sem você olhar, gastando RAM -> fechar
   procs      muitos processos do mesmo programa (navegador) -> fechar abas ou trocar
+  hot        o PC esquenta demais enquanto você joga (temperatura do histórico) -> ver Saúde > Temperatura
 
 As alternativas leves vêm de `alternatives.json` (catálogo curado, ao lado do programa). Sem o arquivo, não há alternativas.
 Funções puras: recebem os números prontos e devolvem a lista; quem lê o PC é a Api (webapi.py).
@@ -19,6 +20,7 @@ import usage
 
 DEFAULT_CFG = {"min_days": 7, "low_min_week": 10}
 DISMISS_DAYS = 14
+HOT_CPU, HOT_GPU = 90, 85           # pico nas partidas (°C) a partir do qual vale avisar
 NOTIFY_GAP = 24 * 3600
 MAX_RECS = 6
 
@@ -132,9 +134,12 @@ def recommend(st, cfg, live, startup, catalog, now, total_mb, never=(), dismisse
         if s["g_ram_avg"] >= heavy_ram or s["g_cpu_avg"] >= 6:
             what = f"{_mb(s['g_ram_avg'])} de RAM" + (f" e {s['g_cpu_avg']:.0f}% da CPU" if s["g_cpu_avg"] >= 3 else "")
             act = ["close"] if exe in live["apps"] and exe != live["fg"] else []
+            hot = ""
+            if s.get("temp_avg") and s["g_cpu_avg"] >= 6 and (st.get("temp") or {}).get("g_cpu_max", 0) >= HOT_CPU - 5:
+                hot = f" Com ele aberto, a CPU fica em média a {s['temp_avg']:.0f} °C: menos trabalho também é menos calor."
             add("heavy", exe, f"{nice(exe)} pesa enquanto você joga",
                 f"Nas suas partidas, o {nice(exe)} fica com {what}. Isso é memória e processador que o jogo não usa. "
-                "Fechar antes de jogar ajuda mais que qualquer ajuste.", s["g_ram_avg"], act + ["alt", "dismiss", "never"])
+                "Fechar antes de jogar ajuda mais que qualquer ajuste." + hot, s["g_ram_avg"], act + ["alt", "dismiss", "never"])
 
     # 2) aberto e esquecido
     obs_s = st["observed_days"] * 86400
@@ -160,7 +165,18 @@ def recommend(st, cfg, live, startup, catalog, now, total_mb, never=(), dismisse
             f"São {_mb(a['ram_mb'])} de RAM. Feche as abas e janelas que você não usa. Fechar o programa inteiro perde o que está aberto, "
             "por isso não ofereço esse botão.", a["ram_mb"], ["alt", "dismiss", "never"], {"procs": a["n"]})
 
-    # 4) inicialização com pouco uso
+    # 4) esquenta demais jogando (precisa de pelo menos 30 min de partida com leitura)
+    t = st.get("temp") or {}
+    gc, gg = t.get("g_cpu_max") or 0, t.get("g_gpu_max") or 0
+    if (gc >= HOT_CPU or gg >= HOT_GPU) and "_pc" not in never and dismissed.get("hot:_pc", 0) <= now:
+        parts = ([f"a CPU chegou a {gc:.0f} °C (média {t['g_cpu_avg']:.0f} °C)"] if gc >= HOT_CPU and t.get("g_cpu_avg") else []) +                 ([f"a placa de vídeo chegou a {gg:.0f} °C (média {t['g_gpu_avg']:.0f} °C)"] if gg >= HOT_GPU and t.get("g_gpu_avg") else [])
+        if parts:
+            out.append({"id": "hot:_pc", "kind": "hot", "exe": "_pc", "name": "PC", "title": "Seu PC esquenta muito enquanto você joga",
+                        "text": "Nos últimos 7 dias, " + " e ".join(parts) + ". Quente assim o processador baixa o clock e o jogo "
+                        "perde FPS. Limpar a poeira e deixar o ar circular ajuda; o vigia de temperatura segura o pico.",
+                        "ram_mb": 0, "actions": ["thermal", "dismiss"], "alts": [], "running": False, "tip": ""})
+
+    # 5) inicialização com pouco uso
     ok, _days, _left = ready(st, cfg)
     if ok:
         for it in startup:
@@ -178,7 +194,7 @@ def recommend(st, cfg, live, startup, catalog, now, total_mb, never=(), dismisse
                 "você ainda abre o programa quando quiser.", 100 + s.get("ram_avg", 0), ["startup_off", "dismiss", "never"],
                 {"admin": bool(it["admin"]), "startup_name": it["name"]})
 
-    out.sort(key=lambda r: -r["ram_mb"])
+    out.sort(key=lambda r: (r["kind"] != "hot", -r["ram_mb"]))
     return out[:MAX_RECS]
 
 

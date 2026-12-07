@@ -143,6 +143,12 @@ def autostart_set(on):
         return False
 
 
+def ensure_autostart():
+    """Abrir com o Windows fica sempre ligado na cópia instalada: refaz a entrada se sumiu ou aponta para outro lugar."""
+    if not autostart_on():
+        autostart_set(True)
+
+
 def install():
     """Copia este .exe para a pasta de instalação, cria os atalhos e põe o WebDark para abrir com o Windows
     (a menos que a pessoa já tenha desligado isso em Configurações). -> True se deu certo."""
@@ -153,9 +159,7 @@ def install():
         _tell("O WebDark instalado está aberto. Feche ele (inclusive pelo ícone perto do relógio) e tente de novo.", True)
         return False
     register(desktop=True)
-    import settings
-    if settings.load().get("autostart") is not False:
-        autostart_set(True)
+    autostart_set(True)
     return True
 
 

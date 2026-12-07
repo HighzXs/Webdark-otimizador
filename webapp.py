@@ -121,9 +121,13 @@ def main():
                 api._show_window()
         elif api._prefs.get("background"):
             api._tray_start()                  # modo segundo plano ligado: volta pra bandeja
-        threading.Timer(8.0, api.update_check).start()
+        # procurar atualização espera a abertura (e o login, quando abriu com o Windows) assentar
+        threading.Timer(240.0 if autostart else 60.0, api.update_check).start()
         if installer.is_frozen() and installer.is_installed_copy():
-            t = threading.Timer(20.0, installer.register_if_needed)            # atalho e versão em dia após atualizar (só se mudou)
+            def keep():
+                installer.register_if_needed()                                  # atalho e versão em dia após atualizar (só se mudou)
+                installer.ensure_autostart()                                    # abrir com o Windows: sempre ligado
+            t = threading.Timer(20.0, keep)
             t.daemon = True
             t.start()
 

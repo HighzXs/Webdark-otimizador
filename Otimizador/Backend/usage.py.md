@@ -10,6 +10,7 @@ Só roda se o usuário ligar em [[Configurações]] (pref `usage_on` = True; `No
 - `read_now(game_fn, cpu=True)`: retrato do que roda agora (`apps` por exe com `ram_mb`, `cpu`, `n`, `since`; `fg`; `idle`; `gaming`; `game_exe`). Fica de fora: processos do Windows e `PROTECTED`/`PROTECTED_PARTS` (antivírus, drivers, anti-cheat, WebDark), processo sem caminho legível (serviço), e o jogo com o que vem na pasta dele (`mem.GAME_PATHS`). `cpu=False` pula a CPU para não atrapalhar a medida da thread.
 - Foco: janela da frente (`GetForegroundWindow`). Sem teclado/mouse por 5 min (`GetLastInputInfo`) o foco não conta. Tela bloqueada = sem foco. Sono do PC (leitura > 90 s depois) conta só 30 s.
 - "Jogando": `GameMode.current_game()` (só com o Modo game ligado) ou a janela da frente estar numa pasta de jogo.
-- `stats(data, now, window_days=7)`: junta a janela por programa (médias, `last_focus`) e devolve `active_days` e `observed_days`. `is_protected(exe)`.
+- `stats(data, now, window_days=7)`: junta a janela por programa (médias, `last_focus`, `temp_avg`) e devolve `active_days`, `observed_days` e `temp` (média e pico de CPU/GPU, geral e só jogando). `is_protected(exe)`.
+- Temperatura (1.4.6): `Observer(game_fn, temp_fn)`; cada leitura soma em `data["temps"][dia]` (chaves `c`/`g`/`gc`/`gg` + `s` soma °C·s, `t` tempo, `m` pico) e por programa `tc`/`tt`. Sem mudar `VERSION` (o histórico antigo continua).
 
 Consome: [[recs.py]]. Pontos de teste: `Observer.apply(snap, dt, now)` aceita uma leitura montada à mão.

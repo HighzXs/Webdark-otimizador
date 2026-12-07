@@ -1,16 +1,24 @@
 /* Variáveis do tema e o esqueleto da janela.
    Visual: preto chapado. Fundo quase preto e frio; um cartão se separa do fundo só por ser mais claro (sem borda, sem sombra, sem vidro).
-   A cor de destaque (Configurações) só aparece em dado: interruptor ligado, barras, contagem de aplicados, item ativo do menu.
+   A cor de destaque (Configurações > Aparência) tinge a interface toda: fundos, cartões, linhas e o dock puxam um pouco
+   do tom dela (color-mix), e ela aparece cheia no botão principal, item ativo do menu, abas, interruptores e barras.
+   Verde de "tudo certo" (--ok) não muda com ela.
    A janela não tem a moldura do Windows: a barra de topo arrasta, .winctl tem minimizar/maximizar/fechar e .grip são as bordas
    de redimensionar (ver winframe.py). O menu é um dock que fica estreito (só ícones) e abre por cima da tela. */
 :root {
   --accent: #c6f24e; --on-accent: #0c0d0f;
   --ok: #c6f24e; --care: #e5a93b; --danger: #e5484d;
   /* fundo, cartão, controle dentro do cartão, controle em destaque */
-  --bg: #0c0d0f; --side: #0c0d0f; --panel: #15171a; --panel-2: #1e2125; --raised: #272a30; --inset: #0f1113;
-  --dock: #17191d;                      /* o dock é mais claro que o fundo e que os cartões, para se separar dos dois */
+  /* cada superfície puxa um pouco da cor de destaque: escolheu vermelho, a interface fica avermelhada */
+  --bg: color-mix(in oklab, var(--accent) 5%, #0c0d0f); --side: var(--bg);
+  --panel: color-mix(in oklab, var(--accent) 8%, #15171a); --panel-2: color-mix(in oklab, var(--accent) 10%, #1e2125);
+  --raised: color-mix(in oklab, var(--accent) 13%, #272a30); --inset: color-mix(in oklab, var(--accent) 5%, #0f1113);
+  --dock: color-mix(in oklab, var(--accent) 10%, #17191d);   /* o dock é mais claro que o fundo e que os cartões, para se separar dos dois */
+  --accent-soft: color-mix(in oklab, var(--accent) 16%, transparent);   /* fundo de item ativo, seleção */
+  --accent-line: color-mix(in oklab, var(--accent) 45%, transparent);
   --text: #f2f3f5; --soft: #c9cbd1; --muted: #a2a5ad; --faint: #8a8e96;
-  --line: #1b1d21; --line-2: #2a2d33; --control: #44474e;
+  --line: color-mix(in oklab, var(--accent) 9%, #1b1d21); --line-2: color-mix(in oklab, var(--accent) 16%, #2a2d33);
+  --control: color-mix(in oklab, var(--accent) 14%, #44474e);
   --glass: var(--panel); --font: 'Segoe UI Variable Text', 'Segoe UI', system-ui, sans-serif;
   --radius: 16px; --r-sm: 10px; --pill: 999px;
   --topbar: 56px;
@@ -48,8 +56,20 @@ body {
 .logo b { display: block; font-size: 15px; font-weight: 600; letter-spacing: -.01em; line-height: 1.15; }
 .logo span { display: block; font-size: 11.5px; color: var(--faint); line-height: 1.2; }
 
-nav { display: flex; flex-direction: column; gap: 1px; overflow: hidden auto; min-height: 0; margin: 0 -10px; padding: 0 10px; scrollbar-width: none; }
-nav::-webkit-scrollbar { width: 0; }
+nav { display: flex; flex-direction: column; gap: 1px; overflow: hidden auto; min-height: 0; margin: 0 -10px; padding: 0 10px; scrollbar-width: thin; scrollbar-color: transparent transparent; }
+nav:hover { scrollbar-color: var(--line-2) transparent; }
+nav::-webkit-scrollbar { width: 3px; }
+nav::-webkit-scrollbar-thumb { background: transparent; border-radius: 3px; }
+nav:hover::-webkit-scrollbar-thumb { background: var(--line-2); }
+nav.navfix { flex: none; overflow: visible; margin-bottom: 8px; padding-top: 8px; border-top: 1px solid var(--line-2); }
+/* janela baixa: itens mais justos; o que não couber rola (Ajuda e Configurações ficam presos no pé) */
+@media (max-height: 760px) {
+  nav button { height: 32px; }
+  .navsec { height: 18px; margin-top: 4px; }
+  .logo { margin-bottom: 6px; }
+  .dock .sig { display: none; }
+  .foot { gap: 6px; }
+}
 .navsec { position: relative; flex: none; height: 22px; margin-top: 6px; padding-left: 13px; display: flex; align-items: center; font-size: 12px; font-weight: 500; color: var(--faint); }
 .navsec::before { content: ""; position: absolute; left: 12px; width: 20px; top: 50%; height: 1px; background: var(--line-2); transition: opacity .16s; }
 .dock.open .navsec::before, .pinned .dock .navsec::before { opacity: 0; }
@@ -63,8 +83,8 @@ nav button:hover, .dock .pin:hover { color: var(--text); background: var(--panel
 nav button:hover .ico, .dock .pin:hover .ico { color: var(--soft); transform: scale(1.08); }
 nav button:hover .lbl { transform: translateX(2px); }
 nav button:active, .dock .pin:active { transform: scale(.97); }
-nav button.on { color: #fff; font-weight: 600; background: var(--raised); }
-nav button.on .ico { color: #fff; }
+nav button.on { color: #fff; font-weight: 600; background: var(--accent-soft); }
+nav button.on .ico { color: var(--accent); }
 nav button::before {                     /* risquinho da cor de destaque na beira do dock, no item aberto */
   content: ""; position: absolute; left: -10px; top: 9px; bottom: 9px; width: 3px; border-radius: 0 3px 3px 0;
   background: var(--accent); transform: scaleY(0); transition: transform .22s var(--ease);
@@ -84,7 +104,7 @@ nav .navend { flex: none; height: 1px; background: var(--line-2); margin: 10px 1
 .pinned .dock .updside { width: 100%; padding: 0 14px; color: #0c0d0f; }
 .dock:not(.open) .updside::after { content: ""; position: absolute; left: 50%; top: 50%; width: 8px; height: 8px; margin: -4px; border-radius: 50%; background: var(--accent); }
 .pinned .dock .updside::after { display: none; }
-:focus-visible { outline: 2px solid var(--text); outline-offset: 2px; }
+:focus-visible { outline: 2px solid var(--accent); outline-offset: 2px; }
 .ico.big { width: 40px; height: 40px; color: var(--accent); }
 
 /* ---- área das telas: barra de topo (arrasta a janela) + tela */
@@ -154,7 +174,7 @@ button { transition: transform .2s var(--ease); }
 
 h1 { margin: 0; font-size: 22px; font-weight: 600; letter-spacing: -.015em; line-height: 1.2; }
 h2 { font-size: 16px; font-weight: 600; margin: 10px 0 0; }
-::selection { background: var(--raised); color: #fff; }
+::selection { background: var(--accent-line); color: #fff; }
 .muted { color: var(--muted); font-size: 13px; }
 ::-webkit-scrollbar { width: 12px; height: 12px; }
 ::-webkit-scrollbar-track { background: transparent; }

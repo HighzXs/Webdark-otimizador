@@ -31,6 +31,7 @@ Pages.space = makeGroup("Limpeza", "Limpe o lixo e descubra o que está comendo 
 
 Pages.apps = makeGroup("Apps", "Desinstale o que você não usa, tire o que vem de fábrica e escolha o que liga com o Windows.", [
   ["progs", "Programas instalados", Pages.progs],
+  ["idleapps", "Sem uso", Pages.idleapps],
   ["bloat", "Bloatware", Pages.bloat],
   ["start", "Inicialização", Pages.start],
 ]);

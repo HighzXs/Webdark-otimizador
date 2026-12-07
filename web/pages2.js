@@ -197,6 +197,53 @@ Pages.progs = (() => {
     show() { if (!S.loaded && !S.loading) load(); },
   };
 })();
+// ============================================================== SEM USO
+// Programas instalados que você não abre há muito tempo (lastuse.py: UserAssist, Prefetch e o histórico de uso).
+Pages.idleapps = (() => {
+  const S = { items: [], loaded: false, loading: false, info: null };
+  const COLS = "1fr 200px 170px 100px 130px";
+  const ago = (d) => (d >= 365 ? `há ${Math.floor(d / 365)} ano${d >= 730 ? "s" : ""}` : d >= 60 ? `há ${Math.floor(d / 30)} meses` : `há ${d} dias`);
+  function paint() {
+    const box = $("#ia-list"), note = $("#ia-note");
+    if (!box) return;
+    const I = S.info;
+    if (note) note.innerHTML = !I ? "" : `Entra aqui o que você não abre há mais de ${I.limit} dias (ou nunca vi abrir).`
+      + (I.prefetch ? "" : " <b>Como administrador a lista fica mais precisa</b>: o Windows só mostra o registro completo de execução para o administrador.")
+      + (I.observing ? "" : " Ligar a observação (Configurações) também ajuda.");
+    box.innerHTML = S.loading ? '<div class="empty">Procurando o que você não usa…</div>' : !S.items.length ? '<div class="empty">Nada parado há muito tempo. Você usa o que tem instalado.</div>' :
+      S.items.map((p) => `<div class="row slim" data-id="${esc(p.id)}" style="--cols:${COLS}">
+        <div style="min-width:0"><div class="name">${esc(p.name)}</div></div>
+        <div class="why">${esc(p.publisher || "—")}</div>
+        <div class="why">${p.days != null ? `Último uso ${ago(p.days)}` : `<span style="color:var(--care)">Sem registro de uso</span>`}</div>
+        <div class="size">${p.size ? fmt(p.size) : "—"}</div>
+        <div class="acts"><button class="mini red" data-a="un">Desinstalar</button></div></div>`).join("");
+    const c = $("#ia-cnt");
+    if (c) c.textContent = S.loading ? "" : `${S.items.length} programa(s)` + (S.items.length ? " • " + fmt(S.items.reduce((s, p) => s + (p.size || 0), 0)) + " no total" : "");
+  }
+  const load = () => { S.loading = true; busy(1); paint(); api.progs_idle_scan(); };
+  on("idle:list", (d) => { S.items = d.items || []; S.info = d; S.loading = false; S.loaded = true; busy(-1); paint(); });
+  return {
+    mount(el) {
+      el.innerHTML = head("Sem uso", "Programas que ficam instalados sem você abrir. Desinstalar libera espaço e tira processos que rodam escondidos.") + `
+        <div class="card bar2"><div class="muted grow" id="ia-note" style="flex:1"></div><button class="ghost" id="ia-re">Atualizar</button></div>
+        <div class="card" style="flex:1;min-height:0;display:flex;flex-direction:column;overflow:hidden">
+          <div class="head" style="--cols:${COLS}"><span>Programa</span><span>Editora</span><span>Uso</span><span style="text-align:right">Tamanho</span><span></span></div>
+          <div class="list" id="ia-list"></div></div><div class="muted" id="ia-cnt"></div>`;
+      $("#ia-re").onclick = load;
+      $("#ia-list").onclick = async (e) => {
+        const row = e.target.closest(".row");
+        if (!row || e.target.dataset.a !== "un") return;
+        const p = S.items.find((x) => x.id === row.dataset.id);
+        if (p && await confirmBox({ title: "Desinstalar?", body: `Abrir o desinstalador de:\n\n${p.name}`, ok: "Abrir desinstalador", danger: true })) {
+          const ok = await api.prog_uninstall(p.id);
+          toast(ok ? "Desinstalador aberto. Depois clique em Atualizar." : "Não consegui abrir o desinstalador desse programa.");
+        }
+      };
+      paint();
+    },
+    show() { if (!S.loaded && !S.loading) load(); },
+  };
+})();
 // ============================================================== INICIALIZAÇÃO
 Pages.start = (() => {
   const S = { items: [], loaded: false, loading: false, busyIds: new Set(), sel: null };

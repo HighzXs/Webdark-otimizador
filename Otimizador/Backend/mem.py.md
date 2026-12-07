@@ -18,4 +18,4 @@ Usado pela aba Memória ([[Otimização]]) via métodos `mem_*` da [[webapi.py]]
 SysMain fica em Memória → Ajustes ([[system.py]] `SYS_TWEAKS`, screen "mem").
 
 ## Removido em 2026-11-15 (não dava desempenho)
-Lista de espera (`purge_standby`), liberar RAM (`trim_group`/EmptyWorkingSet), tamanho manual da paginação, ajuste do SvcHost e o cartão "Serviços que dá pra desligar". Quem usou versões antigas vê o cartão "Desfazer ajustes antigos" (Api `mem_legacy_undo`).
+Lista de espera (`purge_standby`), liberar RAM (`trim_group`/EmptyWorkingSet), tamanho manual da paginação, ajuste do SvcHost e o cartão "Serviços que dá pra desligar". O cartão "Desfazer ajustes antigos" (Api `mem_legacy_undo`) saiu na 1.4.6; `svchost_changed`/`svchost_reset` ficam sem uso na tela.

@@ -43,7 +43,7 @@ window.__emit = (event, payload) => (handlers[event] || []).slice().forEach((fn)
 // "current" é a tela (ou aba) aberta agora.
 // Dono pode ser uma lista quando duas telas usam o mesmo prefixo. "sys" não tem dono: as telas de ajustes conferem se estão abertas.
 const OWNER = { bloat: "bloat", progs: "progs", start: "start", proc: "proc", scan: "files", dirs: "dirs", dups: "dups", dl: "dl",
-  cl: "clean", clean: "home", summary: "home", health: "health", perf: ["power", "storage"], sec: "security", net: "net", mem: "mem", game: "game" };
+  idle: "idleapps", cl: "clean", clean: "home", summary: "home", health: "health", perf: ["power", "storage"], sec: "security", net: "net", mem: "mem", game: "game" };
 let current = null, curPage = null, INTAB = false, SETTLE = 350;
 const on = (event, fn) => {
   const owner = OWNER[event.split(":")[0]] || (event === "summary" ? "home" : null);
@@ -309,7 +309,7 @@ function dockSetup() {
   let pinned = localStorage.getItem("wd-dock-pinned") === "1";
   paintPin(pinned);
   pin.onclick = () => { pinned = !pinned; localStorage.setItem("wd-dock-pinned", pinned ? "1" : "0"); paintPin(pinned); if (!pinned) setOpen(false); };
-  $("#nav").addEventListener("click", (e) => { if (e.target.closest("button") && !pinned) setOpen(false); });
+  for (const n of ["#nav", "#navfix"]) $(n).addEventListener("click", (e) => { if (e.target.closest("button") && !pinned) setOpen(false); });
 }
 
 // ---- moldura própria: minimizar, maximizar, fechar, arrastar pela barra de topo e redimensionar pelas bordas (winframe.py)
@@ -376,9 +376,13 @@ function frameSetup() {
 
 async function boot() {
   $("#app").classList.add("app-launch");
-  $("#nav").innerHTML = NAV.map((n) => n === "-" ? '<div class="navend"></div>' : typeof n === "string" ? `<div class="navsec"><span class="lbl">${n}</span></div>` :
+  // o que vem depois do "-" (Ajuda, Configurações) fica preso no pé do menu (#navfix): nunca some quando a janela é baixa
+  const cut = NAV.indexOf("-");
+  const navHtml = (list) => list.map((n) => typeof n === "string" ? `<div class="navsec"><span class="lbl">${n}</span></div>` :
     `<button data-id="${n[0]}" aria-label="${n[1]}">${ICON(n[2] || n[0])}<span class="lbl">${n[1]}</span>${Pages[n[0]] ? "" : '<span class="soon lbl">em breve</span>'}</button>`).join("");
-  $("#nav").onclick = (e) => { const b = e.target.closest("button"); if (b) go(b.dataset.id); };
+  $("#nav").innerHTML = navHtml(cut < 0 ? NAV : NAV.slice(0, cut));
+  $("#navfix").innerHTML = cut < 0 ? "" : navHtml(NAV.slice(cut + 1));
+  for (const n of ["#nav", "#navfix"]) $(n).onclick = (e) => { const b = e.target.closest("button"); if (b) go(b.dataset.id); };
   dockSetup();
   frameSetup();
   go("home");

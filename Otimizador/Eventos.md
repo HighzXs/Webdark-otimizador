@@ -17,6 +17,7 @@ Emitidos em [[webapi.py]] por `self._emit(...)`. Escutados com `on("evento", fn)
 | `dl:*` | dl | `dl:done` | pages3.js |
 | `bloat:*` | bloat | `bloat:list`, `bloat:log`, `bloat:done` | pages2.js |
 | `progs:*` | progs | `progs:list`, `progs:q`, `progs:qdone` | pages2.js |
+| `idle:*` | idleapps | `idle:list` (Apps > Sem uso) | pages2.js |
 | `start:*` | start | `start:list`, `start:bulk` | pages2.js |
 | `proc:*` | proc | (sem evento, resposta direta) | pages2.js |
 | `health:*` | health | `health:disks`, `health:diag`, `health:upd`, `health:log`, `health:repair_done` | pages4.js |
@@ -25,6 +26,6 @@ Emitidos em [[webapi.py]] por `self._emit(...)`. Escutados com `on("evento", fn)
 | `sec:*` | security | `sec:cfg`, `sec:tick` | pages5.js |
 | `mem:*` | mem | `mem:deep`, `mem:auto` | pagesmem.js ([[Otimização]]) |
 | `net:*` | net | `net:dns`, `net:dns_progress`, `net:drivers`, `net:drvupd`, `net:log`, `net:repair_done` | pagesnet.js |
-| (sem dono) | global | `error`, `confirm_close`, `update:available`, `update:progress`, `update:failed` | core.js / pages5.js |
+| (sem dono) | global | `error`, `confirm_close`, `update:available` (com `auto` e `ready`), `update:ready`, `update:progress`, `update:failed` | core.js / pages5.js |
 
 Alguns nomes são montados em f-string (ex.: `…:log`, `…_done`): procure pelo prefixo em webapi.py.

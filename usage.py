@@ -1,6 +1,8 @@
 """Uso do PC: observa em segundo plano (só se o usuário ligar) quanto cada programa fica em foco e quanta RAM/CPU gasta.
 
-Guarda só o nome do .exe e números (segundos, MB, %), nunca título de janela, em %APPDATA%\\FaxinaVarzea\\usage.json.
+Guarda só o nome do .exe e números (segundos, MB, %, °C), nunca título de janela, em %APPDATA%\\FaxinaVarzea\\usage.json.
+Temperatura: por dia (média e pico da CPU e da GPU, e só enquanto joga) em "temps", e por programa a média da CPU
+enquanto ele estava aberto ("tc"/"tt"). Vem de `temp_fn` (thermal.QuickTemp).
 Nada sai do PC. As recomendações em cima desses números ficam em recs.py.
 """
 import ctypes
@@ -57,7 +59,7 @@ def _day(ts):
 
 
 def _empty():
-    return {"v": VERSION, "since": 0.0, "last_focus": {}, "days": {}}
+    return {"v": VERSION, "since": 0.0, "last_focus": {}, "days": {}, "temps": {}}
 
 
 def load():
@@ -67,6 +69,7 @@ def load():
         if isinstance(d, dict) and d.get("v") == VERSION and isinstance(d.get("days"), dict):
             d.setdefault("last_focus", {})
             d.setdefault("since", 0.0)
+            d.setdefault("temps", {})
             return d
     except (OSError, ValueError):
         pass
@@ -133,8 +136,8 @@ def read_now(game_fn=lambda: None, cpu=True):
 class Observer:
     """Uma thread leve (uma leitura a cada 30 s) que soma o uso por programa, por dia."""
 
-    def __init__(self, game_fn=lambda: None):
-        self._game_fn = game_fn
+    def __init__(self, game_fn=lambda: None, temp_fn=lambda: None):
+        self._game_fn, self._temp_fn = game_fn, temp_fn
         self._lock = threading.RLock()
         self._data = load()
         self._stop = threading.Event()
@@ -175,6 +178,10 @@ class Observer:
     def sample(self):
         now = time.time()
         snap = read_now(self._game_fn)
+        try:
+            snap["temp"] = self._temp_fn()
+        except Exception:
+            snap["temp"] = None
         dt = SAMPLE if self._last is None else now - self._last
         if dt > SAMPLE * 3:                          # o PC dormiu: não vale pelo tempo todo
             dt = SAMPLE
@@ -192,6 +199,16 @@ class Observer:
             today = d["days"].setdefault(_day(now), {})
             lf = d["last_focus"]
             gaming = snap["gaming"]
+            temp = snap.get("temp") or {}
+            tc, tg = temp.get("cpu"), temp.get("gpu")
+            if tc is not None or tg is not None:
+                t = d.setdefault("temps", {}).setdefault(_day(now), {})
+                for key, val in (("c", tc), ("g", tg)) + ((("gc", tc), ("gg", tg)) if gaming else ()):
+                    if val is None:
+                        continue
+                    t[key + "s"] = t.get(key + "s", 0.0) + val * dt      # soma °C·s (média = soma / tempo)
+                    t[key + "t"] = t.get(key + "t", 0.0) + dt
+                    t[key + "m"] = max(t.get(key + "m", 0.0), val)       # pico do dia
             for exe, a in snap["apps"].items():
                 fg = exe == snap["fg"]
                 if a["ram_mb"] < MIN_MB and not fg:
@@ -202,6 +219,9 @@ class Observer:
                 r["ram"] += a["ram_mb"] * dt
                 r["cpu"] += a["cpu"] * dt
                 r["pmax"] = max(r["pmax"], a["n"])
+                if tc is not None:                                   # temperatura da CPU com este programa aberto
+                    r["tc"] = r.get("tc", 0.0) + tc * dt
+                    r["tt"] = r.get("tt", 0.0) + dt
                 if fg:
                     r["fg"] += dt
                     lf[exe] = now
@@ -222,6 +242,9 @@ class Observer:
         d = self._data
         for k in [k for k in d["days"] if k < cutoff]:
             del d["days"][k]
+        temps = d.setdefault("temps", {})
+        for k in [k for k in temps if k < cutoff]:
+            del temps[k]
         for k in [k for k, t in d["last_focus"].items() if t < now - KEEP_DAYS * 86400]:
             del d["last_focus"][k]
 
@@ -258,8 +281,9 @@ class Observer:
 
 def stats(data, now, window_days=7):
     """Junta os últimos `window_days` dias por programa.
-    -> {"apps": {exe: {fg_s, run_s, ram_avg, cpu_avg, pmax, g_s, g_ram_avg, g_cpu_avg, gfg_s, last_focus}},
-        "active_days", "observed_days", "since"}"""
+    -> {"apps": {exe: {fg_s, run_s, ram_avg, cpu_avg, pmax, g_s, g_ram_avg, g_cpu_avg, gfg_s, last_focus, temp_avg}},
+        "active_days", "observed_days", "since",
+        "temp": {cpu_avg, cpu_max, gpu_avg, gpu_max, g_cpu_avg, g_cpu_max, g_gpu_avg, g_gpu_max} (None quando não há leitura)}"""
     first = _day(now - (window_days - 1) * 86400)
     per, active = {}, set()
     for day, apps in data.get("days", {}).items():
@@ -278,6 +302,20 @@ def stats(data, now, window_days=7):
             s["g_ram_ms"] += r.get("gram", 0)
             s["g_cpu_ms"] += r.get("gcpu", 0)
             s["gfg_s"] += r.get("gfg", 0)
+            s["tc"] = s.get("tc", 0.0) + r.get("tc", 0)
+            s["tt"] = s.get("tt", 0.0) + r.get("tt", 0)
+    tsum = {}
+    for day, t in data.get("temps", {}).items():
+        if day < first:
+            continue
+        for k, v in t.items():
+            tsum[k] = max(tsum.get(k, 0.0), v) if k.endswith("m") else tsum.get(k, 0.0) + v
+
+    def avg(k):
+        return round(tsum[k + "s"] / tsum[k + "t"], 1) if tsum.get(k + "t") else None
+
+    temp = {"cpu_avg": avg("c"), "cpu_max": tsum.get("cm"), "gpu_avg": avg("g"), "gpu_max": tsum.get("gm"),
+            "g_cpu_avg": avg("gc"), "g_cpu_max": tsum.get("gcm"), "g_gpu_avg": avg("gg"), "g_gpu_max": tsum.get("ggm")}
     lf = data.get("last_focus", {})
     for exe, s in per.items():
         s["ram_avg"] = s["ram_ms"] / s["run_s"] if s["run_s"] else 0.0
@@ -285,6 +323,7 @@ def stats(data, now, window_days=7):
         s["g_ram_avg"] = s["g_ram_ms"] / s["g_s"] if s["g_s"] else 0.0
         s["g_cpu_avg"] = s["g_cpu_ms"] / s["g_s"] if s["g_s"] else 0.0
         s["last_focus"] = lf.get(exe, 0.0)
+        s["temp_avg"] = round(s["tc"] / s["tt"], 1) if s.get("tt") else None
     since = data.get("since") or 0.0
-    return {"apps": per, "active_days": len(active), "since": since,
+    return {"apps": per, "active_days": len(active), "since": since, "temp": temp,
             "observed_days": (now - since) / 86400 if since else 0.0}

@@ -89,9 +89,10 @@ async function rcConsent() {
   const mb = (n) => (n >= 1024 ? (n / 1024).toFixed(1).replace(".", ",") + " GB" : n + " MB");
   const days = (n) => `${n} ${n === 1 ? "dia" : "dias"}`;
 
-  function altHtml(r) {
+  // também usado pela tela Memória (window.rcAltHtml), com o conjunto de "como funciona" abertos dela
+  function altHtml(r, howSet = H.how) {
     return `<div class="rc-alts">${r.alts.map((a, i) => {
-      const third = a.badge !== "oficial", key = r.id + "#" + i, how = H.how.has(key);
+      const third = a.badge !== "oficial", key = r.id + "#" + i, how = howSet.has(key);
       return `<div class="rc-alt"><div class="rc-alt-h"><b>${esc(a.name)}</b><span class="rc-b ${esc(a.badge)}">${esc(BADGE[a.badge] || a.badge)}</span></div>
         <div class="rc-why">${esc(a.why)}</div>
         ${third ? `<div class="rc-warn">App de terceiros: não é feito por ${esc(r.name)}. O WebDark só abre o site oficial dele, nunca baixa nem instala nada.</div>` : ""}
@@ -101,15 +102,18 @@ async function rcConsent() {
     }).join("")}</div>`;
   }
 
+  window.rcAltHtml = altHtml;
+
   function rowHtml(r) {
     const can = new Set(r.actions);
     const btns = [];
     if (can.has("close") && r.running) btns.push(`<button class="btn sm" data-a="close">${H.arm === r.id ? "Fechar mesmo?" : "Fechar"}</button>`);
     if (can.has("startup_off")) btns.push(`<button class="btn sm" data-a="startup_off">Tirar da inicialização</button>`);
+    if (can.has("thermal")) btns.push(`<button class="btn sm" data-a="thermal">Ver a temperatura</button>`);
     if (r.alts.length) btns.push(`<button class="ghost sm" data-a="alt" aria-expanded="${H.alts.has(r.id)}">${H.alts.has(r.id) ? "Esconder alternativas" : r.alts.length > 1 ? "Ver alternativas" : "Ver alternativa"}</button>`);
     btns.push(`<button class="ghost sm" data-a="dismiss">Dispensar</button>`);
-    btns.push(`<button class="link" data-a="never">Nunca sugerir</button>`);
-    const ram = r.kind === "startup" ? "" : `<span class="rc-ram">~${mb(r.ram_mb)}</span>`;
+    if (r.kind !== "hot") btns.push(`<button class="link" data-a="never">Nunca sugerir</button>`);
+    const ram = r.kind === "startup" || r.kind === "hot" ? "" : `<span class="rc-ram">~${mb(r.ram_mb)}</span>`;
     const tip = !r.alts.length && r.tip && r.kind !== "startup" ? `<div class="rc-tip">${esc(r.tip)}</div>` : "";
     return `<div class="rc-row" data-id="${esc(r.id)}"><div class="rc-main"><div class="rc-t"><b>${esc(r.title)}</b>${ram}</div>
       <div class="muted">${esc(r.text)}</div>${tip}</div><div class="rc-act">${btns.join("")}</div>${H.alts.has(r.id) && r.alts.length ? altHtml(r) : ""}</div>`;
@@ -168,6 +172,7 @@ async function rcConsent() {
     const row = b.closest(".rc-row"), id = row && row.dataset.id, r = id && H.S && H.S.recs.find((x) => x.id === id);
     if (!r) return;
     if (a === "alt") { H.alts.has(id) ? H.alts.delete(id) : H.alts.add(id); return paint(); }
+    if (a === "thermal") return go("protect", "security");
     if (a === "how") { const k = id + "#" + b.dataset.i; H.how.has(k) ? H.how.delete(k) : H.how.add(k); return paint(); }
     if (a === "open") { if (!await api.rec_open_alt(r.exe, +b.dataset.i)) toast("Não consegui abrir o site."); return; }
     if (a === "close") {

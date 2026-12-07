@@ -9,17 +9,17 @@
 .tile.warn b { color: var(--danger); }
 
 /* botões */
-.btn { border: 0; cursor: pointer; font: inherit; font-weight: 600; font-size: 13.5px; color: #0c0d0f; background: #fff; height: 36px; padding: 0 18px; border-radius: var(--pill);
+.btn { border: 0; cursor: pointer; font: inherit; font-weight: 600; font-size: 13.5px; color: var(--on-accent); background: var(--accent); height: 36px; padding: 0 18px; border-radius: var(--pill);
   display: inline-flex; align-items: center; justify-content: center; gap: 8px; white-space: nowrap; transition: background .15s, transform .08s; }
-.btn:hover { background: #dfe1e5; }
+.btn:hover { background: color-mix(in oklab, var(--accent) 82%, #fff); }
 .btn:active { transform: scale(.98); }
-.btn:disabled { opacity: .4; cursor: default; transform: none; background: #fff; }
+.btn:disabled { opacity: .4; cursor: default; transform: none; background: var(--accent); }
 .btn.red { background: var(--danger); color: #fff; }
 .btn.red:hover { background: #f05a5f; }
 .btn .ico { width: 16px; height: 16px; }
 .ghost { background: transparent; border: 1px solid var(--control); color: var(--text); font: inherit; font-size: 13.5px; font-weight: 500; height: 36px; padding: 0 16px; border-radius: var(--pill);
   cursor: pointer; transition: background .15s, border-color .15s; display: inline-flex; align-items: center; justify-content: center; gap: 8px; white-space: nowrap; }
-.ghost:hover { background: var(--panel-2); border-color: #5a5e66; }
+.ghost:hover { background: var(--panel-2); border-color: var(--accent-line); }
 .ghost:disabled { opacity: .4; cursor: default; background: transparent; }
 .ghost .ico { width: 15px; height: 15px; }
 .ghost.sm, .btn.sm { height: 30px; padding: 0 13px; font-size: 12.5px; }
@@ -43,7 +43,7 @@ select option { background: var(--panel); color: var(--text); }
 .tabs .chip { border: 0; border-radius: 0; background: none; height: auto; padding: 8px 0 11px; margin-bottom: -1px; color: var(--muted); font-weight: 500; font-size: 13.5px;
   border-bottom: 2px solid transparent; transition: color .15s, border-color .15s; }
 .tabs .chip:hover { background: none; color: var(--text); }
-.tabs .chip.on { background: none; color: #fff; font-weight: 600; border-bottom-color: #fff; }
+.tabs .chip.on { background: none; color: #fff; font-weight: 600; border-bottom-color: var(--accent); }
 .group-tabs { position: relative; }
 .group-tabs .chip.on { font-weight: 500; border-bottom-color: transparent; }
 .tab-marker { position: absolute; bottom: -1px; left: 0; height: 2px; background: var(--accent); border-radius: 2px; pointer-events: none; }

@@ -35,7 +35,7 @@ Menu em seções desde a UI nova (2026-12-04): **Otimização** = FPS, Input Lag
 Evento: `perf:clock`. TRIM e otimizar disco (`trim_enable`, `optimize_disk`, eventos `perf:log`, `perf:opt_done`) ficam em Armazenamento.
 
 ## Memória → Uso e programas (`mem`) — `Pages.memuse` em pagesmem.js
-Cartões: Memória agora (só o uso), Programas em segundo plano (baixar prioridade, congelar, congelar sozinho ao jogar), Arquivo de paginação (status + voltar ao automático), Desfazer ajustes antigos (`#m-legacy`, só aparece se SvcHost ou serviços foram mudados por versões antigas). Api (seção "memória"): `mem_*`. Python: [[mem.py]], [[svcopt.py]]. Eventos: `mem:deep`, `mem:auto`. Atualiza a lista de programas a cada 10 s enquanto a aba está aberta.
+Cartões: Memória agora (só o uso), Programas em segundo plano (baixar prioridade, congelar, congelar sozinho ao jogar), Trocar por versões mais leves (`#m-alt`, Api `mem_alternatives`, desenha com `window.rcAltHtml` de pagesrecs.js; abrir site = `rec_open_alt`), Arquivo de paginação (status + voltar ao automático). O cartão "Desfazer ajustes antigos" saiu na 1.4.6. Api (seção "memória"): `mem_*`. Python: [[mem.py]]. Eventos: `mem:deep`, `mem:auto`. Atualiza a lista de programas a cada 10 s enquanto a aba está aberta.
 
 ## Rede → Conexão (`net`) — `Pages.netconn` em pagesnet.js
 Estado local `S` dentro do objeto. Api (seção "rede"): `net_scan`, `net_dns_test`, `net_dns_set`, `net_dns_reset`, `net_tx_reset`, `net_delivery_set`, `net_apps`, `net_limit`, `net_unlimit`, `net_drivers`, `net_driver_updates`, `net_driver_search`, `net_open`, `net_repair`. Python: [[netopt.py]]. Eventos: `net:*`.

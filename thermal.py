@@ -244,6 +244,57 @@ class Sensor:
         return self.last if self.last and time.time() - self.stamp < 8 else None
 
 
+class QuickTemp:
+    """Temperatura sem PowerShell, para o histórico de uso (usage.py): CPU pelo contador do Windows (PDH, nomes em
+    inglês para funcionar em qualquer idioma) e GPU NVIDIA pelo nvidia-smi no máximo a cada 5 min.
+    Se o sensor do vigia (Sensor) já estiver rodando, usa a leitura dele. -> {"cpu": °C|None, "gpu": °C|None} ou None."""
+    GPU_EVERY = 300.0
+
+    def __init__(self, sensor=None):
+        self.sensor = sensor
+        self._q = self._c = None
+        self._gpu, self._gpu_t = None, 0.0
+        self._smi = None
+
+    def _cpu(self):
+        try:
+            import win32pdh
+            if self._q is None:
+                self._q = win32pdh.OpenQuery()
+                self._c = win32pdh.AddEnglishCounter(self._q, r"\Thermal Zone Information(*)\High Precision Temperature")
+            win32pdh.CollectQueryData(self._q)
+            vals = win32pdh.GetFormattedCounterArray(self._c, win32pdh.PDH_FMT_DOUBLE).values()
+            t = max(vals) if vals else 0
+            return round(t / 10 - 273.15, 1) if 2931 < t < 3981 else None
+        except Exception:
+            return None
+
+    def _gpu_now(self):
+        now = time.time()
+        if now - self._gpu_t < self.GPU_EVERY:
+            return self._gpu
+        self._gpu_t = now
+        if self._smi is None:
+            import shutil
+            self._smi = shutil.which("nvidia-smi") or ""
+        if not self._smi:
+            return None
+        try:
+            out = subprocess.run([self._smi, "--query-gpu=temperature.gpu", "--format=csv,noheader,nounits"], capture_output=True,
+                                 text=True, timeout=5, creationflags=bk.CREATE_NO_WINDOW).stdout
+            self._gpu = float(out.strip().splitlines()[0])
+        except (OSError, ValueError, IndexError, subprocess.SubprocessError):
+            self._gpu = None
+        return self._gpu
+
+    def read(self):
+        d = self.sensor.get() if self.sensor else None
+        if d and (d.get("cpu") is not None or d.get("gpu") is not None):
+            return {"cpu": d.get("cpu"), "gpu": d.get("gpu")}
+        cpu_c, gpu_c = self._cpu(), self._gpu_now()
+        return {"cpu": cpu_c, "gpu": gpu_c} if cpu_c is not None or gpu_c is not None else None
+
+
 # --------------------------------------------------------------------------- vigia
 class Guard:
     def __init__(self, sensor, cfg):

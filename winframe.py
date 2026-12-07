@@ -26,6 +26,7 @@ _u32.SendMessageW.argtypes = [wintypes.HWND, wintypes.UINT, wintypes.WPARAM, win
 _u32.SendMessageW.restype = wintypes.LPARAM
 _u32.GetSystemMetrics.argtypes = [ctypes.c_int]
 _u32.IsIconic.argtypes = [wintypes.HWND]
+_u32.IsWindowVisible.argtypes = [wintypes.HWND]
 _dwm.DwmSetWindowAttribute.argtypes = [wintypes.HWND, wintypes.DWORD, ctypes.c_void_p, wintypes.DWORD]
 
 SWP_NOZORDER, SWP_NOACTIVATE = 0x0004, 0x0010
@@ -61,6 +62,11 @@ class Frame:
         if not self._hwnd:
             self._hwnd = _u32.FindWindowW(None, self.title)
         return self._hwnd
+
+    def in_use(self):
+        """A janela está à vista (nem escondida na bandeja nem minimizada)?"""
+        h = self.hwnd
+        return bool(h and _u32.IsWindowVisible(h) and not _u32.IsIconic(h))
 
     def rect(self):
         r = wintypes.RECT()

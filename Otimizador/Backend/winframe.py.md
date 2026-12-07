@@ -14,3 +14,5 @@ A janela principal não tem a barra de título do Windows (`frameless`). Este m�
   - `place(x, y, w, h)` (respeita o mínimo) e `forget_max()`: usados pelas bordas de redimensionar.
 
 Quem chama: [[webapp.py]] (`setup`, `center`) e os métodos `win_*` da [[webapi.py]]. Na interface: `.winctl`, `.grip` e `#crumb` em [[index.html]], `frameSetup()` em [[core.js]].
+
+- `in_use()` (1.4.6): janela à vista (`IsWindowVisible` e não `IsIconic`). A atualização automática só instala quando é False.

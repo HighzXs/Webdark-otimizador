@@ -1,7 +1,7 @@
 ---
 tags: [mapa, indice]
 atualizado: 2026-12-06
-versao: 1.4.5
+versao: 1.4.6
 ---
 # Mapa do WebDark Otimizador
 
@@ -33,7 +33,7 @@ Mapa do código para agentes (e pessoas): diz **onde fica cada coisa** para alte
 | | Armazenamento (`storage`) | [[Otimização]] | (sem abas) |
 | | BIOS (`bios`) | [[Hardware e BIOS]] | Leituras, Passo a passo |
 | Sistema | Limpeza (`space`) | [[Limpeza]] | Limpeza, Pastas, Arquivos grandes, Duplicados, Downloads antigos |
-| | Apps (`apps`) | [[Apps]] | Programas instalados, Bloatware, Inicialização |
+| | Apps (`apps`) | [[Apps]] | Programas instalados, Sem uso, Bloatware, Inicialização |
 | | Privacidade (`privacy`) | [[Otimização]] | (sem abas) |
 | | Saúde (`protect`) | [[Saúde]] | Saúde, Temperatura, Processos |
 | | Ajuda (`help`) | [[Ajuda]] | (sem abas) |
@@ -42,7 +42,7 @@ Mapa do código para agentes (e pessoas): diz **onde fica cada coisa** para alte
 Decisões da UI nova e das fases: ver `PRODUCT.md` na raiz.
 
 ## Backend (Python)
-[[webapi.py]] · [[webapp.py]] · [[backend.py]] · [[thermal.py]] · [[netopt.py]] · [[mem.py]] · [[svcopt.py]] · [[system.py]] · [[health.py]] · [[startup.py]] · [[cpu.py]] · [[tweaks.py]] · [[regtweaks.py]] · [[risk.py]] · [[updater.py]] · [[installer.py]] · [[gamecheck.py]] · [[hwcheck.py]] · [[winframe.py]] · [[gamemode.py]] · [[usage.py]] · [[recs.py]] · [[Utilitários]] (settings, cache, memtrim, single, tray, overlay, version)
+[[webapi.py]] · [[webapp.py]] · [[backend.py]] · [[thermal.py]] · [[netopt.py]] · [[mem.py]] · [[svcopt.py]] · [[system.py]] · [[health.py]] · [[startup.py]] · [[cpu.py]] · [[tweaks.py]] · [[regtweaks.py]] · [[risk.py]] · [[updater.py]] · [[installer.py]] · [[gamecheck.py]] · [[hwcheck.py]] · [[winframe.py]] · [[gamemode.py]] · [[usage.py]] · [[recs.py]] · [[lastuse.py]] · [[Utilitários]] (settings, cache, memtrim, single, tray, overlay, version)
 
 ## Frontend (web/)
 [[core.js]] · [[CSS]] · [[index.html]] · telas de ajustes em `web/pagestweaks.js` ([[Otimização]])

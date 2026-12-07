@@ -700,6 +700,8 @@ class Program:
     location: str = ""
     suspect: bool = False
     regkey: tuple = ()          # (hive, caminho no registro): se a chave some, o programa foi mesmo desinstalado
+    icon: str = ""              # DisplayIcon (costuma ser o .exe principal): lastuse.py acha a pasta por ele
+    installed: str = ""         # InstallDate (AAAAMMDD), quando o instalador informa
 
 
 def list_programs():
@@ -745,6 +747,7 @@ def list_programs():
             found[low] = Program(
                 name, str(val("Publisher")), size, uninst, str(val("InstallLocation")),
                 any(s in low for s in SUSPECT), (hive, sub + "\\" + sub_name),
+                str(val("DisplayIcon")), str(val("InstallDate")),
             )
     return sorted(found.values(), key=lambda p: (not p.suspect, -p.size, p.name.lower()))
 

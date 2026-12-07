@@ -29,6 +29,7 @@ import gamecheck
 import health
 import hwcheck
 import installer
+import lastuse
 import gamemode
 import mem
 import memtrim
@@ -37,7 +38,6 @@ import risk
 import settings
 import startup
 import netopt
-import svcopt
 import system
 import thermal
 import tweaks
@@ -91,9 +91,11 @@ class Api:
         self._sec_open, self._quitting, self._blink = False, False, False
         self._overlay, self._ov_visible, self._ov_last = None, False, None
         self._tray, self._bg_stop, self._update = None, threading.Event(), None
+        self._upd_path, self._upd_busy, self._upd_applied = None, False, False   # atualização automática (_auto_update)
         self._freezer = mem.Freezer()                         # descongela o que um fechamento à força deixou parado
         self._gm = gamemode.GameMode(self._freezer, lambda: self._prefs, lambda: settings.save(self._prefs), self._emit)
-        self._usage = usage.Observer(self._gm.current_game)   # observa o uso do PC só se o usuário ligou (usage_on)
+        self._usage = usage.Observer(self._gm.current_game,  # observa o uso do PC só se o usuário ligou (usage_on)
+                                     thermal.QuickTemp(self._sensor).read)   # e a temperatura junto (CPU e GPU)
         if self._prefs.get("usage_on") is True:
             self._usage.start()
         threading.Thread(target=self._guard_loop, daemon=True).start()
@@ -571,6 +573,9 @@ class Api:
             self._sensor.stop()
             if self._tray:
                 self._tray.stop()
+            if self._upd_path and not self._upd_applied and self._auto_on():
+                self._upd_applied = True
+                updater.apply(self._upd_path, restart=False)   # já baixada: troca o .exe ao sair, sem reabrir
         finally:
             netopt.netmon_stop()                   # medidor de rede por app (netmon.py), se estiver ligado
             self._bg_stop.set()
@@ -596,17 +601,9 @@ class Api:
             pass
 
     def autostart_get(self):
-        """Abrir com o Windows (entrada em HKCU\\...\\Run, feita pela instalação). Só vale na cópia instalada: o atalho aponta para ela."""
+        """Abrir com o Windows (HKCU\\...\\Run): sempre ligado na cópia instalada (installer.ensure_autostart na abertura).
+        Não tem mais botão para desligar."""
         return {"available": installer.is_installed_copy(), "on": installer.autostart_on()}
-
-    def autostart_set(self, on):
-        if not installer.is_installed_copy():
-            return {"ok": False}
-        ok = installer.autostart_set(bool(on))
-        if ok:
-            self._prefs["autostart"] = bool(on)               # a pessoa escolheu: uma atualização do app não liga de novo sozinha
-            settings.save(self._prefs)
-        return {"ok": ok}
 
     def bg_get(self):
         return {"on": bool(self._prefs.get("background")), "minutes": int(self._prefs.get("scan_minutes", 60))}
@@ -686,9 +683,58 @@ class Api:
         if not up:
             return {"found": False, "version": VERSION}
         self._update = up
+        auto = self._auto_on() and updater.can_self_update()
         self._emit("update:available", {"version": up.version, "size": up.size, "notes": up.notes[:600],
-                                         "can_self": updater.can_self_update()})
+                                         "can_self": updater.can_self_update(), "auto": auto,
+                                         "ready": self._upd_path is not None})
+        if auto:
+            self._auto_update(up)
         return {"found": True, "version": up.version}
+
+    # Atualização automática (ligada por padrão; desliga em Configurações). Baixa em segundo plano com a thread em
+    # modo "background" do Windows e freia pela carga do PC (updater.pace). Instala só com a janela fora de uso
+    # (fechada na bandeja ou minimizada) e o PC sem carga pesada; ou na saída, sem reabrir.
+    def _auto_on(self):
+        return self._prefs.get("auto_update", True) is not False
+
+    def update_auto_get(self):
+        return {"on": self._auto_on(), "can": updater.can_self_update()}
+
+    def update_auto_set(self, on):
+        self._prefs["auto_update"] = bool(on)
+        settings.save(self._prefs)
+        if on and self._update is not None and updater.can_self_update():
+            self._auto_update(self._update)
+        return {"ok": True}
+
+    def _window_in_use(self):
+        return bool(self._frame and self._frame.in_use())
+
+    def _auto_update(self, up):
+        if self._upd_busy:
+            return
+        self._upd_busy = True
+
+        def work():
+            bk.low_priority()
+            try:
+                if self._upd_path is None:
+                    self._upd_path = updater.download(up, None, updater.pace)
+                    self._emit("update:ready", {"version": up.version})
+                while not self._quitting and self._auto_on():
+                    if not self._window_in_use() and updater.load() < 2:
+                        updater.apply(self._upd_path, installer.AUTOSTART_ARG)   # volta escondido, perto do relógio
+                        self._upd_applied = True
+                        time.sleep(0.8)
+                        self.quit()
+                        return
+                    time.sleep(60)
+            except Exception:
+                pass
+            finally:
+                self._upd_busy = False
+
+        threading.Thread(target=work, daemon=True).start()
 
     def update_apply(self):
         up = self._update
@@ -701,7 +747,8 @@ class Api:
         def work():
             tick = self._throttled("update:progress", 0.15)
             try:
-                path = updater.download(up, lambda f: tick({"frac": f}))
+                path = self._upd_path or updater.download(up, lambda f: tick({"frac": f}))
+                self._upd_applied = True
                 updater.apply(path)
             except Exception as e:
                 self._emit("update:failed", str(e))
@@ -1121,11 +1168,36 @@ class Api:
     def mem_groups(self):
         return self.mem_scan()
 
+    def mem_alternatives(self):
+        """Memória > Trocar por mais leves: programas do catálogo (alternatives.json) abertos agora ou vistos no histórico
+        de uso, com a RAM e as alternativas. Não depende das recomendações estarem prontas."""
+        cat = recs.load_catalog()
+        live = usage.read_now(self._gm.current_game, cpu=False)["apps"]
+        hist = usage.stats(self._usage.data(), time.time(), 30)["apps"] if self._prefs.get("usage_on") is True else {}
+        installed = set()
+        try:
+            for p in bk.list_programs():                      # o .exe do ícone costuma ser o programa principal
+                ex = lastuse._icon_exe(p.icon)
+                if ex:
+                    installed.add(os.path.basename(ex).lower())
+        except Exception:
+            pass
+        out = []
+        for exe, c in cat.items():
+            alts = c.get("alts") or []
+            if not alts or (exe not in live and exe not in hist and exe not in installed):
+                continue
+            run = exe in live
+            ram = live[exe]["ram_mb"] if run else ((hist.get(exe) or {}).get("ram_avg") or 0)
+            out.append({"id": "mem:" + exe, "exe": exe, "name": c.get("name") or recs.nice(exe), "ram_mb": round(ram),
+                        "running": run, "note": c.get("note") or "", "alts": alts})
+        out.sort(key=lambda x: (not x["running"], -x["ram_mb"]))
+        return out
+
     def mem_deep(self):
-        """Mais lento (PowerShell): arquivo de paginação e o que versões antigas mudaram. Responde no evento mem:deep."""
+        """Mais lento (PowerShell): arquivo de paginação. Responde no evento mem:deep."""
         def work():
-            self._emit("mem:deep", {"pagefile": mem.pagefile_info(),
-                                    "legacy": {"svchost": mem.svchost_changed(), "services": svcopt.disabled_by_app()}})
+            self._emit("mem:deep", {"pagefile": mem.pagefile_info()})
 
         self._thread(work)
 
@@ -1254,7 +1326,7 @@ class Api:
         """Ação de uma recomendação. rid = "tipo:programa.exe". action: close, startup_off, startup_on, dismiss, never, unnever, seen."""
         kind, _, exe = str(rid).partition(":")
         exe = exe.lower()
-        if not exe or kind not in ("heavy", "startup", "forgotten", "procs"):
+        if not exe or kind not in ("heavy", "startup", "forgotten", "procs", "hot"):
             return {"ok": False, "msg": "Dica desconhecida."}
         now = time.time()
         try:
@@ -1300,19 +1372,6 @@ class Api:
             return denied
         ok, msg = mem.pagefile_auto()
         return {"ok": ok, "msg": msg}
-
-    def mem_legacy_undo(self):
-        """Desfaz o que versões antigas mudavam e saiu do app: SvcHost e serviços desligados."""
-        denied = self._need_admin()
-        if denied:
-            return denied
-        msgs = []
-        if mem.svchost_changed():
-            msgs.append(mem.svchost_reset()[1])
-        done, total = svcopt.restore_all()
-        if total:
-            msgs.append(f"{done} de {total} serviços voltaram ao que eram.")
-        return {"ok": True, "msg": " ".join(msgs) or "Nada para desfazer."}
 
     # --------------------------------------------------------------- limpeza
     def clean_list(self):
@@ -1574,9 +1633,34 @@ class Api:
     def progs_scan(self):
         def work():
             progs = bk.list_programs()
-            self._progs = {str(i): p for i, p in enumerate(progs)}
+            self._progs = {k: v for k, v in self._progs.items() if k.startswith("u")}   # mantém os da aba Sem uso
+            self._progs.update({str(i): p for i, p in enumerate(progs)})
             self._emit("progs:list", [{"id": str(i), "name": p.name, "publisher": p.publisher, "size": p.size, "suspect": p.suspect}
                                       for i, p in enumerate(progs)])
+
+        self._thread(work)
+
+    def progs_idle_scan(self):
+        """Apps > Sem uso: programas instalados que você não abre há muito tempo (lastuse.py). Responde em idle:list (dono: aba idleapps)."""
+        def work():
+            bk.low_priority()
+            progs = bk.list_programs()
+            lf = self._usage.data().get("last_focus") or {}
+            r = lastuse.scan(progs, lf)
+            rows = []
+            for it in r["items"]:
+                days, inst = it["days"], it["installed_days"]
+                if days is not None and days < lastuse.IDLE_DAYS:
+                    continue
+                if days is None and inst is not None and inst < lastuse.IDLE_DAYS:
+                    continue                                   # instalado há pouco e ainda não vi abrir: cedo para dizer
+                p = progs[it["i"]]
+                pid = f"u{it['i']}"
+                self._progs[pid] = p                           # prog_uninstall usa o mesmo mapa da aba Programas instalados
+                rows.append({"id": pid, "name": p.name, "publisher": p.publisher, "size": p.size, "days": days, "installed_days": inst})
+            rows.sort(key=lambda x: (x["days"] is None, -(x["days"] or 0), -x["size"]))
+            self._emit("idle:list", {"items": rows, "prefetch": r["prefetch"], "limit": lastuse.IDLE_DAYS,
+                                      "observing": self._prefs.get("usage_on") is True})
 
         self._thread(work)
 

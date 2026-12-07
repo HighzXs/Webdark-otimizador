@@ -490,7 +490,7 @@ Pages.settings = {
           <div class="panel tw-list"><div class="tw-row"><div><div class="nm">Ponto de restauração</div>
             <div class="ds">Uma cópia das configurações do Windows para voltar se algo der errado. O WebDark já cria um sozinho antes do primeiro ajuste de sistema. Precisa de administrador.</div></div>
             <button class="ghost sm" id="restore">Criar agora</button></div></div></section>
-        <section class="tw-grp"><div class="tw-lab"><b>Aparência</b><div class="sum">A cor de destaque aparece no que é dado: interruptor ligado, barras e contagens.</div></div>
+        <section class="tw-grp"><div class="tw-lab"><b>Aparência</b><div class="sum">A cor de destaque tinge a interface toda: fundos, menu, botões, abas e barras.</div></div>
           <div class="panel tw-list">
             <div class="tw-row"><div><div class="nm">Cor de destaque</div><div class="ds">Escolha uma ou use o seletor para qualquer cor.</div>
               <div class="swatches" style="margin-top:12px" id="sw">${accents.map((c) => `<i style="background:${c}" data-c="${c}" title="${c}"></i>`).join("")}

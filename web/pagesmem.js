@@ -1,7 +1,7 @@
 // Tela Memória (aba de Velocidade): RAM agora, quanto pesam os programas em segundo plano (o congelar e o aliviar
-// ficam no Modo game), arquivo de paginação e o desfazer do que versões antigas mudavam (SvcHost e serviços).
+// ficam no Modo game), programas que dá para trocar por versões mais leves e o arquivo de paginação.
 Pages.memuse = (() => {
-  const S = { ram: null, groups: [], deep: null, loading: false, timer: null };
+  const S = { ram: null, groups: [], deep: null, loading: false, timer: null, alts: null, open: new Set(), how: new Set() };
   const alive = () => current === "mem";
   const isAdmin = () => !!(window.INFO && window.INFO.admin);
   const ok = (r) => { if (r && r.ok === false) { toast("" + r.msg); return false; } return true; };
@@ -63,23 +63,41 @@ Pages.memuse = (() => {
     if (pa) pa.onclick = async () => { const r = await act(() => api.mem_pagefile_auto()); if (ok(r)) { toast("" + r.msg); api.mem_deep(); } };
   }
 
-  // ------------------------------------------------- desfazer o que versões antigas mudavam
-  // SvcHost e "serviços que dá pra desligar" saíram do app (não davam desempenho). Quem usou volta ao padrão aqui.
-  function paintLegacy() {
-    const box = $("#m-legacy"), lg = S.deep && S.deep.legacy;
+  // ------------------------------------------------- trocar por versões mais leves (catálogo alternatives.json)
+  // Mostra na hora o que está aberto, instalado ou no histórico de uso, sem esperar as recomendações do Início.
+  function paintAlts() {
+    const box = $("#m-alt");
     if (!box) return;
-    const items = !lg ? [] : [].concat(lg.svchost ? ["Agrupamento de serviços (SvcHost) fora do padrão"] : [],
-      lg.services.map((s) => `Serviço desligado: ${esc(s.title)} (era ${esc(s.was)})`));
-    box.hidden = !items.length;
-    if (!items.length) return;
-    box.innerHTML = `<h2>Desfazer ajustes antigos</h2><div class="card" style="padding:14px 18px">
-      <div class="muted">Versões antigas do WebDark mudavam isto. Esses ajustes saíram porque não deixam o PC mais rápido e podem tirar recursos do Windows. Recomendo voltar ao padrão.</div>
-      <ul class="muted" style="margin:8px 0 0 18px">${items.map((t) => `<li>${t}</li>`).join("")}</ul>
-      <div class="tools" style="margin-top:10px"><button class="btn" id="m-undo">Voltar ao padrão${adminTag()}</button></div></div>`;
-    $("#m-undo").onclick = async () => { const r = await act(() => api.mem_legacy_undo()); if (ok(r)) { toast("" + r.msg); api.mem_deep(); } };
+    const L = S.alts;
+    if (!L) { box.innerHTML = '<div class="muted">Procurando programas que têm versão mais leve…</div>'; return; }
+    if (!L.length) { box.innerHTML = '<div class="muted">Nenhum programa seu tem uma alternativa mais leve no catálogo do WebDark.</div>'; return; }
+    box.innerHTML = `<div class="muted" style="margin-bottom:6px">Programas seus que têm opção que gasta menos RAM. O WebDark só abre o site oficial de cada uma, nunca baixa nem instala nada.</div>` +
+      L.map((r) => {
+        const open = S.open.has(r.id);
+        const ram = r.running ? `<span class="rc-ram">~${fmt(r.ram_mb * 1048576)} agora</span>` : r.ram_mb ? `<span class="rc-ram">~${fmt(r.ram_mb * 1048576)} em média</span>` : `<span class="rc-ram">instalado</span>`;
+        return `<div class="rc-row" data-id="${esc(r.id)}"><div class="rc-main"><div class="rc-t"><b>${esc(r.name)}</b>${ram}</div>
+          ${r.note ? `<div class="rc-tip">${esc(r.note)}</div>` : ""}</div>
+          <div class="rc-act"><button class="ghost sm" data-a="alt" aria-expanded="${open}">${open ? "Esconder" : r.alts.length > 1 ? `Ver ${r.alts.length} alternativas` : "Ver alternativa"}</button></div>
+          ${open && window.rcAltHtml ? window.rcAltHtml(r, S.how) : ""}</div>`;
+      }).join("");
   }
 
-  on("mem:deep", (d) => { S.deep = d; paintPf(); paintLegacy(); });
+  async function onAlt(e) {
+    const b = e.target.closest("[data-a]"), row = b && b.closest(".rc-row");
+    if (!row) return;
+    const id = row.dataset.id, r = (S.alts || []).find((x) => x.id === id);
+    if (!r) return;
+    const a = b.dataset.a;
+    if (a === "alt") { S.open.has(id) ? S.open.delete(id) : S.open.add(id); return paintAlts(); }
+    if (a === "how") { const k = id + "#" + b.dataset.i; S.how.has(k) ? S.how.delete(k) : S.how.add(k); return paintAlts(); }
+    if (a === "open" && !await api.rec_open_alt(r.exe, +b.dataset.i)) toast("Não consegui abrir o site.");
+  }
+
+  async function loadAlts() {
+    try { const l = await api.mem_alternatives(); if (alive()) { S.alts = l || []; paintAlts(); } } catch (e) { console.error(e); }
+  }
+
+  on("mem:deep", (d) => { S.deep = d; paintPf(); });
 
   // ----------------------------------------------------------------------------- tela
   async function load() {
@@ -93,6 +111,7 @@ Pages.memuse = (() => {
     for (const paint of [paintRam, paintApps]) {
       try { paint(); } catch (e) { console.error(paint.name, e); }
     }
+    loadAlts();
     api.mem_deep();
   }
 
@@ -101,9 +120,11 @@ Pages.memuse = (() => {
       el.innerHTML = head("Memória", "Veja o uso da RAM, o que pesa nela e o arquivo de paginação. Tudo dá pra desfazer.") + `<div class="scroll">
         ${card("m-ram", "Memória agora", "")}
         <h2>Programas em segundo plano</h2><div class="card gm-memcard" id="m-apps"></div>
-        ${card("m-pf", "Arquivo de paginação", "")}
-        <div id="m-legacy" hidden></div></div>`;
-      paintRam(); paintApps(); paintPf(); paintLegacy();
+        ${card("m-alt", "Trocar por versões mais leves", "")}
+        ${card("m-pf", "Arquivo de paginação", "")}</div>`;
+      $("#m-alt").classList.add("rc");          // mesmo visual das dicas do Início (recs.css)
+      $("#m-alt").onclick = onAlt;
+      paintRam(); paintApps(); paintAlts(); paintPf();
     },
     show() {
       load();

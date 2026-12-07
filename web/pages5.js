@@ -186,13 +186,17 @@ on("confirm_close", async () => {
     orig.call(this, el);
     const bg = (await api.bg_get()) || { on: false, minutes: 60 };
     const au = (await api.autostart_get()) || { available: false, on: false };
+    const upd = (await api.update_auto_get()) || { on: true, can: false };
     const box = document.createElement("section");
     box.className = "tw-grp";
     box.innerHTML = `<div class="tw-lab"><b>Segundo plano</b><div class="sum">O que o WebDark faz com a janela fechada.</div></div>
       <div class="panel tw-list">
         <div class="tw-row"><div><div class="nm">Abrir com o Windows</div>
-          <div class="ds">${au.available ? "Ao ligar o PC, o WebDark sobe sozinho, escondido perto do relógio, sem abrir janela. Clique no ícone para abrir. Entra ligado na instalação; desligue aqui se não quiser." : "Disponível no WebDark instalado. Esta cópia não está instalada, então não dá para ligar daqui."}</div></div>
-          <div class="sw ${au.on ? "on" : ""}" id="s-au" role="switch" tabindex="0" aria-checked="${!!au.on}" aria-label="Abrir com o Windows" ${au.available ? "" : 'aria-disabled="true" style="opacity:.4;pointer-events:none"'}></div></div>
+          <div class="ds">${au.available ? "Sempre ligado. Ao ligar o PC, o WebDark sobe sozinho, escondido perto do relógio, sem abrir janela. Clique no ícone para abrir." : "Fica sempre ligado no WebDark instalado. Esta cópia não está instalada."}</div></div>
+          <span class="tag ${au.on ? "off" : "q"}">${au.on ? "Ligado" : au.available ? "Ligando…" : "Só instalado"}</span></div>
+        <div class="tw-row"><div><div class="nm">Atualizar sozinho</div>
+          <div class="ds">${upd.can ? "Procura versão nova de tempos em tempos. Se achar, baixa devagar em segundo plano (mais devagar ainda se o PC estiver ocupado) e instala quando a janela estiver fechada ou minimizada." : "Vale no WebDark em .exe. Esta cópia roda do código-fonte."}</div></div>
+          <div class="sw ${upd.on ? "on" : ""}" id="s-upd" role="switch" tabindex="0" aria-checked="${!!upd.on}" aria-label="Atualizar sozinho"></div></div>
         <div class="tw-row"><div><div class="nm">Fechar na bandeja e vigiar em silêncio</div>
           <div class="ds">Ao fechar a janela, o programa vai para a bandeja (perto do relógio). De tempos em tempos confere o PC com prioridade mínima e só avisa se achar algo importante. O vigia de temperatura continua funcionando. Para sair de vez: botão direito no ícone, “Sair de vez”.</div></div>
           <div class="sw ${bg.on ? "on" : ""}" id="s-bg" role="switch" tabindex="0" aria-checked="${!!bg.on}" aria-label="Fechar na bandeja"></div></div>
@@ -204,12 +208,11 @@ on("confirm_close", async () => {
       const on = $("#s-bg").classList.contains("on"), r = await api.bg_set(on, +$("#bgmin").value);
       if (!r.ok) { $("#s-bg").classList.remove("on"); toast("Não consegui criar o ícone da bandeja."); }
     };
-    $("#s-au").onclick = async () => {
-      const sw = $("#s-au"), want = !sw.classList.contains("on");
-      const r = await api.autostart_set(want);
-      if (!r || !r.ok) { toast("Não consegui mudar o “abrir com o Windows”."); return; }
+    $("#s-upd").onclick = async () => {
+      const sw = $("#s-upd"), want = !sw.classList.contains("on");
+      await api.update_auto_set(want);
       sw.classList.toggle("on", want); sw.setAttribute("aria-checked", want);
-      toast(want ? "O WebDark vai abrir escondido com o Windows." : "O WebDark não abre mais com o Windows.");
+      toast(want ? "Atualizações entram sozinhas, sem atrapalhar." : "Ok. Quando sair versão nova, aparece o aviso para você atualizar.");
     };
     $("#s-bg").onclick = () => { const sw = $("#s-bg"); sw.classList.toggle("on"); sw.setAttribute("aria-checked", sw.classList.contains("on")); save(); };
     $("#bgmin").onchange = save;
@@ -220,7 +223,7 @@ on("confirm_close", async () => {
 let UPDATE = null, UPD_HIDDEN = false, UPD_BUSY = false;
 async function updStart() {
   if (UPD_BUSY || !UPDATE) return;
-  if (UPDATE.can_self && !await confirmBox({ title: `Atualizar para a versão ${UPDATE.version}?`, body: `Vou baixar ${fmt(UPDATE.size)} e reiniciar o programa.\n\n${UPDATE.notes}`, ok: "Atualizar" })) return;
+  if (UPDATE.can_self && !await confirmBox({ title: `Atualizar para a versão ${UPDATE.version}?`, body: `${UPDATE.ready ? "Já baixei. Vou" : `Vou baixar ${fmt(UPDATE.size)} e`} reiniciar o programa.\n\n${UPDATE.notes}`, ok: "Atualizar" })) return;
   UPD_BUSY = true; busy(1); updBanner(); api.update_apply();
 }
 function updBanner() {
@@ -239,6 +242,7 @@ function updBanner() {
   if (!UPD_BUSY) $("#updlater").onclick = () => { UPD_HIDDEN = true; updBanner(); toast("Ok. O botão “Atualizar” continua na lateral."); };
 }
 $("#updside").onclick = updStart;
-on("update:available", (d) => { UPDATE = d; updBanner(); });
+on("update:available", (d) => { UPDATE = d; if (d.auto) UPD_HIDDEN = true; updBanner(); });   // automática: só o botão na lateral
+on("update:ready", (d) => { if (UPDATE) UPDATE.ready = true; updBanner(); toast(`Versão ${d.version} pronta. Instala sozinha quando você fechar ou minimizar a janela.`); });
 on("update:progress", (d) => { const t = $("#updtxt"); if (t) t.textContent = d.restart ? "Reiniciando…" : `Baixando… ${Math.round(d.frac * 100)}%`; });
 on("update:failed", (msg) => { UPD_BUSY = false; busy(-1); updBanner(); toast("Não consegui atualizar: " + msg); });

@@ -16,3 +16,5 @@ Não é um item de menu. Três pedaços em `web/pagesrecs.js`, todos em cima de 
 3. **Aviso no canto** (`#rc-pop`): `poll()` 90 s depois de abrir e a cada 15 min. Só mostra com a janela à vista, fora do Início e sem janela de confirmação aberta; o Python limita a 1 por dia (`pick_notify`). Some sozinho em 25 s. "Ver a dica" leva ao Início. `window.rcPollNow` existe só para teste.
 
 Api: `rec_state`, `rec_act(id, close|startup_off|startup_on|dismiss|never|unnever|seen)`, `rec_open_alt`, `usage_*`. Ver [[webapi.py]].
+
+- 1.4.6: dica `hot` (PC esquenta jogando) com botão **Ver a temperatura** (`data-a="thermal"` → `go("protect", "security")`). `altHtml` virou `window.rcAltHtml(r, howSet)` e também desenha as alternativas na Memória ([[Otimização]]).
