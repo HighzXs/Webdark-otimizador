@@ -1,6 +1,8 @@
 """Controle de clock da CPU pelo plano de energia ativo (powercfg)."""
 import re
 import subprocess
+import threading
+import time
 
 import backend as bk
 
@@ -101,8 +103,43 @@ def info():
         return "CPU", 0, 0
 
 
+_PDH = {"q": None, "c": None, "t": 0.0}
+_PDH_LOCK = threading.Lock()
+_PDH_PATHS = (r"\Processor Information(_Total)\Processor Frequency",
+              r"\Processor Information(_Total)\% Processor Performance",
+              r"\Processor Information(_Total)\% Processor Utility")
+
+
+def _live_pdh():
+    """Clock e uso pelos contadores do Windows (PDH), sem abrir PowerShell. A consulta fica aberta entre as
+    chamadas: os contadores de taxa usam a coleta anterior. Se ficou muito tempo parada, coleta duas vezes."""
+    import win32pdh
+    fmt = win32pdh.PDH_FMT_DOUBLE | 0x00008000         # PDH_FMT_NOCAP100: com turbo passa de 100%
+    with _PDH_LOCK:
+        if _PDH["q"] is None:
+            q = win32pdh.OpenQuery()
+            try:
+                cs = [win32pdh.AddEnglishCounter(q, p) for p in _PDH_PATHS]
+            except Exception:
+                win32pdh.CloseQuery(q)
+                raise
+            _PDH.update(q=q, c=cs, t=0.0)
+        now = time.monotonic()
+        if now - _PDH["t"] > 10:                       # primeira leitura ou consulta antiga: amostra de 0,3 s
+            win32pdh.CollectQueryData(_PDH["q"])
+            time.sleep(0.3)
+        win32pdh.CollectQueryData(_PDH["q"])
+        _PDH["t"] = now
+        base, perf, util = (float(win32pdh.GetFormattedCounterValue(c, fmt)[1]) for c in _PDH["c"])
+    return base * perf / 100.0, min(util, 100.0)
+
+
 def live():
-    """-> (clock real em MHz, uso da CPU em %) ou None."""
+    """-> (clock real em MHz, uso da CPU em %) ou None. Pelo PDH; se não der, pelo PowerShell (antes era sempre)."""
+    try:
+        return _live_pdh()
+    except Exception:
+        pass
     raw = bk.ps(
         "$p = Get-CimInstance Win32_PerfFormattedData_Counters_ProcessorInformation -Filter \"Name='_Total'\"; "
         "\"$($p.ProcessorFrequency)|$($p.PercentProcessorPerformance)|$($p.PercentProcessorUtility)\"",

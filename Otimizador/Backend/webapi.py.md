@@ -50,3 +50,4 @@ Arquivo grande (~1100 linhas): abra só a seção que interessa (busque o coment
 
 - Apps > Sem uso: `progs_idle_scan` → evento `idle:list` ([[Apps]], módulo `lastuse.py`). Ids `u<n>` no mesmo `_progs` da aba Programas instalados (`prog_uninstall`).
 - Histórico de uso com temperatura: `usage.Observer(..., thermal.QuickTemp(self._sensor).read)`. `rec_act` aceita o tipo `hot`.
+- Bandeja: a varredura de lixo automática (`_quiet_scan`, a cada `scan_minutes`) é pulada enquanto o Modo game detecta um jogo (2026-12-10).
