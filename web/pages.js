@@ -251,8 +251,8 @@ Pages.home = (() => {
   async function pullPing() {
     if (st.pinging || document.hidden) return;
     st.pinging = true;
-    const ms = await api.ping();
-    st.pinging = false;
+    let ms = null;
+    try { ms = await api.ping(); } catch (e) { ms = null; } finally { st.pinging = false; }   // um erro não pode travar o ping para sempre
     if (!$("#l-ping")) return;
     if (ms === null || ms === undefined) { $("#l-ping").textContent = "sem rede"; $("#l-ping-s").textContent = "Não consegui falar com a internet."; return; }
     sampleSpark("ping", ms);

@@ -114,6 +114,10 @@ input[type=color] { width: 36px; height: 30px; border: 1px solid var(--control);
 #toast.on { opacity: 1; transform: translate(-50%, 0); }
 .modal { position: fixed; inset: 0; background: rgba(0,0,0,.74); display: grid; place-items: center; z-index: 40; animation: fade .28s; }
 .modal[hidden] { display: none; }
+.modal.out { pointer-events: none; animation: fade-out .18s ease forwards; }
+.modal.out .dialog { animation: dialog-out .18s ease forwards; }
+@keyframes fade-out { to { opacity: 0; } }
+@keyframes dialog-out { to { opacity: 0; transform: translateY(4px) scale(.98); } }
 @keyframes fade { from { opacity: 0; } to { opacity: 1; } }
 .dialog { width: min(540px, 90vw); padding: 24px; background: var(--panel); border-radius: var(--radius); animation: in .34s var(--ease-soft); }
 .dialog h3 { margin: 0 0 10px; font-size: 18px; font-weight: 600; }
@@ -315,9 +319,9 @@ h2 { margin: 6px 0 0; }
 .rk.adm { color: var(--muted); background: transparent; border: 1px solid var(--line-2); }
 .sw.busy { opacity: .45; pointer-events: none; }
 .tw-empty { padding: 18px 20px; color: var(--muted); }
-.tw-skel { height: 64px; border-top: 1px solid var(--line-2); background: var(--panel); animation: skel 1.4s ease-in-out infinite alternate; }
+.tw-skel { height: 64px; border-top: 1px solid var(--line-2); background: var(--panel-2); animation: skel 1.4s ease-in-out infinite alternate; }
 .tw-skel:first-child { border-top: 0; }
-@keyframes skel { to { background: var(--panel-2); } }
+@keyframes skel { from { opacity: .45; } to { opacity: 1; } }   /* opacidade anima na placa de vídeo; cor de fundo repintava a cada quadro */
 .adminbar { display: flex; gap: 14px; align-items: center; padding: 12px 14px 12px 18px; border-radius: var(--radius); background: #2b2414; flex: none; }
 .adminbar .t { flex: 1; font-size: 13px; color: var(--soft); }
 .adminbar .t b { color: var(--text); font-weight: 600; }

@@ -34,7 +34,7 @@ body {
   font-family: var(--font); color: var(--text); overflow: hidden; user-select: none; font-size: 14px; line-height: 1.45;
   -webkit-font-smoothing: antialiased; font-variant-numeric: tabular-nums; background: var(--bg);
 }
-.app { position: relative; display: grid; grid-template-columns: calc(var(--dock-w) + var(--gap) * 2) minmax(0, 1fr); height: 100vh; transition: grid-template-columns .34s var(--ease-soft); }
+.app { position: relative; display: grid; grid-template-columns: calc(var(--dock-w) + var(--gap) * 2) minmax(0, 1fr); height: 100vh; }   /* fixar o menu: a coluna muda de uma vez e a .stage desliza (dockSetup em core.js) */
 .app.pinned { grid-template-columns: calc(var(--dock-open) + var(--gap) * 2) minmax(0, 1fr); }
 
 /* ---- dock: placa mais clara, solta das bordas. Fechado mostra só os ícones; aberto (passar o mouse) cobre a tela com os nomes. */
@@ -42,6 +42,7 @@ body {
   position: absolute; z-index: 36; left: var(--gap); top: var(--gap); bottom: var(--gap); width: var(--dock-w);
   display: flex; flex-direction: column; min-height: 0; padding: 12px 10px 12px; background: var(--dock); border-radius: 18px;
   overflow: hidden; transition: width .34s var(--ease-soft);
+  contain: layout paint style;          /* abrir e fechar refaz só o dock, não a janela */
 }
 .dock.open, .pinned .dock { width: var(--dock-open); }
 .dock .lbl { white-space: nowrap; opacity: 0; transform: translateX(-6px); transition: opacity .16s, transform .34s var(--ease-soft); pointer-events: none; }
