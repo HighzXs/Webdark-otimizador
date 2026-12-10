@@ -316,8 +316,14 @@ def _app_caches():
             pats.append(os.path.join(lo, sub))
     steam = _steam_path()
     if steam:
-        pats += [os.path.join(steam, r"steamapps\shadercache"), os.path.join(steam, r"appcache\httpcache")]
+        # steamapps\shadercache fica de fora: é o item "shaders", desmarcado (apagar faz o jogo engasgar recompilando)
+        pats.append(os.path.join(steam, r"appcache\httpcache"))
     return _expand(pats)
+
+
+def _steam_shaders():
+    steam = _steam_path()
+    return _expand([os.path.join(steam, r"steamapps\shadercache")]) if steam else []
 
 
 @dataclass
@@ -356,6 +362,10 @@ def make_cleaners():
         Cleaner("appcache", "Cache de apps (Discord, Spotify, Steam, Teams, VS Code, Adobe)",
                 "Só cache, não apaga contas nem músicas baixadas. Feche esses apps antes.",
                 getter=_app_caches),
+        Cleaner("shaders", "Cache de shaders dos jogos (Steam)",
+                "Shaders já compilados dos jogos da Steam. Depois de apagar, os jogos recompilam tudo e engasgam nas "
+                "primeiras partidas. Só vale para liberar espaço de jogos que você já desinstalou.",
+                default=False, getter=_steam_shaders),
         Cleaner("thumbs", "Miniaturas e ícones em cache",
                 "O Windows recria sozinho, mas as pastas com fotos abrem mais devagar até isso acontecer.",
                 default=False, getter=lambda: _expand([
@@ -368,12 +378,17 @@ def make_cleaners():
         Cleaner("do", "Cache de entrega do Windows (Delivery Optimization)",
                 "Cache de atualizações compartilhadas. Precisa de administrador.", admin=True,
                 getter=lambda: _expand([os.path.join(win, r"ServiceProfiles\NetworkService\AppData\Local\Microsoft\Windows\DeliveryOptimization\Cache")])),
-        Cleaner("wer", "Relatórios de erro e dumps de travamento",
-                "Arquivos de diagnóstico que o Windows guarda quando algo trava.",
+        Cleaner("wer", "Relatórios de erro dos programas",
+                "Arquivos de diagnóstico que o Windows guarda quando um programa trava.",
                 getter=lambda: _expand([
                     os.path.join(local, r"Microsoft\Windows\WER"),
                     os.path.join(_env("ProgramData"), r"Microsoft\Windows\WER"),
                     os.path.join(local, "CrashDumps"),
+                ])),
+        Cleaner("bsod", "Dumps de tela azul",
+                "MEMORY.DMP e minidumps: a única pista do que causou uma tela azul. Apague só se o PC está estável. "
+                "Precisa de administrador.", default=False, admin=True,
+                getter=lambda: _expand([
                     os.path.join(win, "Minidump"),
                     os.path.join(win, "MEMORY.DMP"),
                 ])),
@@ -896,12 +911,20 @@ def history_total():
 
 # ---------------------------------------------------- ponto de restauração
 def create_restore_point(desc="Faxina Várzea"):
-    """-> (ok, mensagem). Precisa de administrador."""
+    """-> (ok, mensagem). Precisa de administrador.
+    O Windows só cria um ponto por dia (SystemRestorePointCreationFrequency, padrão 1440 min): sem isso o "ponto de antes"
+    podia ser de ontem. Zera esse valor só durante o Checkpoint-Computer e devolve o que estava (ou apaga, se não havia)."""
+    k = r"HKLM:\SOFTWARE\Microsoft\Windows NT\CurrentVersion\SystemRestore"
     script = (
+        f"$k = '{k}'; $n = 'SystemRestorePointCreationFrequency'; "
+        "$old = (Get-ItemProperty -Path $k -Name $n -ErrorAction SilentlyContinue).$n; "
         "try { Enable-ComputerRestore -Drive 'C:\\' -ErrorAction SilentlyContinue; "
+        "New-ItemProperty -Path $k -Name $n -Value 0 -PropertyType DWord -Force -ErrorAction SilentlyContinue | Out-Null; "
         f"Checkpoint-Computer -Description '{desc}' -RestorePointType MODIFY_SETTINGS "
         "-ErrorAction Stop -WarningVariable w -WarningAction SilentlyContinue; "
-        "if ($w) { 'WARN|' + ($w -join ' ') } else { 'OK' } } catch { 'FAIL|' + $_.Exception.Message }"
+        "if ($w) { 'WARN|' + ($w -join ' ') } else { 'OK' } } catch { 'FAIL|' + $_.Exception.Message } "
+        "finally { if ($null -eq $old) { Remove-ItemProperty -Path $k -Name $n -ErrorAction SilentlyContinue } "
+        "else { Set-ItemProperty -Path $k -Name $n -Value $old -ErrorAction SilentlyContinue } }"
     )
     out = ps(script, timeout=240).strip()
     if out == "OK":

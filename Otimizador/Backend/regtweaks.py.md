@@ -9,7 +9,8 @@ arquivo: regtweaks.py
 - `screen`: aba da tela nova (`fps`, `input`, `system`, `mem`, `net`, `storage`, `privacy`); `group`: bloco dentro da aba.
 - `risk`: `""`, `"medio"` ou `"alto"`. `warning_text` começa com a linha `RISCO ALTO.` ou `RISCO MÉDIO.`.
 - `only_if`: função `() -> bool`; `False` = o ajuste nem entra na varredura (`mem_compress` só com 16 GB de RAM ou mais).
-- `reboot`, `hdd_warning`, `legacy` como antes.
+- `auto_if`: função `() -> bool`; `False` = o ajuste não entra nas ações em lote ("Otimizar tudo" e "Aplicar os sem risco"), mas aparece para ligar à mão. `mpo` (nunca), `paging_exec` (só 16 GB+), `ntfsmem` (só acima de 4 GB). A Api manda `auto` em cada item da varredura (`Api._auto_ok`, que também tira os de bateria em notebook).
+- `reboot`, `hdd_warning`, `legacy` como antes. Legados desde 2026-12-10: `input_queue` (gravava 20, o padrão é 100: diminuía a fila) e `perf_counters` (quebrava o vigia e o clock do app). Só aparecem aplicados, para desfazer.
 
 | Aba (`screen`) | Ajustes |
 |---|---|

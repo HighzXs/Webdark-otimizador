@@ -16,7 +16,7 @@ arquivo: system.py
 ## SysTweak
 Campos novos: `group` (padrão "Serviços"), `screen` (aba da tela nova), `risk` (`""`, `"medio"`, `"alto"`), `reboot`. `legacy=True` = saiu do app, só aparece aplicado para desfazer (hoje nenhum).
 
-17 ajustes: telemetry (só DiagTrack), wappush, sysmain (mem), wsearch (risco alto), remote_reg, wer, spooler (risco alto), fax, retaildemo, maps, geo, scard, dusm, netbios (lmhosts), fileshare (LanmanServer), edge_update, xbox_demand (fps, não mexe no XboxGipSvc).
+15 ajustes: telemetry (só DiagTrack), wappush, sysmain (mem), wsearch (risco alto), remote_reg, wer, spooler (risco alto), fax, retaildemo, maps, geo, dusm, netbios (lmhosts), fileshare (LanmanServer), edge_update. `scard` e `xbox_demand` saíram em 2026-12-10: ligar e desligar gravavam o mesmo `Manual`, que já é o padrão do Windows.
 
 `apply_tweak(t, on)`: ao aplicar guarda o tipo de início de cada serviço em `%APPDATA%\FaxinaVarzea\services.json` (o mesmo do [[svcopt.py]]: `start` e `delayed`), só se ainda não estiver guardado e o modo atual não for um dos `on_ok`. Ao desfazer volta ao guardado (inclusive automático atrasado, `sc config ... start= delayed-auto`) e só usa `off_modes` se não houver nada guardado. Serviço que não existe no Windows é pulado. Quem "desfaz tudo" por [[svcopt.py]] (`restore_all`) também restaura esses.
 

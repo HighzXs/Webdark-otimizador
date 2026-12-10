@@ -31,7 +31,7 @@ Pages.home = (() => {
     });
   }
   // o que o "Otimizar tudo" ligaria agora (mesma regra do Python: sem risco, existe no PC, desligado)
-  const pending = () => AREAS.flatMap(([id]) => TW.items(id)).filter((t) => !t.risk && t.available && !t.on);
+  const pending = () => AREAS.flatMap(([id]) => TW.items(id)).filter((t) => !t.risk && t.auto !== false && t.available && !t.on);
 
   // ---- radar: um eixo por área, anéis de 25 em 25
   function radar(sc, scanning = false) {

@@ -11,3 +11,4 @@ Ajustes de desempenho/privacidade em HKCU (sem admin, reversíveis). `class Twea
 - Explorer: `ext`, `endtask`, `hidden`, `scrollbars` (grupo "Explorer e barra de tarefas").
 
 Para criar um ajuste novo: adicione um `Tweak` em `make_tweaks` com `screen` e `group`. Ajustes que precisam de admin ficam em [[regtweaks.py]] e [[system.py]].
+- `bg` (apps em segundo plano) passou a `risk="medio"` em 2026-12-10: corta notificações de apps da Store, então saiu do "Otimizar tudo".

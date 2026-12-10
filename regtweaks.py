@@ -40,6 +40,7 @@ class RegTweak:
     screen: str = ""                           # aba da interface: fps, input, system, mem, net, storage, privacy
     risk: str = ""                             # "", "medio" ou "alto" (a interface mostra a etiqueta e o aviso começa por ela)
     only_if: object = None                     # () -> bool; False = o ajuste nem aparece na varredura
+    auto_if: object = None                     # () -> bool; False = o "Otimizar tudo" pula (continua aparecendo para ligar à mão)
 
 
 # --------------------------------------------------------------------------- registro
@@ -651,6 +652,15 @@ def _p2p_set(on):
     return netopt.delivery_set(p2p_off=bool(on))
 
 
+def _ram_gb():
+    import psutil
+    return psutil.virtual_memory().total / 1024 ** 3
+
+
+def _never():
+    return False
+
+
 def _ram_enough():
     import psutil
     return psutil.virtual_memory().total >= 15.5 * 1024 ** 3
@@ -780,7 +790,8 @@ REG_TWEAKS = [
              "Resolve tremidas, tela preta e piscadas em alguns jogos e drivers de vídeo.",
              "Grava OverlayTestMode=5 em HKLM\\SOFTWARE\\Microsoft\\Windows\\Dwm.",
              "Pode aumentar um pouco o uso da GPU ao tocar vídeo. Só vale se você tem esses sintomas. Precisa reiniciar o PC.",
-             [(HKLM, r"SOFTWARE\Microsoft\Windows\Dwm", "OverlayTestMode", DWORD, 5, None)], reboot=True, screen="fps"),
+             [(HKLM, r"SOFTWARE\Microsoft\Windows\Dwm", "OverlayTestMode", DWORD, 5, None)], reboot=True, screen="fps",
+             auto_if=_never),                  # só para quem tem os sintomas: nunca no "Otimizar tudo"
     RegTweak("gpu_msi", _GPU, "Interrupções por mensagem (MSI) na placa de vídeo",
              "A placa de vídeo avisa a CPU de um jeito mais moderno e leve, o que pode reduzir engasgos.",
              "Grava MSISupported=1 em Interrupt Management\\MessageSignaledInterruptProperties de cada placa de vídeo PCI "
@@ -805,7 +816,8 @@ REG_TWEAKS = [
              "O Windows guarda mais informação das pastas na RAM. Ajuda em disco com muitos arquivos.",
              "Roda: fsutil behavior set memoryusage 2.",
              "Usa um pouco mais de memória do sistema. Em PC com 4 GB de RAM ou menos, não compensa.",
-             getter=_memusage_get, setter=_memusage_set, reboot=True, screen="storage"),
+             getter=_memusage_get, setter=_memusage_set, reboot=True, screen="storage",
+             auto_if=lambda: _ram_gb() > 4.5),
     RegTweak("prefetch", _STO, "Desativar o Prefetch",
              "O Windows deixa de gravar o histórico de programas abertos para carregá-los mais rápido da próxima vez.",
              "Grava EnablePrefetcher=0 em HKLM\\SYSTEM\\CurrentControlSet\\Control\\Session Manager\\Memory Management\\PrefetchParameters.",
@@ -825,7 +837,8 @@ REG_TWEAKS = [
              "O Windows deixa de mandar o próprio núcleo e os drivers para o arquivo de paginação.",
              "Grava DisablePagingExecutive=1 em HKLM\\SYSTEM\\CurrentControlSet\\Control\\Session Manager\\Memory Management.",
              "Usa um pouco mais de RAM fixa. Só vale em PC com bastante memória (16 GB ou mais). Precisa reiniciar o PC.",
-             [(HKLM, MEMMAN, "DisablePagingExecutive", DWORD, 1, 0)], reboot=True, screen="mem"),
+             [(HKLM, MEMMAN, "DisablePagingExecutive", DWORD, 1, 0)], reboot=True, screen="mem",
+             auto_if=_ram_enough),
     RegTweak("mem_compress", "Memória", "Desativar a compressão de memória",
              "O Windows deixa de comprimir a memória quase cheia. Gasta menos CPU em PC com RAM sobrando.",
              "Roda: Disable-MMAgent -MemoryCompression.",
@@ -890,14 +903,16 @@ REG_TWEAKS = [
              "Se o PC não tem essa ordem (o normal), nada muda e este ajuste já aparece como aplicado. Mexe nas opções de boot "
              "do Windows. Precisa reiniciar o PC.",
              getter=_hpet_get, setter=_hpet_set, reboot=True, screen="input", risk="medio"),
-    RegTweak("input_queue", "Mouse e teclado", "Aumentar a fila de dados do mouse e do teclado",
-             "Aumenta o espaço onde o Windows guarda os movimentos do mouse e as teclas antes de processá-los.",
+    RegTweak("input_queue", "Mouse e teclado", "Fila de dados do mouse e do teclado em 20 (ajuste antigo)",
+             "Ajuste antigo que diminuía a fila do mouse e do teclado (o padrão do Windows é 100). Desligue para voltar ao padrão.",
              "Grava MouseDataQueueSize=20 em Services\\mouclass\\Parameters e KeyboardDataQueueSize=20 em Services\\kbdclass\\Parameters (HKLM).",
              "O ganho é pequeno. Se o mouse ou o teclado se comportarem de forma estranha depois, desfaça (apaga os dois valores). "
              "Precisa reiniciar o PC.",
              [(HKLM, r"SYSTEM\CurrentControlSet\Services\mouclass\Parameters", "MouseDataQueueSize", DWORD, 20, None),
               (HKLM, r"SYSTEM\CurrentControlSet\Services\kbdclass\Parameters", "KeyboardDataQueueSize", DWORD, 20, None)],
-             reboot=True, screen="input", risk="medio"),
+             # legacy: o padrão do Windows é 100, então gravar 20 DIMINUI a fila (mouse de 1000 Hz pode perder
+             # movimentos). Só aparece para quem já ligou, para desfazer.
+             reboot=True, screen="input", risk="medio", legacy=True),
     # ---- Energia
     RegTweak("usb_suspend", "Energia", "Desativar suspensão seletiva de USB",
              "O Windows deixa de 'adormecer' portas USB paradas. Evita mouse e teclado atrasando para acordar.",
@@ -959,7 +974,8 @@ REG_TWEAKS = [
              "No próprio WebDark, o vigia de temperatura e a leitura do clock da CPU usam esses contadores e param de funcionar. "
              "O ganho de desempenho é mínimo. Precisa reiniciar o PC.",
              [(HKLM, _PERF.format(s), "Disable Performance Counters", DWORD, 1, None)
-              for s in ("PerfDisk", "PerfNet", "PerfOS", "PerfProc")], reboot=True, screen="system", risk="alto"),
+              for s in ("PerfDisk", "PerfNet", "PerfOS", "PerfProc")], reboot=True, screen="system", risk="alto",
+             legacy=True),                     # quebra o vigia e o clock do próprio app: só aparece para desfazer
 ]
 
 

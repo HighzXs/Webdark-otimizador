@@ -19,3 +19,4 @@ Grupo montado em `web/pages6.js`. Abas:
 - Cancelamento: `Api._cancels[...]` (`dirs`, `dups`, `dl`, `files`).
 - Apagar só o que o escaneamento achou (`Api._found`), sempre para a lixeira.
 - Helpers JS de pages3.js: `driveOptions`, `riskPill`.
+- Desde 2026-12-10: `steamapps\shadercache` saiu do item "Cache de apps" e virou o item `shaders` (desmarcado: apagar faz os jogos recompilarem e engasgarem). `MEMORY.DMP` e `Minidump` saíram de `wer` e viraram o item `bsod` (desmarcado, admin: é a pista de uma tela azul).

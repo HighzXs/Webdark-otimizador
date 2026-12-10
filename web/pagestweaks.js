@@ -89,7 +89,7 @@ const TW = (() => {
   // um ajuste sem risco); senão o primeiro
   function pickSel(gs) {
     const has = (g) => g && gs.some((x) => x.name === g);
-    const safePend = (g) => g.items.some((t) => t.available && !t.on && !t.risk);
+    const safePend = (g) => g.items.some((t) => t.available && !t.on && !t.risk && t.auto !== false);
     if (!has(active.sel)) active.sel = has(S.sel[active.screen]) ? S.sel[active.screen] : (gs.find(safePend) || gs.find((g) => g.pend > 0) || gs[0]).name;
     return active.sel;
   }
@@ -148,7 +148,7 @@ const TW = (() => {
       sysN && (adm ? `${sysN} ${sysN > 1 ? "precisam" : "precisa"} de administrador` : `<b class="care">${sysN} ${sysN > 1 ? "precisam" : "precisa"} de administrador</b>`),
       na && `${na} não ${na > 1 ? "existem" : "existe"} neste PC`].filter(Boolean);
     // o número do botão é o que vai ser aplicado de fato: sem administrador, os de sistema ficam de fora
-    const safe = avail.filter((t) => !t.on && !t.risk), risky = avail.filter((t) => !t.on && t.risk).length;
+    const safe = avail.filter((t) => !t.on && !t.risk && t.auto !== false), risky = avail.filter((t) => !t.on && t.risk).length;
     const doable = adm ? safe : safe.filter((t) => t.kind === "user"), needAdm = safe.length - doable.length;
     const running = S.batch && S.batch.screen === active.screen, admBtn = !running && !doable.length && needAdm > 0;
     info.innerHTML = `<div class="k">Ajustes aplicados</div>
@@ -311,7 +311,7 @@ const TW = (() => {
   async function applySafe() {
     if (!active || S.batch) return;
     const scr = active.screen, adm = isAdminNow();
-    const safe = items(scr).filter((t) => t.available && !t.on && !t.risk);
+    const safe = items(scr).filter((t) => t.available && !t.on && !t.risk && t.auto !== false);
     const todo = safe.filter((t) => adm || t.kind === "user"), skip = safe.filter((t) => !adm && t.kind === "sys");
     if (!safe.length) return;
     if (!todo.length) { needAdmin(); return; }

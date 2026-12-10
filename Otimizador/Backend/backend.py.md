@@ -16,7 +16,7 @@ Lógica sem interface (herdada do "Faxina Várzea"). ~950 linhas, agrupadas assi
 | Bloatware (Appx) | `BLOAT_RULES`, `PROTECTED`, `HIDE_PREFIX`, `class AppxItem`, `list_appx`, `remove_appx` |
 | Programas | `SUSPECT`, `class Program`, `list_programs`, `regkey_exists`, `launch_uninstaller`, `uninstall_and_wait`, `run_uninstaller`, `_descendants` |
 | Histórico | `history_load`, `history_add`, `history_total` (`history.json`) |
-| Restauração | `create_restore_point` |
+| Restauração | `create_restore_point` (zera `SystemRestorePointCreationFrequency` só durante o `Checkpoint-Computer` e devolve o valor: sempre cria um ponto novo, mesmo com outro de menos de 24 h) |
 | Duplicados | `user_folders`, `_hash_file`, `find_duplicates`, `_DUP_SKIP` |
 
 Usado por: [[Limpeza]], [[Apps]], [[Início]].

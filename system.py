@@ -130,13 +130,6 @@ SYS_TWEAKS = [
         "e podem pedir para você escolher a cidade na mão.",
         {"lfsvc": "Disabled"}, {"lfsvc": "Manual"}, ("Disabled",), group=_SVC, screen="privacy", risk="medio"),
     SysTweak(
-        "scard", "Colocar o serviço de cartão inteligente sob demanda",
-        "O serviço de leitor de cartão inteligente só liga quando algum programa pedir, em vez de ficar disponível sempre.",
-        "O serviço SCardSvr passa para Manual." + _DESFAZ,
-        "Quase nenhum risco. Quem usa certificado digital em cartão ou token pode precisar ligar o serviço na mão uma vez.",
-        {"SCardSvr": "Manual"}, {"SCardSvr": "Manual"}, ("Manual", "Disabled"), False, (),
-        group=_SVC, screen="privacy"),
-    SysTweak(
         "dusm", "Colocar o serviço de uso de dados sob demanda",
         "O serviço que conta quanto de internet você usou por rede só liga quando preciso.",
         "O serviço DusmSvc passa para Manual." + _DESFAZ,
@@ -166,15 +159,6 @@ SYS_TWEAKS = [
         "O Edge ainda se atualiza quando é aberto, mas pode demorar mais para receber correções de segurança.",
         {"edgeupdate": "Manual", "edgeupdatem": "Manual"}, {"edgeupdate": "Automatic", "edgeupdatem": "Manual"},
         ("Manual", "Disabled"), False, (), group=_PROG, screen="privacy", risk="medio"),
-    SysTweak(
-        "xbox_demand", "Colocar os serviços do Xbox sob demanda",
-        "Os serviços de login e jogos salvos do Xbox só ligam quando um jogo da Microsoft pedir.",
-        "Os serviços XblAuthManager, XblGameSave e XboxNetApiSvc passam para Manual. O serviço do controle (XboxGipSvc) não é mexido."
-        + _DESFAZ,
-        "Game Pass, Xbox e controle continuam funcionando: os serviços ligam sozinhos quando precisam.",
-        {"XblAuthManager": "Manual", "XblGameSave": "Manual", "XboxNetApiSvc": "Manual"},
-        {"XblAuthManager": "Manual", "XblGameSave": "Manual", "XboxNetApiSvc": "Manual"}, ("Manual", "Disabled"), False, (),
-        group="Jogos", screen="fps"),
 ]
 
 
