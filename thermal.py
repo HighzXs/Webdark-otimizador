@@ -11,7 +11,8 @@ from dataclasses import asdict, dataclass, field, fields
 import backend as bk
 import cpu
 
-# Lê, a cada 2s: zona térmica do Windows (sem admin), GPU NVIDIA (nvidia-smi) e clock/uso da CPU.
+# Plano B do Sensor (só se o PDH não abrir). Lê, a cada 2s: zona térmica do Windows (sem admin), GPU NVIDIA (nvidia-smi)
+# e clock/uso da CPU.
 SENSOR_SCRIPT = r'''
 $ErrorActionPreference = 'SilentlyContinue'
 while ($true) {
@@ -211,23 +212,209 @@ def parse_line(line):
     }
 
 
-class Sensor:
-    """Um PowerShell que fica rodando e manda uma linha a cada 2s (bem mais leve que abrir um por leitura)."""
+class Nvml:
+    """Temperatura da GPU NVIDIA direto pela nvml.dll (a mesma biblioteca que o nvidia-smi usa), via ctypes.
+    Inicializa uma vez e depois cada leitura custa microssegundos, em vez de abrir um processo nvidia-smi.
+    -> °C da GPU mais quente, ou None (sem placa NVIDIA, driver sem NVML, erro)."""
+    # caminho completo: o app roda como administrador, não carregar uma nvml.dll qualquer da pasta atual
+    _PATHS = (os.path.join(os.environ.get("SystemRoot", r"C:\Windows"), "System32", "nvml.dll"),
+              os.path.join(os.environ.get("ProgramFiles", r"C:\Program Files"), "NVIDIA Corporation", "NVSMI", "nvml.dll"))
 
     def __init__(self):
-        self.proc = None
+        self._lib, self._devs, self._tried = None, [], False
+        self._lock = threading.Lock()
+
+    def _open(self):
+        self._tried = True
+        import ctypes
+        for path in self._PATHS:
+            try:
+                lib = ctypes.CDLL(path)              # cdecl, como o pynvml
+            except OSError:
+                continue
+            try:
+                init = getattr(lib, "nvmlInit_v2", None) or lib.nvmlInit
+                if init() != 0:
+                    continue
+                count = ctypes.c_uint(0)
+                get_count = getattr(lib, "nvmlDeviceGetCount_v2", None) or lib.nvmlDeviceGetCount
+                get_handle = getattr(lib, "nvmlDeviceGetHandleByIndex_v2", None) or lib.nvmlDeviceGetHandleByIndex
+                if get_count(ctypes.byref(count)) != 0:
+                    lib.nvmlShutdown()
+                    continue
+                devs = []
+                for i in range(count.value):
+                    h = ctypes.c_void_p()
+                    if get_handle(ctypes.c_uint(i), ctypes.byref(h)) == 0:
+                        devs.append(h)
+                if not devs:
+                    lib.nvmlShutdown()
+                    continue
+                self._lib, self._devs = lib, devs
+                return
+            except (OSError, AttributeError):
+                continue
+
+    def temp(self):
+        with self._lock:
+            if not self._tried:
+                try:
+                    self._open()
+                except Exception:
+                    self._lib = None
+            if self._lib is None:
+                return None
+            import ctypes
+            best = None
+            for h in self._devs:
+                t = ctypes.c_uint(0)
+                try:
+                    if self._lib.nvmlDeviceGetTemperature(h, ctypes.c_int(0), ctypes.byref(t)) == 0:   # 0 = NVML_TEMPERATURE_GPU
+                        best = t.value if best is None else max(best, t.value)
+                except OSError:
+                    pass
+            return float(best) if best is not None and 0 < best < 130 else None
+
+    @property
+    def ok(self):
+        return self._lib is not None
+
+
+NVML = Nvml()
+
+_NOCAP100 = 0x00008000           # PDH_FMT_NOCAP100: "% Processor Performance" passa de 100 com turbo
+
+
+class Sensor:
+    """Leitura a cada 2 s numa thread Python, sem processo extra: CPU, clock e uso pelos contadores do Windows (PDH,
+    nomes em inglês para funcionar em qualquer idioma) e GPU NVIDIA pela NVML. Antes era um PowerShell com duas
+    consultas WMI (que acordam o WmiPrvSE) e um nvidia-smi novo a cada 2 s, tudo isso enquanto a pessoa joga.
+    Se o PDH não abrir (ex.: contadores de desempenho desligados), volta ao PowerShell antigo (SENSOR_SCRIPT)."""
+    EVERY = 2.0
+    _COUNTERS = {
+        "temp": r"\Thermal Zone Information(*)\High Precision Temperature",
+        "freq": r"\Processor Information(_Total)\Processor Frequency",
+        "perf": r"\Processor Information(_Total)\% Processor Performance",
+        "util": r"\Processor Information(_Total)\% Processor Utility",
+    }
+
+    def __init__(self):
+        self.proc = None                 # PowerShell antigo, só no plano B
         self.last = None
         self.stamp = 0.0
+        self._thread = None
+        self._stop = threading.Event()
+        self._smi_t, self._smi_v, self._smi = 0.0, None, None
 
     def start(self):
+        if self._thread and self._thread.is_alive() and not self._stop.is_set():
+            return
         if self.proc and self.proc.poll() is None:
             return
+        self._stop = threading.Event()
+        self._thread = threading.Thread(target=self._loop, args=(self._stop,), daemon=True)
+        self._thread.start()
+
+    # ---- leitura direta
+    def _open_pdh(self):
+        import win32pdh
+        q = win32pdh.OpenQuery()
+        cs = {}
+        for key, path in self._COUNTERS.items():
+            try:
+                cs[key] = win32pdh.AddEnglishCounter(q, path)
+            except Exception:
+                pass
+        if not cs:
+            win32pdh.CloseQuery(q)
+            raise OSError("sem contadores")
+        win32pdh.CollectQueryData(q)                   # contadores de taxa precisam de duas coletas
+        return q, cs
+
+    def _read_pdh(self, q, cs):
+        import win32pdh
+        win32pdh.CollectQueryData(q)
+        fmt = win32pdh.PDH_FMT_DOUBLE | _NOCAP100
+
+        def one(key):
+            c = cs.get(key)
+            if c is None:
+                return None
+            try:
+                return float(win32pdh.GetFormattedCounterValue(c, fmt)[1])
+            except Exception:
+                return None
+
+        t = None
+        if "temp" in cs:
+            try:
+                vals = win32pdh.GetFormattedCounterArray(cs["temp"], fmt).values()
+                t = max(vals) if vals else None
+            except Exception:
+                t = None
+        freq, perf = one("freq"), one("perf")
+        return {
+            "cpu": round(t / 10 - 273.15, 1) if t and 2931 < t < 3981 else None,   # décimos de Kelvin -> °C
+            "gpu": self._gpu(),
+            "mhz": freq * perf / 100 if freq is not None and perf is not None else None,
+            "util": one("util"),
+        }
+
+    def _gpu(self):
+        t = NVML.temp()
+        if t is not None or NVML.ok:
+            return t
+        # sem NVML (driver antigo): nvidia-smi, mas no máximo a cada 10 s em vez de 2 s
+        now = time.time()
+        if now - self._smi_t < 10:
+            return self._smi_v
+        self._smi_t = now
+        if self._smi is None:
+            import shutil
+            self._smi = shutil.which("nvidia-smi") or ""
+        if not self._smi:
+            return None
+        try:
+            out = subprocess.run([self._smi, "--query-gpu=temperature.gpu", "--format=csv,noheader,nounits"],
+                                 capture_output=True, text=True, timeout=5, creationflags=bk.CREATE_NO_WINDOW).stdout
+            self._smi_v = float(out.strip().splitlines()[0])
+        except (OSError, ValueError, IndexError, subprocess.SubprocessError):
+            self._smi_v = None
+        return self._smi_v
+
+    def _loop(self, stop):
+        try:
+            q, cs = self._open_pdh()
+        except Exception:
+            if not stop.is_set():
+                self._start_ps()
+            return
+        import win32pdh
+        try:
+            while not stop.wait(self.EVERY):
+                try:
+                    d = self._read_pdh(q, cs)
+                except Exception:
+                    continue
+                self.last, self.stamp = d, time.time()
+        finally:
+            try:
+                win32pdh.CloseQuery(q)
+            except Exception:
+                pass
+
+    # ---- plano B: o PowerShell de antes
+    def _start_ps(self):
         enc = base64.b64encode(SENSOR_SCRIPT.encode("utf-16-le")).decode()
-        self.proc = subprocess.Popen(
-            ["powershell", "-NoProfile", "-NonInteractive", "-ExecutionPolicy", "Bypass", "-EncodedCommand", enc],
-            stdout=subprocess.PIPE, stderr=subprocess.DEVNULL, stdin=subprocess.DEVNULL,
-            creationflags=bk.CREATE_NO_WINDOW)
-        threading.Thread(target=self._read, args=(self.proc,), daemon=True).start()
+        try:
+            self.proc = subprocess.Popen(
+                ["powershell", "-NoProfile", "-NonInteractive", "-ExecutionPolicy", "Bypass", "-EncodedCommand", enc],
+                stdout=subprocess.PIPE, stderr=subprocess.DEVNULL, stdin=subprocess.DEVNULL,
+                creationflags=bk.CREATE_NO_WINDOW)
+        except OSError:
+            self.proc = None
+            return
+        self._read(self.proc)
 
     def _read(self, proc):
         for raw in proc.stdout:
@@ -236,6 +423,7 @@ class Sensor:
                 self.last, self.stamp = d, time.time()
 
     def stop(self):
+        self._stop.set()
         if self.proc and self.proc.poll() is None:
             self.proc.terminate()
 
@@ -270,6 +458,9 @@ class QuickTemp:
             return None
 
     def _gpu_now(self):
+        t = NVML.temp()                  # NVML: leitura barata, sem abrir processo
+        if t is not None or NVML.ok:
+            return t
         now = time.time()
         if now - self._gpu_t < self.GPU_EVERY:
             return self._gpu
