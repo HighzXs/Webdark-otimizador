@@ -235,7 +235,7 @@ function updBanner() {
   side.disabled = UPD_BUSY;
   side.querySelector("span").textContent = UPD_BUSY ? "Atualizando…" : `Atualizar para v${UPDATE.version}`;
   bar.hidden = UPD_HIDDEN && !UPD_BUSY;
-  bar.innerHTML = `<div class="msg"><b>Versão ${esc(UPDATE.version)} disponível!</b><div>Você está na v${esc(cur)}.${first ? " Novidades: " + esc(first) : ""}</div></div>
+  bar.innerHTML = `<div class="msg"><b>Versão ${esc(UPDATE.version)} disponível</b><div>Você está na v${esc(cur)}.${first ? " Novidades: " + esc(first) : ""}</div></div>
     <span id="updtxt"></span>${UPD_BUSY ? "" : '<button class="later" id="updlater">Depois</button>'}
     <button class="go" id="updgo" ${UPD_BUSY ? "disabled" : ""}>${UPDATE.can_self ? "Atualizar agora" : "Abrir página de download"}</button>`;
   $("#updgo").onclick = updStart;

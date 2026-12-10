@@ -11,3 +11,6 @@ O vault do Obsidian em `Otimizador/` diz onde fica cada coisa. Comece por `Otimi
 
 ## Manter o mapa em dia
 Ao criar, renomear ou mover uma tela, aba, arquivo, método público da `Api` ou evento, atualize a nota correspondente em `Otimizador/` na mesma mudança.
+
+## Grafo do código (graphify)
+`graphify-out/` tem o grafo do código (`graph.json`, `GRAPH_REPORT.md`). Use a skill graphify para perguntas de arquitetura. Depois de mudar código, rode `graphify update .`.

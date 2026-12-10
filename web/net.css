@@ -18,7 +18,7 @@
 .nt-key.up { background: var(--soft); }
 .nt-tot { margin-left: auto; min-width: 200px; }
 .nt-tot .k { margin-bottom: 6px; }
-.nt-trow { display: flex; justify-content: space-between; gap: 16px; font-size: 12.5px; color: var(--muted); line-height: 1.7; }
+.nt-trow { display: flex; justify-content: space-between; gap: 16px; font-size: 13px; color: var(--muted); line-height: 1.7; }
 .nt-trow b { color: var(--text); font-weight: 600; white-space: nowrap; }
 .nt-plot { position: relative; flex: 1; min-height: 180px; cursor: crosshair; }
 .nt-plot canvas { position: absolute; inset: 0; width: 100%; height: 100%; display: block; }
@@ -40,7 +40,7 @@
 .nt-row { height: 46px; }
 .nt-row + .nt-row { border-top: 1px solid var(--line); }
 .nt-row .n { min-width: 0; }
-.nt-row .nm { font-size: 13.5px; font-weight: 600; white-space: nowrap; overflow: hidden; text-overflow: ellipsis; }
+.nt-row .nm { font-size: 14px; font-weight: 600; white-space: nowrap; overflow: hidden; text-overflow: ellipsis; }
 .nt-row .nm span { margin-left: 4px; font-size: 12px; font-weight: 400; color: var(--faint); }
 .nt-bar { display: flex; height: 4px; margin-top: 6px; border-radius: 2px; background: var(--raised); overflow: hidden; }
 .nt-bar i { display: block; height: 100%; flex: none; transition: width .3s var(--ease); }
