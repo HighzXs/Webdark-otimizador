@@ -23,3 +23,16 @@
 .mh-ev .when { color: var(--muted); font-size: 12px; }
 .mh-ev .who { color: var(--soft); font-size: 12px; margin-top: 3px; }
 .mh-sub { margin: 14px 0 4px; font-size: 12px; font-weight: 600; color: var(--soft); text-transform: uppercase; letter-spacing: .04em; }
+
+.mf-btns { display: flex; flex-wrap: wrap; align-items: center; gap: 8px; margin-top: 12px; }
+.mf-steps { display: flex; flex-wrap: wrap; gap: 4px 14px; margin-top: 4px; font-size: 12px; color: var(--soft); }
+.mf-list { margin-top: 12px; padding: 4px 12px 10px; border-radius: 10px; background: var(--inset); }
+.mf-act { display: flex; gap: 10px; align-items: flex-start; padding: 8px 0; cursor: pointer; font-size: 13px; }
+.mf-act + .mf-act { border-top: 1px solid var(--line); }
+.mf-act .cb { margin-top: 1px; }
+.mf-act .muted { font-size: 12px; }
+.mf-auto { display: flex; gap: 12px; align-items: flex-start; margin-top: 14px; padding-top: 12px; border-top: 1px solid var(--line); font-size: 13px; }
+.mf-auto .sw { margin-top: 1px; }
+.mf-auto b { font-weight: 500; }
+.mf-auto select { font: inherit; color: var(--text); background: var(--raised); border: 1px solid var(--line-2); border-radius: 6px; padding: 1px 4px; margin-left: 4px; }
+.mf-auto .muted { font-size: 12px; margin-top: 2px; }

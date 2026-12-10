@@ -75,6 +75,7 @@ const TIPS = {
     ["O que aconteceu", "O registro do que o Modo game fez e desfez.", "#gmlog"]]],
   mem: ["Memória", "Veja como a RAM está dividida, quem pesa nela e quando ela apertou.", [
     ["Memória agora", "Em uso, comprimida, cache e livre. O cache volta na hora quando um programa precisa, então não é RAM perdida.", "#m-ram"],
+    ["Liberar memória", "Faz o que o RAMMap faz. Vale quando um jogo engasga com a RAM livre perto de zero; com o PC parado não muda nada.", "#m-free"],
     ["Quem mais usa", "Os programas que mais ocupam a RAM agora, somando todos os processos de cada um.", "#m-top"],
     ["Quando a RAM apertou", "O WebDark anota quando a RAM aperta, com o jogo e quem mais usava, e avisa programas que só crescem (vazamento).", "#m-hist"],
     ["Modo game", "Congelar e aliviar os apps que ficam abertos enquanto você joga agora fica no Modo game.", "#m-apps"],

@@ -47,7 +47,71 @@ Pages.memuse = (() => {
       <div class="mb-leg">${seg.map(([n, v, c]) => `<span style="--c:${c}">${n} <b>${fmt(v)}</b></span>`).join("")}</div>
       <div class="mb-stat" style="--c:${col}">${msg}</div>
       <div class="mb-grid">${commit}${faults}</div>
-      <div class="muted" style="margin-top:10px">“Limpar a RAM” não deixa o PC mais rápido: esvaziar o cache só faz o Windows ler tudo do disco de novo. O que ajuda é fechar o que pesa ou deixar o Modo game tirar da RAM o que fica aberto enquanto você joga.</div>`;
+      <div class="muted" style="margin-top:10px">Cache não é RAM perdida: o Windows devolve na hora quando um programa precisa. Liberar memória (abaixo) só vale quando a RAM livre de verdade acaba.</div>`;
+  }
+
+  // ------------------------------------------------------- liberar memória (como o menu Empty do RAMMap)
+  const FREE_BTN = [["leve", "Liberar (leve)", "Grava a lista modificada e solta só o cache de baixa prioridade. Não atrapalha nada."],
+    ["jogo", "Liberar para jogar", "Grava a lista modificada e esvazia todo o cache. Use antes de abrir um jogo pesado, se ele engasga."],
+    ["tudo", "Liberar tudo (RAMMap)", "Tudo do menu Empty do RAMMap, inclusive a memória dos programas. Libera mais, mas os programas abertos voltam a carregar do disco."]];
+
+  function paintFree() {
+    const box = $("#m-free");
+    if (!box) return;
+    const O = S.freeOpt;
+    if (!O) { box.innerHTML = '<div class="muted">Carregando…</div>'; return; }
+    const A = O.auto || {}, res = S.freeRes;
+    const pick = S.pick || (S.pick = new Set(O.presets.leve));
+    const stepTxt = (x) => `<span class="${x.ok ? "" : "muted"}">${esc(x.name)}${x.ok ? ` <b>+${fmt(x.freed)}</b>` : " (não deu)"}</span>`;
+    box.innerHTML = `<div class="muted">Faz o mesmo que o menu Empty do RAMMap. Nada se perde: o Windows só joga fora cópias que guardava de cache, ou manda para o disco o que já estava pronto para ir.
+        <b style="color:var(--soft)">Ajuda</b> quando um jogo engasga e a RAM livre está perto de zero, ou logo depois de fechar um programa pesado.
+        <b style="color:var(--soft)">Não ajuda</b> com o PC parado nem aumenta FPS: o número “disponível” sobe, mas o que você abrir em seguida carrega do disco de novo.</div>
+      <div class="mf-btns">${FREE_BTN.map(([k, t, d]) => `<button class="${k === "leve" ? "btn" : "ghost"}" data-free="${k}" title="${esc(d)}"${S.freeing ? " disabled" : ""}>${t}</button>`).join("")}
+        <button class="ghost sm" id="mf-more" aria-expanded="${!!S.freeMore}">${S.freeMore ? "Esconder etapas" : "Escolher etapas"}</button></div>
+      ${O.admin ? "" : `<div class="muted" style="margin-top:6px">Precisa do WebDark aberto como administrador.${adminTag()}</div>`}
+      ${S.freeing ? '<div class="mb-stat" style="--c:var(--accent)">Liberando memória… pode levar alguns segundos.</div>' : ""}
+      ${res ? (res.ok ? `<div class="mb-stat" style="--c:var(--ok)"><div><b>${esc(res.msg)}</b><div class="mf-steps">${(res.steps || []).map(stepTxt).join("")}</div></div></div>`
+        : `<div class="mb-stat" style="--c:var(--danger)">${esc(res.msg || "Falhou.")}</div>`) : ""}
+      ${S.freeMore ? `<div class="mf-list">${O.actions.map((a) => `<label class="mf-act" data-id="${a.id}"><div class="cb ${pick.has(a.id) ? "on" : ""}"></div>
+          <div><b>${esc(a.name)}</b><div class="muted">${esc(a.desc)}</div></div></label>`).join("")}
+        <div class="tools" style="margin-top:8px"><button class="btn sm" id="mf-run"${S.freeing || !pick.size ? " disabled" : ""}>Liberar o que marquei</button></div></div>` : ""}
+      <div class="mf-auto"><div class="sw ${A.on ? "on" : ""}" id="mf-sw" role="switch" aria-checked="${!!A.on}"></div>
+        <div><b>Liberar sozinho durante jogos quando a RAM livre cair abaixo de
+          <select id="mf-lim">${[512, 1024, 2048].map((v) => `<option value="${v}"${(A.free_mb || 1024) === v ? " selected" : ""}>${v >= 1024 ? v / 1024 + " GB" : v + " MB"}</option>`).join("")}</select></b>
+          <div class="muted">Como o ISLC: só esvazia o cache quando a RAM livre de verdade acaba e o cache passa de 1 GB, no máximo a cada 5 min. Nunca mexe na memória dos programas.${S.hist && S.hist.auto && S.hist.auto.count ? ` Liberou sozinho ${S.hist.auto.count}× (${fmt(S.hist.auto.freed)}) desde que o WebDark abriu.` : ""}</div></div></div>`;
+    $$("[data-free]", box).forEach((b) => { b.onclick = () => runFree(O.presets[b.dataset.free], b.dataset.free === "tudo"); });
+    $("#mf-more").onclick = () => { S.freeMore = !S.freeMore; paintFree(); };
+    $$(".mf-act", box).forEach((l) => {
+      l.onclick = (e) => { e.preventDefault(); const id = l.dataset.id; if (pick.has(id)) pick.delete(id); else pick.add(id); paintFree(); };
+    });
+    const run = $("#mf-run");
+    if (run) run.onclick = () => runFree([...pick], pick.has("working_sets"));
+    const saveAuto = async (on) => {
+      const lim = +$("#mf-lim").value;
+      const r = await api.mem_free_auto_set(on, lim, true);
+      if (ok(r)) { O.auto = { ...A, on, free_mb: lim }; toast("" + r.msg); }
+      paintFree();
+    };
+    $("#mf-sw").onclick = () => saveAuto(!A.on);
+    $("#mf-lim").onchange = () => { if (A.on) saveAuto(true); else A.free_mb = +$("#mf-lim").value; };
+  }
+
+  async function runFree(actions, heavy) {
+    if (S.freeing) return;
+    if (heavy && !await confirmBox({ title: "Esvaziar a memória dos programas?", body: "Libera bastante na hora, mas tudo que está aberto (navegador, Discord, o próprio jogo) volta a carregar do disco quando você usar. Pode engasgar por alguns segundos. Nada é perdido.", ok: "Liberar" })) return;
+    const r = await api.mem_free(actions);
+    if (!ok(r)) return;
+    S.freeing = true; S.freeRes = null; paintFree();
+  }
+
+  on("mem:freed", (r) => {
+    S.freeing = false; S.freeRes = r;
+    if (!alive()) return;
+    paintFree(); refreshGroups();
+  });
+
+  async function loadFree() {
+    try { const o = await api.mem_free_options(); if (alive()) { S.freeOpt = o; paintFree(); } } catch (e) { console.error(e); }
   }
 
   // ------------------------------------------------------------------- quem mais usa agora
@@ -104,7 +168,7 @@ Pages.memuse = (() => {
   }
 
   async function loadHist() {
-    try { const h = await api.mem_history(); if (alive()) { S.hist = h; paintHist(); } } catch (e) { console.error(e); }
+    try { const h = await api.mem_history(); if (alive()) { S.hist = h; paintHist(); if (S.freeOpt) paintFree(); } } catch (e) { console.error(e); }
   }
 
   // ---------------------------------------------------------------- compressão de memória
@@ -217,6 +281,7 @@ Pages.memuse = (() => {
       try { paint(); } catch (e) { console.error(paint.name, e); }
     }
     loadAlts();
+    loadFree();
     loadHist();
     api.mem_deep();
   }
@@ -225,6 +290,7 @@ Pages.memuse = (() => {
     mount(el) {
       el.innerHTML = head("Memória", "Veja como a RAM está dividida, quem pesa nela e quando ela apertou. Tudo dá pra desfazer.") + `<div class="scroll">
         ${card("m-ram", "Memória agora", "")}
+        ${card("m-free", "Liberar memória", "")}
         ${card("m-top", "Quem mais usa agora", "")}
         ${card("m-hist", "Quando a RAM apertou", "")}
         <h2>Programas em segundo plano</h2><div class="card gm-memcard" id="m-apps"></div>
@@ -233,7 +299,7 @@ Pages.memuse = (() => {
         ${card("m-mma", "Compressão de memória", "")}</div>`;
       $("#m-alt").classList.add("rc");          // mesmo visual das dicas do Início (recs.css)
       $("#m-alt").onclick = onAlt;
-      paintRam(); paintTop(); paintHist(); paintApps(); paintAlts(); paintPf(); paintMma();
+      paintRam(); paintFree(); paintTop(); paintHist(); paintApps(); paintAlts(); paintPf(); paintMma();
     },
     show() {
       load();
