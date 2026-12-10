@@ -23,6 +23,7 @@ import webview
 import backend as bk
 import cache
 import recs
+import selflean
 import regtweaks
 import cpu
 import gamecheck
@@ -93,7 +94,9 @@ class Api:
         self._tray, self._bg_stop, self._update = None, threading.Event(), None
         self._upd_path, self._upd_busy, self._upd_applied = None, False, False   # atualização automática (_auto_update)
         self._freezer = mem.Freezer()                         # descongela o que um fechamento à força deixou parado
-        self._gm = gamemode.GameMode(self._freezer, lambda: self._prefs, lambda: settings.save(self._prefs), self._emit)
+        self._lean = selflean.SelfLean(self._emit)           # o WebDark em repouso enquanto você joga (Modo game)
+        self._gm = gamemode.GameMode(self._freezer, lambda: self._prefs, lambda: settings.save(self._prefs), self._emit,
+                                     self._lean)
         self._usage = usage.Observer(self._gm.current_game,  # observa o uso do PC só se o usuário ligou (usage_on)
                                      thermal.QuickTemp(self._sensor).read)   # e a temperatura junto (CPU e GPU)
         if self._prefs.get("usage_on") is True:
@@ -103,6 +106,8 @@ class Api:
     # ------------------------------------------------------------------ infra
     def _emit(self, event, payload=None):
         if self._window is None:
+            return
+        if self._lean.held(event, payload):                 # página suspensa durante o jogo: entrega quando ela voltar
             return
         try:
             self._window.evaluate_js(f"window.__emit({json.dumps(event)},{json.dumps(payload)})")
@@ -520,6 +525,7 @@ class Api:
         self._window = window
         self._frame = frame                                   # winframe.Frame: moldura própria (janela sem a barra do Windows)
         window.events.closing += self._on_closing
+        self._lean.attach(window, frame)
 
     # botões e bordas da moldura própria (web/index.html: .winctl e .grip)
     def win_min(self):
@@ -566,6 +572,7 @@ class Api:
     def _shutdown(self):
         self._quitting = True
         try:
+            self._lean.shutdown()                              # a página precisa estar acordada para fechar
             self._gm.shutdown()                                # Modo game desfaz o que fez
             self._usage.stop()                                 # grava o histórico de uso
             self._freezer.shutdown()                           # nada fica congelado depois que o WebDark fecha
@@ -647,7 +654,16 @@ class Api:
             self._tray.stop()
             self._tray = None
 
+    def _playing(self):
+        """Um jogo aberto agora (Modo game ligado)? Tarefas do próprio WebDark esperam ele fechar."""
+        try:
+            return self._gm.current_game() is not None
+        except Exception:
+            return False
+
     def _quiet_scan(self, force):
+        if not force and self._playing():
+            return                                             # varredura da bandeja: fica para a próxima volta
         def work():
             d = bk.quick_summary()
             msgs = []
@@ -670,6 +686,11 @@ class Api:
     def update_check(self):
         """Confere o GitHub agora e de novo a cada 6 horas enquanto o programa estiver aberto."""
         def work():
+            if self._playing():                                # durante o jogo, nem rede: confere de novo em 15 min
+                t = threading.Timer(15 * 60, self.update_check)
+                t.daemon = True
+                t.start()
+                return
             self.update_check_now()
             t = threading.Timer(6 * 3600, self.update_check)
             t.daemon = True
@@ -718,11 +739,13 @@ class Api:
         def work():
             bk.low_priority()
             try:
+                while self._playing() and not self._quitting:  # não baixa nem instala durante o jogo
+                    time.sleep(30)
                 if self._upd_path is None:
                     self._upd_path = updater.download(up, None, updater.pace)
                     self._emit("update:ready", {"version": up.version})
                 while not self._quitting and self._auto_on():
-                    if not self._window_in_use() and updater.load() < 2:
+                    if not self._window_in_use() and not self._playing() and updater.load() < 2:
                         updater.apply(self._upd_path, installer.AUTOSTART_ARG)   # volta escondido, perto do relógio
                         self._upd_applied = True
                         time.sleep(0.8)
@@ -1219,6 +1242,10 @@ class Api:
 
     def gm_rule(self, gid, rule):
         return self._gm.set_rule(gid, rule)
+
+    def gm_opt(self, key, on):
+        """Extras do Modo game: "power" (energia de jogo) e "lean" (WebDark em repouso). Devolve o gm_state novo."""
+        return self._gm.set_opt(key, bool(on))
 
     def gm_preview(self):
         return self._gm.preview()

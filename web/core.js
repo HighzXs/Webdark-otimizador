@@ -9,8 +9,11 @@ const motionEase = "cubic-bezier(.25, .8, .25, 1)";      // mesma curva do --eas
 
 // Telas que se atualizam sozinhas (CPU, rede, processos, disco...) param de perguntar ao Python enquanto a janela está
 // minimizada ou escondida: ninguém vê o resultado e cada volta acorda o processador à toa. Vale para todo setInterval.
+// Durante um jogo (Modo game, evento gm:lean) vale também com a janela aberta atrás do jogo, sem o foco.
 const _setInterval = window.setInterval.bind(window);
-window.setInterval = (fn, ms, ...args) => _setInterval(typeof fn === "function" ? (...a) => { if (!document.hidden) fn(...a); } : fn, ms, ...args);
+let gmLean = false;
+const idle = () => document.hidden || (gmLean && !document.hasFocus());
+window.setInterval = (fn, ms, ...args) => _setInterval(typeof fn === "function" ? (...a) => { if (!idle()) fn(...a); } : fn, ms, ...args);
 
 // Agenda `fn` para daqui a `ms`; se a janela estiver escondida nessa hora (abriu com o Windows, na bandeja), espera ela
 // aparecer. Devolve a função que cancela. Serve para as leituras pesadas da abertura não rodarem com ninguém olhando.
@@ -61,6 +64,14 @@ const ready = new Promise((res) => {
 });
 const api = new Proxy({}, { get: (_, name) => async (...a) => { await ready; return window.pywebview.api[name](...a); } });
 on("error", (msg) => toast("" + msg));
+// Modo game: o WebDark em repouso enquanto o jogo roda (selflean.py). Sem o foco, intervalos e animações param
+// (html.gm-quiet, theme.css); ao voltar para a janela, tudo segue de onde estava.
+(() => {
+  const quiet = () => document.documentElement.classList.toggle("gm-quiet", gmLean && !document.hasFocus());
+  on("gm:lean", (d) => { gmLean = !!(d && d.on); quiet(); });
+  addEventListener("focus", quiet);
+  addEventListener("blur", quiet);
+})();
 
 // ---- avisos e confirmação
 function toast(text) {
