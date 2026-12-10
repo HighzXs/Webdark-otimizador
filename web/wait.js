@@ -9,7 +9,8 @@
 // W.set({ note, count, pct })   detalhe da etapa: texto, contador e porcentagem real (null = barra que anda)
 // W.stop()        para o relógio (a tela some no próximo paint da página)
 function workWait(o) {
-  const steps = o.steps && o.steps.length ? o.steps : [["", o.title]];
+  const solo = !(o.steps && o.steps.length);         // sem etapas: a linha "Agora" só aparece quando há detalhe
+  const steps = solo ? [["", o.title]] : o.steps;
   const W = { t0: 0, at: 0, timer: 0, note: "", count: "", pct: null, on: false };
   const clock = (ms) => { const s = Math.max(0, Math.floor(ms / 1000)); return `${Math.floor(s / 60)}:${String(s % 60).padStart(2, "0")}`; };
   const root = () => document.getElementById(o.id);
@@ -29,7 +30,7 @@ function workWait(o) {
         <span class="ww-time muted" data-w="time" title="Tempo desde o começo">${W.t0 ? clock(Date.now() - W.t0) : "0:00"}</span></div>
       <div class="wait-bar ww-bar${pct == null ? " ind" : ""}" data-w="pbar" role="progressbar" aria-label="${esc(o.title)}" aria-valuemin="0" aria-valuemax="100"${pct == null ? "" : ` aria-valuenow="${pct}"`}>
         <i data-w="bar" style="${pct == null ? "" : `width:${pct}%`}"></i></div>
-      <div class="ww-now"><span aria-live="polite"><span class="muted">Agora:</span> <b data-w="name">${esc(label())}</b></span><span class="muted" data-w="count">${esc(W.count)}</span></div>
+      <div class="ww-now" data-w="now" ${solo && !W.note && !W.count ? "hidden" : ""}><span aria-live="polite"><span class="muted">Agora:</span> <b data-w="name">${esc(label())}</b></span><span class="muted" data-w="count">${esc(W.count)}</span></div>
       <div class="ww-slow muted" data-w="slow" ${W.t0 && Date.now() - W.t0 > slowAfter ? "" : "hidden"}>${esc(o.slow || "Ainda trabalhando. Algumas leituras do Windows demoram mais em PCs com muita coisa instalada.")}</div>
       ${steps.length > 1 ? `<ol class="wait-list ww-steps" data-w="list">${stepsHtml()}</ol>` : ""}
       ${ghosts}
@@ -47,6 +48,7 @@ function workWait(o) {
     if (!root()) return;
     const n = el("name"); if (n) n.textContent = label();
     const c = el("count"); if (c) c.textContent = W.count;
+    const nw = el("now"); if (nw) nw.hidden = solo && !W.note && !W.count;
     const l = el("list"); if (l) l.innerHTML = stepsHtml();
     const pb = el("pbar"), b = el("bar");
     if (pb && b) {

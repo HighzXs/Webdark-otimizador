@@ -362,7 +362,8 @@ const HW = (() => {
     S.data = d; S.loading = false; S.again = false; W.stop(); paintRead(); paintSteps();
     if (first) { revealList($("#hwbox")); revealList($("#hwsteps")); }
   });
-  function load() { if (S.loading || S.again) return; S.loading = !S.data; if (S.loading) W.start(); api.hw_scan(); }
+  // antes a tela mostrava "Não consegui ler o hardware" enquanto a primeira leitura ainda estava acontecendo
+  function load() { if (S.loading || S.again) return; S.loading = !S.data; if (S.loading) { W.start(); paintRead(); paintSteps(); } api.hw_scan(); }
 
   async function save() {
     if (!S.data) return;
