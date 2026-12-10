@@ -890,14 +890,16 @@ REG_TWEAKS = [
              "Se o PC não tem essa ordem (o normal), nada muda e este ajuste já aparece como aplicado. Mexe nas opções de boot "
              "do Windows. Precisa reiniciar o PC.",
              getter=_hpet_get, setter=_hpet_set, reboot=True, screen="input", risk="medio"),
-    RegTweak("input_queue", "Mouse e teclado", "Aumentar a fila de dados do mouse e do teclado",
-             "Aumenta o espaço onde o Windows guarda os movimentos do mouse e as teclas antes de processá-los.",
+    RegTweak("input_queue", "Mouse e teclado", "Fila de dados do mouse e do teclado em 20 (ajuste antigo)",
+             "Ajuste antigo que diminuía a fila do mouse e do teclado (o padrão do Windows é 100). Desligue para voltar ao padrão.",
              "Grava MouseDataQueueSize=20 em Services\\mouclass\\Parameters e KeyboardDataQueueSize=20 em Services\\kbdclass\\Parameters (HKLM).",
              "O ganho é pequeno. Se o mouse ou o teclado se comportarem de forma estranha depois, desfaça (apaga os dois valores). "
              "Precisa reiniciar o PC.",
              [(HKLM, r"SYSTEM\CurrentControlSet\Services\mouclass\Parameters", "MouseDataQueueSize", DWORD, 20, None),
               (HKLM, r"SYSTEM\CurrentControlSet\Services\kbdclass\Parameters", "KeyboardDataQueueSize", DWORD, 20, None)],
-             reboot=True, screen="input", risk="medio"),
+             # legacy: o padrão do Windows é 100, então gravar 20 DIMINUI a fila (mouse de 1000 Hz pode perder
+             # movimentos). Só aparece para quem já ligou, para desfazer.
+             reboot=True, screen="input", risk="medio", legacy=True),
     # ---- Energia
     RegTweak("usb_suspend", "Energia", "Desativar suspensão seletiva de USB",
              "O Windows deixa de 'adormecer' portas USB paradas. Evita mouse e teclado atrasando para acordar.",
@@ -959,7 +961,8 @@ REG_TWEAKS = [
              "No próprio WebDark, o vigia de temperatura e a leitura do clock da CPU usam esses contadores e param de funcionar. "
              "O ganho de desempenho é mínimo. Precisa reiniciar o PC.",
              [(HKLM, _PERF.format(s), "Disable Performance Counters", DWORD, 1, None)
-              for s in ("PerfDisk", "PerfNet", "PerfOS", "PerfProc")], reboot=True, screen="system", risk="alto"),
+              for s in ("PerfDisk", "PerfNet", "PerfOS", "PerfProc")], reboot=True, screen="system", risk="alto",
+             legacy=True),                     # quebra o vigia e o clock do próprio app: só aparece para desfazer
 ]
 
 
