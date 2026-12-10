@@ -73,9 +73,14 @@ const TIPS = {
     ["Ver o que aconteceria", "Simula agora, sem mudar nada: mostra o que cada app pausaria, aliviaria ou manteria e quanto liberaria.", "#gmprev"],
     ["Regra de cada app", "Automático mantém a chamada e a música. Não mexer deixa o app como está. Congelar tudo para o app inteiro durante o jogo.", "#gmrows"],
     ["O que aconteceu", "O registro do que o Modo game fez e desfez.", "#gmlog"]]],
-  mem: ["Memória", "Veja o uso da RAM e o arquivo de paginação.", [
+  mem: ["Memória", "Veja como a RAM está dividida, quem pesa nela e quando ela apertou.", [
+    ["Memória agora", "Em uso, comprimida, cache e livre. O cache volta na hora quando um programa precisa, então não é RAM perdida.", "#m-ram"],
+    ["Liberar memória", "Faz o que o RAMMap faz. Vale quando um jogo engasga com a RAM livre perto de zero; com o PC parado não muda nada.", "#m-free"],
+    ["Quem mais usa", "Os programas que mais ocupam a RAM agora, somando todos os processos de cada um.", "#m-top"],
+    ["Quando a RAM apertou", "O WebDark anota quando a RAM aperta, com o jogo e quem mais usava, e avisa programas que só crescem (vazamento).", "#m-hist"],
     ["Modo game", "Congelar e aliviar os apps que ficam abertos enquanto você joga agora fica no Modo game.", "#m-apps"],
-    ["Arquivo de paginação", "Mostra se está no automático (o melhor). Se estiver fixo, dá pra voltar ao automático.", "#m-pf"]]],
+    ["Arquivo de paginação", "Mostra se está no automático (o melhor). Se estiver fixo, dá pra voltar ao automático.", "#m-pf"],
+    ["Compressão de memória", "Mostra se a compressão está ligada (padrão do Windows) e religa se algum otimizador desligou.", "#m-mma"]]],
   game: ["Verificação de jogos", "O que costuma estar errado e tira FPS sem você saber.", [
     ["Placa de vídeo certa", "Em notebook com duas placas, marca os jogos pra usar a dedicada. Dá pra desfazer.", "#g-list"],
     ["Monitor e driver", "Avisa se a tela está abaixo da taxa máxima ou se o driver de vídeo está velho.", "#g-list"],

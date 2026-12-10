@@ -32,6 +32,7 @@ import installer
 import lastuse
 import gamemode
 import mem
+import memwatch
 import memtrim
 import overlay
 import risk
@@ -101,6 +102,9 @@ class Api:
         if self._prefs.get("usage_on") is True:
             self._usage.start()
         threading.Thread(target=self._guard_loop, daemon=True).start()
+        self._memwatch = memwatch.PressureWatch(self._gm.current_game,   # guarda apertos de RAM e programas que só crescem
+                                                lambda: self._prefs.get("mem_free_auto") if bk.is_admin() else None)
+        self._memwatch.start()
 
     # ------------------------------------------------------------------ infra
     def _emit(self, event, payload=None):
@@ -571,6 +575,7 @@ class Api:
             self._gm.shutdown()                                # Modo game desfaz o que fez
             self._usage.stop()                                 # grava o histórico de uso
             self._freezer.shutdown()                           # nada fica congelado depois que o WebDark fecha
+            self._memwatch.stop()                              # grava um aperto de RAM que ainda estava aberto
             self._guard.restore()
             self._sensor.stop()
             if self._tray:
@@ -1240,8 +1245,9 @@ class Api:
 
     # --------------------------------------------------------------- memória
     def mem_scan(self):
-        """Rápido: RAM agora, programas abertos da lista e o congelar sozinho."""
-        return {"ram": mem.ram_info(), "groups": mem.group_rows(self._freezer.state())}
+        """Rápido: RAM agora (por dentro, pelo PDH), quem mais usa, programas abertos da lista e o congelar sozinho."""
+        return {"ram": mem.ram_info(), "groups": mem.group_rows(self._freezer.state()),
+                "detail": memwatch.breakdown(), "top": memwatch.top_ram()}
 
     def mem_groups(self):
         return self.mem_scan()
@@ -1275,7 +1281,9 @@ class Api:
     def mem_deep(self):
         """Mais lento (PowerShell): arquivo de paginação. Responde no evento mem:deep."""
         def work():
-            self._emit("mem:deep", {"pagefile": mem.pagefile_info()})
+            self._emit("mem:deep", {"pagefile": mem.pagefile_info(),
+                                    "mmagent": memwatch.mmagent_info() if bk.is_admin() else None,
+                                    "admin": bk.is_admin()})
 
         self._thread(work)
 
@@ -1287,6 +1295,48 @@ class Api:
 
     def mem_unfreeze(self, gid=None):
         return self._freezer.unfreeze(gid or None)
+
+    def mem_history(self):
+        """Apertos de RAM guardados pelo vigia (com o jogo e quem mais usava) e programas que só crescem."""
+        return self._memwatch.report()
+
+    def mem_history_clear(self):
+        self._memwatch.clear()
+        return {"ok": True, "msg": "Histórico apagado."}
+
+    def mem_free_options(self):
+        """Ações do "Liberar memória" (ordem do RAMMap), os atalhos e o liberar sozinho."""
+        auto = {"on": False, "free_mb": 1024, "game_only": True, **(self._prefs.get("mem_free_auto") or {})}
+        return {"actions": [{"id": a, "name": memwatch.FREE_ACTIONS[a][0], "desc": memwatch.FREE_ACTIONS[a][2]} for a in memwatch.FREE_ORDER],
+                "presets": {k: list(v) for k, v in memwatch.FREE_PRESETS.items()}, "auto": auto, "admin": bk.is_admin()}
+
+    def mem_free(self, actions):
+        """Libera memória como o menu Empty do RAMMap. Responde no evento mem:freed (leva de 1 a 10 s)."""
+        denied = self._need_admin()
+        if denied:
+            return denied
+
+        def work():
+            self._emit("mem:freed", memwatch.free_memory(list(actions or [])))
+
+        self._thread(work)
+        return {"ok": True}
+
+    def mem_free_auto_set(self, on, free_mb=1024, game_only=True):
+        if on:
+            denied = self._need_admin()
+            if denied:
+                return denied
+        self._prefs["mem_free_auto"] = {"on": bool(on), "free_mb": max(256, min(4096, int(free_mb or 1024))), "game_only": bool(game_only)}
+        settings.save(self._prefs)
+        return {"ok": True, "msg": "Liberar sozinho ligado." if on else "Liberar sozinho desligado."}
+
+    def mem_mmagent_enable(self, what):
+        denied = self._need_admin()
+        if denied:
+            return denied
+        ok, msg = memwatch.mmagent_enable(what)
+        return {"ok": ok, "msg": msg}
 
     # --------------------------------------------------------------- Modo game
     def gm_state(self):

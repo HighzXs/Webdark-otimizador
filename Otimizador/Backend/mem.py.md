@@ -15,7 +15,11 @@ Usado pela aba Memória ([[Otimização]]) via métodos `mem_*` da [[webapi.py]]
 | Paginação | `pagefile_info`, `pagefile_auto` (só volta ao automático; tamanho manual saiu) |
 | SvcHost (só desfazer) | `svchost_changed`, `svchost_reset` → `HKLM\SYSTEM\CurrentControlSet\Control\SvcHostSplitThresholdInKB` volta a 0x380000 |
 
+RAM por dentro, quem mais usa, vigia de apertos e compressão de memória ficam em [[memwatch.py]].
+
 SysMain fica em Memória → Ajustes ([[system.py]] `SYS_TWEAKS`, screen "mem").
 
 ## Removido em 2026-11-15 (não dava desempenho)
+Em 2026-12-10 o Davi pediu de volta um "liberar memória" estilo RAMMap: está em [[memwatch.py]] (manual, explicado, e o automático só esvazia cache, nunca working sets).
+
 Lista de espera (`purge_standby`), liberar RAM (`trim_group`/EmptyWorkingSet), tamanho manual da paginação, ajuste do SvcHost e o cartão "Serviços que dá pra desligar". O cartão "Desfazer ajustes antigos" (Api `mem_legacy_undo`) saiu na 1.4.6; `svchost_changed`/`svchost_reset` ficam sem uso na tela.

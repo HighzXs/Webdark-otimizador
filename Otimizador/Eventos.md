@@ -24,7 +24,7 @@ Emitidos em [[webapi.py]] por `self._emit(...)`. Escutados com `on("evento", fn)
 | `sys:*` | (sem dono: desenha só se uma tela de ajustes está aberta) | `sys:state`, `sys:applied` | pagestweaks.js |
 | `perf:*` | `["power", "storage"]` (dono pode ser lista) | `perf:clock` (pages4.js), `perf:log`, `perf:opt_done` (pagestweaks.js, Armazenamento) | pages4.js, pagestweaks.js |
 | `sec:*` | security | `sec:cfg`, `sec:tick` | pages5.js |
-| `mem:*` | mem | `mem:deep`, `mem:auto` | pagesmem.js ([[Otimização]]) |
+| `mem:*` | mem | `mem:deep` (`pagefile`, `mmagent`, `admin`), `mem:freed` (resultado do Liberar memória), `mem:auto` | pagesmem.js ([[Otimização]]) |
 | `net:*` | net | `net:dns`, `net:dns_progress`, `net:drivers`, `net:drvupd`, `net:log`, `net:repair_done` | pagesnet.js |
 | (sem dono) | global | `error`, `confirm_close`, `update:available` (com `auto` e `ready`), `update:ready`, `update:progress`, `update:failed` | core.js / pages5.js |
 
