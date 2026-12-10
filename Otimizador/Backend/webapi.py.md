@@ -19,7 +19,7 @@ Estado no `__init__`: `_heavy` (trava: leituras pesadas de PowerShell uma por ve
 
 `hw_scan(fresh=False)` lê o hardware em thread e emite `hw:state` (manda a leitura guardada na hora, se houver; `fresh=True`, do botão "Ler de novo", só manda a nova). `hw_save_report(checks)` abre o diálogo de salvar e grava o .txt. `bios_reboot()` reinicia direto na BIOS (só com admin e modo UEFI); não muda nada nela. Ver [[hwcheck.py]].
 
-Moldura própria: `attach(window, frame)`; `win_min()`, `win_max()` (alterna; devolve True se maximizou), `win_close()` (mesmo caminho do X do Windows: `_on_closing`, bandeja ou pergunta), `win_rect()`, `win_place(x, y, w, h)` (bordas). Ver [[winframe.py]].
+Moldura própria: `attach(window, frame)`; `win_min()`, `win_max()` (alterna; devolve True se maximizou), `win_close()` (mesmo caminho do X do Windows: `_on_closing`, bandeja ou pergunta), `win_rect()` (também `minw`/`minh`, o mínimo real em pixels, que as bordas do JS respeitam), `win_place(x, y, w, h)` (bordas), `win_refresh()` (a página voltou à vista: `Frame.refresh`). Ver [[winframe.py]].
 
 `info()` devolve `name`, `version`, `admin`, `drives`, `theme`, `history_total` e `pc` (nome do computador, mostrado na barra de topo).
 | início | `summary`, `live` (também `disk_io` e `t` para a taxa do disco), `ping`, `specs`, `quick_clean`, `optimize_all` | [[Início]] |

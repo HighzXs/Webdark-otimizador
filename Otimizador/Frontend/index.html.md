@@ -8,7 +8,7 @@ Esqueleto (janela sem a moldura do Windows desde 2026-12-05): `div.app#app` com
 - `aside.dock#dock`: o menu em dock. Logo (`logo.png`, cópia pequena do `icon.png`) + nome, `#nav`, `#updside`, rodapé `.foot` com `#dockpin` (manter aberto), assinatura `.sig` e `#ver`. Textos que só aparecem com o dock aberto têm a classe `.lbl`.
 - `.scrim#scrim`: escurece a tela quando o dock abre por cima.
 - `.stage`: barra de topo `header.top` (`#crumb` é a área de arrastar a janela, classe `pywebview-drag-region`; `#pcname`, `#adminBtn`, `#helpfab` "Dicas"; `.winctl` com `#wmin`, `#wmax`, `#wclose`; `#busy`), depois `#updbar` e `#main`.
-- `.grip` (8 bordas e cantos, `data-edge`): redimensionar a janela.
+- `.grip` (8 bordas e cantos, `data-edge` e classe `g-n`…`g-sw`): redimensionar a janela. Não usar `.sw`/`.n` soltos: `.sw` é o interruptor (components.css) e já quebrou o canto de baixo à esquerda.
 
 Depois de `.app`: `#toast` e `#modal`. CSS: `theme.css`, `components.css`, `tweaks.css` (telas de ajustes), `net.css` (Rede), `recs.css` (recomendações: `.rc-*` e o aviso `#rc-pop`), `mem.css` (Memória), `wait.css` (tela de espera das verificações, `.ww-*`).
 
