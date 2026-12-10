@@ -48,8 +48,7 @@
 .ww-refresh { position: relative; }
 .ww-refresh::before { content: ""; position: absolute; z-index: 2; top: 0; left: 0; width: 30%; height: 2px; border-radius: 2px; background: var(--accent);
   animation: wwind 1.5s var(--ease-soft) infinite; }
-.ww-refresh { overflow: hidden; }
-.ww-refresh .list, .ww-refresh > .scroll, .ww-refresh .gc-list { opacity: .5; pointer-events: none; transition: opacity .25s; }
+.ww-refresh > * { opacity: .5; pointer-events: none; transition: opacity .25s; }
 
 @media (prefers-reduced-motion: reduce) {
   .ww, .ww-slow, .ww-in > *, .ww-g { animation: none; }

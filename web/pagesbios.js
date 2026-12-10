@@ -2,7 +2,11 @@
 // Abas: Leituras (placa, desenho da placa com os dados reais, nota, conferências) e Passo a passo (como ajustar na BIOS, por fabricante).
 // Dados: api.hw_scan() -> evento hw:state (hwcheck.read() no Python). As conferências (checks) são montadas aqui.
 const HW = (() => {
-  const S = { data: null, loading: false, focus: null };
+  const S = { data: null, loading: false, focus: null, again: false };
+  const W = workWait({ id: "hwwait", title: "Lendo a placa, a BIOS e as peças", rows: 4,
+    sub: "Placa-mãe, BIOS, Secure Boot e TPM, processador, pentes de memória, placa de vídeo e discos. Só leitura.",
+    slow: "Essa leitura passa pelo WMI do Windows, que às vezes demora até uns 20 segundos.",
+    steps: [["", "Perguntando ao Windows (WMI) pelo hardware"]] });
   const DAY = 86400000;
   const ageDays = (d) => (d ? Math.floor((Date.now() - new Date(d + "T12:00:00").getTime()) / DAY) : null);
   const dt = (d) => (d ? d.split("-").reverse().join("/") : "");
@@ -247,8 +251,12 @@ const HW = (() => {
   function paintRead() {
     const box = $("#hwbox");
     if (!box) return;
+    const re = $("#hwre");
+    if (re) { re.disabled = S.loading; re.textContent = S.loading ? "Lendo…" : "Ler de novo"; }
+    refreshing(box, S.again);
     if (!S.data) {
-      box.innerHTML = `<div class="panel tw-empty">${S.loading ? "Lendo a placa, a BIOS e as peças… (leva alguns segundos)" : "Não consegui ler o hardware."}</div>`;
+      if (S.loading) W.put(box);
+      else box.innerHTML = '<div class="panel tw-empty">Não consegui ler o hardware.</div>';
       return;
     }
     const d = S.data, cs = checks(), graded = cs.filter((c) => c.status === "ok" || c.status === "adjust");
@@ -314,7 +322,7 @@ const HW = (() => {
   function paintSteps() {
     const box = $("#hwsteps");
     if (!box) return;
-    if (!S.data) { box.innerHTML = `<div class="panel tw-empty">${S.loading ? "Lendo a placa…" : "Abra a aba Leituras primeiro."}</div>`; return; }
+    if (!S.data) { if (S.loading) W.put(box); else box.innerHTML = '<div class="panel tw-empty">Abra a aba Leituras primeiro.</div>'; return; }
     const mk = maker(), pend = checks().filter((c) => c.status === "adjust"), canReboot = S.data.bios.mode === "UEFI";
     const card = (key) => {
       const s = STEPS[key];
@@ -349,8 +357,12 @@ const HW = (() => {
     if (S.focus) { const el = $("#st-" + S.focus); if (el) el.scrollIntoView({ block: "center" }); S.focus = null; }
   }
 
-  on("hw:state", (d) => { S.data = d; S.loading = false; paintRead(); paintSteps(); });
-  function load() { if (S.loading) return; S.loading = !S.data; api.hw_scan(); }
+  on("hw:state", (d) => {
+    const first = !S.data;
+    S.data = d; S.loading = false; S.again = false; W.stop(); paintRead(); paintSteps();
+    if (first) { revealList($("#hwbox")); revealList($("#hwsteps")); }
+  });
+  function load() { if (S.loading || S.again) return; S.loading = !S.data; if (S.loading) W.start(); api.hw_scan(); }
 
   async function save() {
     if (!S.data) return;
@@ -364,7 +376,8 @@ const HW = (() => {
       el.innerHTML = `<div class="scrhead"><div><div class="muted" style="margin-top:0">O que dá para ler da placa, da BIOS e das peças, e o que vale ajustar para jogos. Esta tela só lê: nada é mudado.</div></div>
           <div class="tools"><button class="ghost sm" id="hwre">Ler de novo</button><button class="ghost sm" id="hwsave">Salvar relatório</button></div></div>
         <div class="scroll"><div class="hw" id="hwbox"></div></div>`;
-      $("#hwre").onclick = () => { S.data = null; S.loading = true; paintRead(); api.hw_scan(); };
+      // ler de novo: a leitura atual fica na tela (apagada) até a nova chegar; fresh = sem mandar a guardada antes
+      $("#hwre").onclick = () => { if (S.loading || S.again) return; S.again = true; S.loading = true; paintRead(); api.hw_scan(true); };
       $("#hwsave").onclick = save;
       $("#hwbox").onclick = (e) => { const b = e.target.closest("[data-steps]"); if (b) { S.focus = b.dataset.steps; go("bios", "biosguide"); } };
       paintRead();

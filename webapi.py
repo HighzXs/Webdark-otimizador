@@ -282,9 +282,10 @@ class Api:
 
         self._thread(work)
 
-    def hw_scan(self):
-        """Lê hardware e BIOS (só leitura) e avisa a tela. Se já tem leitura guardada, manda ela na hora e atualiza."""
-        if self._hw:
+    def hw_scan(self, fresh=False):
+        """Lê hardware e BIOS (só leitura) e avisa a tela. Se já tem leitura guardada, manda ela na hora e atualiza
+        (fresh=True, botão "Ler de novo": só manda a leitura nova)."""
+        if self._hw and not fresh:
             self._emit("hw:state", self._hw)
 
         def work():
