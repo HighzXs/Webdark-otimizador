@@ -131,15 +131,16 @@ nav .navend { flex: none; height: 1px; background: var(--line-2); margin: 10px 1
 .winctl button.x:hover { background: var(--danger); color: #fff; }
 .winctl button:active { transform: scale(.94); }
 
-/* bordas de redimensionar (somem com a janela maximizada) */
+/* bordas de redimensionar (somem com a janela maximizada). Classes g-*: ".sw" sozinho é o interruptor (components.css)
+   e virava o canto de baixo à esquerda: ficava no fluxo da grade, a página ganhava 18px de rolagem e o canto não redimensionava. */
 .grip { position: absolute; z-index: 60; }
-.grip.n, .grip.s { left: 10px; right: 10px; height: 5px; cursor: ns-resize; }
-.grip.n { top: 0; } .grip.s { bottom: 0; }
-.grip.e, .grip.w { top: 10px; bottom: 10px; width: 5px; cursor: ew-resize; }
-.grip.e { right: 0; } .grip.w { left: 0; }
-.grip.ne, .grip.nw, .grip.se, .grip.sw { width: 12px; height: 12px; }
-.grip.ne { top: 0; right: 0; cursor: nesw-resize; } .grip.sw { bottom: 0; left: 0; cursor: nesw-resize; }
-.grip.nw { top: 0; left: 0; cursor: nwse-resize; } .grip.se { bottom: 0; right: 0; cursor: nwse-resize; }
+.grip.g-n, .grip.g-s { left: 10px; right: 10px; height: 5px; cursor: ns-resize; }
+.grip.g-n { top: 0; } .grip.g-s { bottom: 0; }
+.grip.g-e, .grip.g-w { top: 10px; bottom: 10px; width: 5px; cursor: ew-resize; }
+.grip.g-e { right: 0; } .grip.g-w { left: 0; }
+.grip.g-ne, .grip.g-nw, .grip.g-se, .grip.g-sw { width: 12px; height: 12px; }
+.grip.g-ne { top: 0; right: 0; cursor: nesw-resize; } .grip.g-sw { bottom: 0; left: 0; cursor: nesw-resize; }
+.grip.g-nw { top: 0; left: 0; cursor: nwse-resize; } .grip.g-se { bottom: 0; right: 0; cursor: nwse-resize; }
 html.max .grip { display: none; }
 
 .busy { position: absolute; left: 0; right: 0; bottom: -1px; height: 2px; overflow: hidden; opacity: 0; transition: opacity .2s; }
