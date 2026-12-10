@@ -3,7 +3,6 @@
 Uso:  python webapp.py            abre normal
       python webapp.py second     abre na segunda tela (testes)
 """
-import ctypes
 import os
 import sys
 import threading
@@ -22,13 +21,7 @@ def resource(name):
     return os.path.join(base, name)
 
 
-def dark_titlebar():
-    hwnd = ctypes.windll.user32.FindWindowW(None, TITLE)
-    if hwnd:
-        ctypes.windll.dwmapi.DwmSetWindowAttribute(hwnd, 20, ctypes.byref(ctypes.c_int(1)), 4)
-
-
-WIN_SIZE = (1489, 812)        # tamanho pedido (tela em 100%)
+WIN_SIZE = (1489, 812)        # tamanho pedido, em pixels lógicos (100% de escala); winframe multiplica pela escala da tela
 MIN_SIZE = (980, 640)
 
 
@@ -98,12 +91,15 @@ def main():
     winframe.set_app_id()                      # barra de tarefas com o ícone do WebDark, mesmo rodando pelo python.exe
     api = Api()
     second = "second" in sys.argv
-    frame = winframe.Frame(TITLE, MIN_SIZE)
+    size, min_size = winframe.fit_size(WIN_SIZE, MIN_SIZE)  # tela pequena (1366x768 em 125%): o mínimo não pode passar da tela
+    frame = winframe.Frame(TITLE, min_size)
     window = webview.create_window(TITLE, url=resource(os.path.join("web", "index.html")), js_api=api,
-                                   width=WIN_SIZE[0], height=WIN_SIZE[1], min_size=MIN_SIZE, background_color="#0c0d0f", hidden=autostart,
+                                   width=size[0], height=size[1], min_size=min_size, background_color="#0c0d0f", hidden=autostart,
                                    frameless=True, easy_drag=False, shadow=True,     # moldura própria (web/index.html)
                                    x=1960 if second else None, y=30 if second else None)
+    frame.bind(window)                         # HWND vem da própria janela, não de procurar pelo título
     api.attach(window, frame)
+    window.events.restored += frame.refresh    # voltou de minimizada: refaz cantos e ícone (barato, idempotente)
 
     def on_start():
         window.events.shown.wait(10)           # o pywebview posiciona a janela ao mostrar; só depois dá para acertar
@@ -113,7 +109,7 @@ def main():
             time.sleep(0.05)
         frame.setup(resource("icon.ico"))      # cantos arredondados (Windows 11) e ícone da janela
         if not second:
-            frame.center(*WIN_SIZE)            # tamanho exato da janela inteira, no meio da tela
+            frame.center(*size)                # tamanho exato da janela inteira (na escala da tela), no meio da tela
         # a janelinha da temperatura não nasce aqui: o Python cria quando precisar mostrar (webapi._overlay_create)
         threading.Timer(25.0, api.shrink_self).start()   # depois da abertura assentar, devolve ao Windows a RAM de reserva
         if autostart:

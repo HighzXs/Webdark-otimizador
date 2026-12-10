@@ -538,9 +538,17 @@ class Api:
             finally:
                 threading.Timer(2.0, lambda: os._exit(0)).start()
 
+    def win_refresh(self):
+        """A página voltou a ficar visível (bandeja, outro .exe trazendo a janela, fim de minimizar): refaz a moldura."""
+        if self._frame:
+            self._frame.refresh()
+
     def win_rect(self):
         r = self._frame.rect() if self._frame else None
-        return {"x": r[0], "y": r[1], "w": r[2], "h": r[3], "max": self._frame.maximized} if r else None
+        if not r:
+            return None
+        mw, mh = self._frame._min()
+        return {"x": r[0], "y": r[1], "w": r[2], "h": r[3], "max": self._frame.maximized, "minw": mw, "minh": mh}
 
     def win_place(self, x, y, w, h):
         """A página arrasta uma borda e manda a posição nova (em pixels da tela)."""
@@ -599,6 +607,8 @@ class Api:
             self._window.restore()
         except Exception:
             pass
+        if self._frame:
+            self._frame.refresh()              # nasceu escondida (abrir com o Windows): tira o "layered" e arredonda os cantos
 
     def autostart_get(self):
         """Abrir com o Windows (HKCU\\...\\Run): sempre ligado na cópia instalada (installer.ensure_autostart na abertura).

@@ -326,6 +326,8 @@ function frameSetup() {
     crumb.classList.toggle("pywebview-drag-region", !on);       // maximizada não arrasta (como no Windows sem moldura)
   };
   paintMax(false);
+  let minW = 980, minH = 640;                                       // em pixels lógicos até o Python dizer o mínimo real
+  api.win_rect().then((r) => { if (r && r.minw) { minW = r.minw / (window.devicePixelRatio || 1); minH = r.minh / (window.devicePixelRatio || 1); } }).catch(() => {});
   const toggle = async () => paintMax(!!(await api.win_max()));
   min.onclick = () => api.win_min();
   max.onclick = toggle;
@@ -352,7 +354,7 @@ function frameSetup() {
       if (edge.includes("s")) r.h = r0.h + dy;
       if (edge.includes("w")) { r.w = r0.w - dx; r.x = r0.x + dx; }
       if (edge.includes("n")) { r.h = r0.h - dy; r.y = r0.y + dy; }
-      const mw = 980 * dpr, mh = 640 * dpr;                         // mesmo mínimo de webapp.py (MIN_SIZE)
+      const mw = minW * dpr, mh = minH * dpr;                       // mesmo mínimo do Python (winframe.Frame._min: cabe na tela)
       if (r.w < mw) { if (edge.includes("w")) r.x -= mw - r.w; r.w = mw; }
       if (r.h < mh) { if (edge.includes("n")) r.y -= mh - r.h; r.h = mh; }
       want = r; send();
@@ -370,7 +372,10 @@ function frameSetup() {
   let last = performance.now(), done = false;
   const touch = () => { last = performance.now(); done = false; };
   ["pointermove", "pointerdown", "keydown", "wheel"].forEach((e) => addEventListener(e, touch, { passive: true, capture: true }));
-  document.addEventListener("visibilitychange", () => { if (document.hidden) setTimeout(() => { if (document.hidden) api.shrink_self(); }, 4000); });
+  document.addEventListener("visibilitychange", () => {
+    if (document.hidden) setTimeout(() => { if (document.hidden) api.shrink_self(); }, 4000);
+    else api.win_refresh();      // voltou à vista (bandeja, abrir o .exe de novo): cantos arredondados e sem "layered" (winframe.refresh)
+  });
   setInterval(() => { if (!done && !document.hidden && performance.now() - last > 60000) { done = true; api.shrink_self(); } }, 15000);
 })();
 
