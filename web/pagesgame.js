@@ -1,5 +1,6 @@
 // Tela Jogos (aba de Velocidade): verificação do que tem efeito comprovado no FPS e costuma estar errado sem a pessoa saber.
-// Placa certa no notebook, driver de vídeo, taxa do monitor, XMP da RAM, integridade de memória, HAGS e Modo de Jogo.
+// Placa certa no notebook, monitor na placa-mãe, jogo no HD, driver de vídeo, taxa do monitor, XMP da RAM, integridade de
+// memória, HAGS e Modo de Jogo.
 Pages.game = (() => {
   const S = { d: null, loading: false };
   const alive = () => current === "game";
@@ -28,6 +29,22 @@ Pages.game = (() => {
          <button class="ghost" id="g-gpuadd">Adicionar jogo (.exe)</button>
          ${d.gpu_pref_written ? '<button class="ghost" id="g-gpuundo">Desfazer</button>' : ""}
          <button class="ghost" data-open="graphics">Abrir no Windows</button>`));
+    }
+    // monitor ligado na placa-mãe (PC de mesa com placa dedicada)
+    if (d.wrong_port && d.wrong_port.length) {
+      const dedicated = d.gpus.find((g) => !g.integrated);
+      out.push(item("bad", "Monitor ligado na placa-mãe",
+        `${d.wrong_port.map(esc).join(", ")} ${d.wrong_port.length > 1 ? "estão ligados" : "está ligado"} na saída de vídeo da placa-mãe, não na ${esc(dedicated ? dedicated.name : "placa de vídeo")}.
+         Assim o jogo roda na placa integrada ou a imagem passa por ela, e o FPS cai muito. Desligue o PC e passe o cabo para a saída da placa de vídeo
+         (a que fica mais embaixo, na horizontal, atrás do gabinete).`));
+    }
+    // jogos instalados em HD com SSD sobrando
+    const hdd = d.hdd_games;
+    if (hdd && hdd.games && hdd.games.length) {
+      const names = hdd.games.slice(0, 8).map(esc).join(", ") + (hdd.games.length > 8 ? "…" : "");
+      out.push(item("care", `${hdd.games.length} ${hdd.games.length === 1 ? "jogo está" : "jogos estão"} no HD`,
+        `${names}. No HD o jogo demora mais para carregar e engasga quando lê o mapa. Você tem espaço no SSD (${esc(hdd.ssd)}).
+         No Steam: Propriedades do jogo > Arquivos instalados > Mover pasta de instalação. Na Epic, desinstale e instale de novo no SSD.`));
     }
     // driver de vídeo
     for (const g of d.gpus) {
