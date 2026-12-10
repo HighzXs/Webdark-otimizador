@@ -6,11 +6,15 @@ const head = (title, sub) => (INTAB ? `<div class="muted tabsub">${sub}</div>` :
 // ================================================================= BLOATWARE
 Pages.bloat = (() => {
   const S = { items: [], checked: new Set(), loaded: false, loading: false, removing: false, log: "" };
+  const W = workWait({ id: "blwait", title: "Procurando apps que vieram com o Windows", rows: 6,
+    sub: "Leio os apps da Microsoft Store instalados e separo o que é lixo, opcional e do sistema. Nada é removido agora.",
+    steps: [["", "Lendo os apps da Microsoft Store"]] });
 
   function paint() {
     const box = $("#list");
     if (!box) return;
-    if (S.loading) box.innerHTML = '<div class="empty">Procurando apps instalados… (pode levar uns segundos)</div>';
+    refreshing(box.parentElement, S.loading && S.loaded);
+    if (S.loading && !S.loaded) W.put(box);
     else if (!S.items.length) box.innerHTML = '<div class="empty">Nenhum bloatware encontrado. </div>';
     else {
       let html = "", last = null;
@@ -30,12 +34,14 @@ Pages.bloat = (() => {
     $("#log").textContent = S.log;
     $("#log").scrollTop = 1e9;
   }
-  const load = () => { S.loading = true; S.checked.clear(); busy(1); paint(); api.bloat_scan(); };
+  const load = () => { if (S.loading) return; S.loading = true; if (!S.loaded) W.start(); busy(1); paint(); api.bloat_scan(); };
 
   on("bloat:list", (items) => {
-    S.items = items; S.loading = false; S.loaded = true; busy(-1);
+    const first = !S.loaded;
+    S.items = items; S.loading = false; S.loaded = true; busy(-1); W.stop();
     S.checked = new Set(items.filter((i) => i.level === "lixo").map((i) => i.id));
     paint();
+    if (first) revealList($("#list"));
   });
   on("bloat:log", (l) => { S.log += l + "\n"; paint(); });
   on("bloat:done", (n) => { S.removing = false; busy(-1); S.log += `\n${n} app(s) removidos.\n`; toast(`${n} app(s) removidos`); load(); });
@@ -75,6 +81,9 @@ Pages.bloat = (() => {
 Pages.progs = (() => {
   const S = { items: [], loaded: false, loading: false, query: "", sort: "default", checked: new Set(), q: null };
   const COLS = "44px 1fr 200px 100px 130px";
+  const W = workWait({ id: "pgwait", title: "Lendo os programas instalados", rows: 7,
+    sub: "Junto o que o Windows registra (para todos os usuários e só para você), com tamanho e editora.",
+    steps: [["", "Lendo o registro de programas do Windows"]] });
   const view = () => {
     const q = S.query.toLowerCase();
     const rows = S.items.filter((p) => !q || p.name.toLowerCase().includes(q) || (p.publisher || "").toLowerCase().includes(q));
@@ -111,7 +120,9 @@ Pages.progs = (() => {
     const box = $("#list");
     if (!box) return;
     const rows = view();
-    box.innerHTML = S.loading ? '<div class="empty">Lendo programas…</div>' : !rows.length ? '<div class="empty">Nada aqui.</div>' :
+    refreshing(box.parentElement, S.loading && S.loaded);
+    if (S.loading && !S.loaded) { W.put(box); bar(); return; }
+    box.innerHTML = !rows.length ? '<div class="empty">Nada aqui.</div>' :
       rows.map((p) => `<div class="row slim" data-id="${esc(p.id)}" style="--cols:${COLS}">
         <div class="cb ${S.checked.has(p.id) ? "on" : ""}" data-a="check" title="Marcar para desinstalar vários de uma vez"></div>
         <div style="min-width:0"><div class="name" style="${p.suspect ? "color:#e5a93b" : ""}">${esc(p.name)}</div></div>
@@ -119,8 +130,12 @@ Pages.progs = (() => {
         <div class="acts"><button class="mini red" data-a="un">Desinstalar</button></div></div>`).join("");
     bar();
   }
-  const load = () => { S.loading = true; S.checked.clear(); busy(1); paint(); api.progs_scan(); };
-  on("progs:list", (items) => { S.items = items; S.loading = false; S.loaded = true; busy(-1); paint(); });
+  const load = () => { if (S.loading) return; S.loading = true; if (!S.loaded) W.start(); S.checked.clear(); busy(1); paint(); api.progs_scan(); };
+  on("progs:list", (items) => {
+    const first = !S.loaded;
+    S.items = items; S.loading = false; S.loaded = true; busy(-1); W.stop(); paint();
+    if (first) revealList($("#list"));
+  });
   on("progs:q", (q) => { S.q = q; paintQueue(); bar(); });
   on("progs:qdone", (r) => {
     S.q = null; busy(-1);
@@ -202,6 +217,9 @@ Pages.progs = (() => {
 Pages.idleapps = (() => {
   const S = { items: [], loaded: false, loading: false, info: null };
   const COLS = "1fr 200px 170px 100px 130px";
+  const W = workWait({ id: "iawait", title: "Procurando o que você não usa", rows: 6,
+    sub: "Comparo cada programa instalado com o registro de uso do Windows e com o que eu vi você abrir.",
+    steps: [["list", "Lendo os programas instalados"], ["usage", "Conferindo quando cada um foi aberto pela última vez"]] });
   const ago = (d) => (d >= 365 ? `há ${Math.floor(d / 365)} ano${d >= 730 ? "s" : ""}` : d >= 60 ? `há ${Math.floor(d / 30)} meses` : `há ${d} dias`);
   function paint() {
     const box = $("#ia-list"), note = $("#ia-note");
@@ -210,7 +228,9 @@ Pages.idleapps = (() => {
     if (note) note.innerHTML = !I ? "" : `Entra aqui o que você não abre há mais de ${I.limit} dias (ou nunca vi abrir).`
       + (I.prefetch ? "" : " <b>Como administrador a lista fica mais precisa</b>: o Windows só mostra o registro completo de execução para o administrador.")
       + (I.observing ? "" : " Ligar a observação (Configurações) também ajuda.");
-    box.innerHTML = S.loading ? '<div class="empty">Procurando o que você não usa…</div>' : !S.items.length ? '<div class="empty">Nada parado há muito tempo. Você usa o que tem instalado.</div>' :
+    refreshing(box.parentElement, S.loading && S.loaded);
+    if (S.loading && !S.loaded) W.put(box);
+    else box.innerHTML = !S.items.length ? '<div class="empty">Nada parado há muito tempo. Você usa o que tem instalado.</div>' :
       S.items.map((p) => `<div class="row slim" data-id="${esc(p.id)}" style="--cols:${COLS}">
         <div style="min-width:0"><div class="name">${esc(p.name)}</div></div>
         <div class="why">${esc(p.publisher || "—")}</div>
@@ -220,8 +240,13 @@ Pages.idleapps = (() => {
     const c = $("#ia-cnt");
     if (c) c.textContent = S.loading ? "" : `${S.items.length} programa(s)` + (S.items.length ? " • " + fmt(S.items.reduce((s, p) => s + (p.size || 0), 0)) + " no total" : "");
   }
-  const load = () => { S.loading = true; busy(1); paint(); api.progs_idle_scan(); };
-  on("idle:list", (d) => { S.items = d.items || []; S.info = d; S.loading = false; S.loaded = true; busy(-1); paint(); });
+  const load = () => { if (S.loading) return; S.loading = true; if (!S.loaded) W.start(); busy(1); paint(); api.progs_idle_scan(); };
+  on("idle:stage", (k) => W.step(k));
+  on("idle:list", (d) => {
+    const first = !S.loaded;
+    S.items = d.items || []; S.info = d; S.loading = false; S.loaded = true; busy(-1); W.stop(); paint();
+    if (first) revealList($("#ia-list"));
+  });
   return {
     mount(el) {
       el.innerHTML = head("Sem uso", "Programas que ficam instalados sem você abrir. Desinstalar libera espaço e tira processos que rodam escondidos.") + `
@@ -251,11 +276,15 @@ Pages.start = (() => {
     service: "Serviços — o Gerenciador de Tarefas NÃO mostra (só na aba Serviços)" };
   const sec = (k) => (k === "folder" ? "run" : k);
   const BADGE = { off: ["off", "Pode desligar"], keep: ["keep", "Mantenha"], "?": ["q", "Depende"] };
+  const W = workWait({ id: "stwait", title: "Procurando tudo que liga com o Windows", rows: 6,
+    sub: "Inclusive o que o Gerenciador de Tarefas esconde: tarefas agendadas e serviços.",
+    steps: [["run", "Registro e pasta Inicializar"], ["task", "Tarefas agendadas"], ["service", "Serviços"]] });
 
   function paint() {
     const box = $("#list");
     if (!box) return;
-    if (S.loading) box.innerHTML = '<div class="empty">Procurando… (leva alguns segundos)</div>';
+    refreshing(box.parentElement, S.loading && S.loaded);
+    if (S.loading && !S.loaded) W.put(box);
     else {
       let html = "", last = null;
       for (const it of S.items) {
@@ -272,8 +301,13 @@ Pages.start = (() => {
     const it = S.items.find((i) => i.id === S.sel);
     $("#detail").innerHTML = it ? `<b>${esc(it.name)}</b><br>${esc(it.note)}<br><span class="muted">Onde: ${esc(it.where)}</span><br><span class="muted">Comando: ${esc(it.command)}</span>` : '<span class="muted">Clique numa linha para ver os detalhes.</span>';
   }
-  const load = () => { S.loading = true; busy(1); paint(); api.start_scan(); };
-  on("start:list", (items) => { S.items = items; S.loading = false; S.loaded = true; busy(-1); paint(); });
+  const load = () => { if (S.loading) return; S.loading = true; if (!S.loaded) W.start(); busy(1); paint(); api.start_scan(); };
+  on("start:stage", (k) => W.step(k));
+  on("start:list", (items) => {
+    const first = !S.loaded;
+    S.items = items; S.loading = false; S.loaded = true; busy(-1); W.stop(); paint();
+    if (first) revealList($("#list"));
+  });
   on("start:bulk", (d) => { busy(-1); toast(d.failed.length ? `Não consegui desligar: ${d.failed.slice(0, 3).join(", ")}` : `${d.done} item(ns) desligados`); load(); });
 
   async function toggle(it) {
@@ -318,6 +352,8 @@ Pages.start = (() => {
 Pages.proc = (() => {
   const S = { rows: [], sort: "ram", auto: true, timer: null, busy: false, sel: null, vm: null, ready: false };
   const els = new Map();                      // key -> elemento da linha (atualiza no lugar, sem piscar)
+  const W = workWait({ id: "prwait", title: "Lendo os programas abertos", rows: 8,
+    sub: "A primeira leitura mede a CPU por um instante para o número sair certo.", steps: [["", "Somando RAM e CPU de cada programa"]] });
 
   function rowEl(r) {
     const d = document.createElement("div");
@@ -332,8 +368,8 @@ Pages.proc = (() => {
     const top = [...S.rows].sort((a, b) => key(b) - key(a)).slice(0, 40);
     const keep = new Set(top.map((r) => r.key));
     for (const [k, el] of els) if (!keep.has(k)) { el.remove(); els.delete(k); }
-    if (!S.ready) { if (!list.firstChild) list.innerHTML = '<div class="empty">Lendo processos…</div>'; return; }
-    if (list.querySelector(".empty")) list.innerHTML = "";
+    if (!S.ready) { W.put(list); return; }
+    if (list.querySelector(".ww")) { W.stop(); list.innerHTML = ""; revealList(list); }
     top.forEach((r, i) => {
       let el = els.get(r.key);
       if (!el) { el = rowEl(r); els.set(r.key, el); }
@@ -379,9 +415,10 @@ Pages.proc = (() => {
       paint();
     },
     show() {
+      if (!S.ready) { W.start(); paint(); }
       api.proc_list().then(() => setTimeout(refresh, 1200));          // a 1ª leitura só prepara o cálculo de CPU
       S.timer = setInterval(() => S.auto && refresh(), 4000);
     },
-    unmount() { clearInterval(S.timer); },
+    unmount() { clearInterval(S.timer); W.stop(); },
   };
 })();
