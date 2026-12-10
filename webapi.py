@@ -573,9 +573,12 @@ class Api:
             self._sensor.stop()
             if self._tray:
                 self._tray.stop()
-            if self._upd_path and not self._upd_applied and self._auto_on():
+            if self._upd_path and not self._upd_applied and self._auto_on() and self._update is not None:
                 self._upd_applied = True
-                updater.apply(self._upd_path, restart=False)   # já baixada: troca o .exe ao sair, sem reabrir
+                try:                                   # já baixada: troca o .exe ao sair, sem reabrir
+                    updater.apply(self._upd_path, restart=False, sha256=self._update.sha256)
+                except Exception:
+                    pass                               # fica o .exe atual; na próxima abertura baixa de novo
         finally:
             netopt.netmon_stop()                   # medidor de rede por app (netmon.py), se estiver ligado
             self._bg_stop.set()
@@ -710,6 +713,14 @@ class Api:
     def _window_in_use(self):
         return bool(self._frame and self._frame.in_use())
 
+    _UPD_IDLE = 180          # s sem mexer no mouse/teclado antes de instalar sozinho (jogando conta como uso)
+
+    def _can_install_now(self):
+        """Instalar sozinho fecha e reabre o app, o que desfaz o Modo game e para o vigia de temperatura:
+        só com a janela fora de uso, nenhum jogo detectado, ninguém usando o PC há 3 min e sem carga pesada."""
+        return (not self._window_in_use() and self._gm.current_game() is None
+                and updater.idle_seconds() >= self._UPD_IDLE and updater.load() < 2)
+
     def _auto_update(self, up):
         if self._upd_busy:
             return
@@ -722,8 +733,12 @@ class Api:
                     self._upd_path = updater.download(up, None, updater.pace)
                     self._emit("update:ready", {"version": up.version})
                 while not self._quitting and self._auto_on():
-                    if not self._window_in_use() and updater.load() < 2:
-                        updater.apply(self._upd_path, installer.AUTOSTART_ARG)   # volta escondido, perto do relógio
+                    if self._can_install_now():
+                        try:
+                            updater.apply(self._upd_path, installer.AUTOSTART_ARG, sha256=up.sha256)   # volta escondido, perto do relógio
+                        except Exception:
+                            self._upd_path = None      # arquivo estragado ou sem espaço: baixa de novo na próxima checagem
+                            raise
                         self._upd_applied = True
                         time.sleep(0.8)
                         self.quit()
@@ -748,8 +763,8 @@ class Api:
             tick = self._throttled("update:progress", 0.15)
             try:
                 path = self._upd_path or updater.download(up, lambda f: tick({"frac": f}))
+                updater.apply(path, sha256=up.sha256)
                 self._upd_applied = True
-                updater.apply(path)
             except Exception as e:
                 self._emit("update:failed", str(e))
                 return

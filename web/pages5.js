@@ -195,7 +195,7 @@ on("confirm_close", async () => {
           <div class="ds">${au.available ? "Sempre ligado. Ao ligar o PC, o WebDark sobe sozinho, escondido perto do relógio, sem abrir janela. Clique no ícone para abrir." : "Fica sempre ligado no WebDark instalado. Esta cópia não está instalada."}</div></div>
           <span class="tag ${au.on ? "off" : "q"}">${au.on ? "Ligado" : au.available ? "Ligando…" : "Só instalado"}</span></div>
         <div class="tw-row"><div><div class="nm">Atualizar sozinho</div>
-          <div class="ds">${upd.can ? "Procura versão nova de tempos em tempos. Se achar, baixa devagar em segundo plano (mais devagar ainda se o PC estiver ocupado) e instala quando a janela estiver fechada ou minimizada." : "Vale no WebDark em .exe. Esta cópia roda do código-fonte."}</div></div>
+          <div class="ds">${upd.can ? "Procura versão nova de tempos em tempos. Se achar, baixa devagar em segundo plano (mais devagar ainda se o PC estiver ocupado) e instala quando a janela estiver fechada ou minimizada, sem jogo aberto e com o PC parado há uns minutos (ou quando você sair do WebDark)." : "Vale no WebDark em .exe. Esta cópia roda do código-fonte."}</div></div>
           <div class="sw ${upd.on ? "on" : ""}" id="s-upd" role="switch" tabindex="0" aria-checked="${!!upd.on}" aria-label="Atualizar sozinho"></div></div>
         <div class="tw-row"><div><div class="nm">Fechar na bandeja e vigiar em silêncio</div>
           <div class="ds">Ao fechar a janela, o programa vai para a bandeja (perto do relógio). De tempos em tempos confere o PC com prioridade mínima e só avisa se achar algo importante. O vigia de temperatura continua funcionando. Para sair de vez: botão direito no ícone, “Sair de vez”.</div></div>
@@ -243,6 +243,6 @@ function updBanner() {
 }
 $("#updside").onclick = updStart;
 on("update:available", (d) => { UPDATE = d; if (d.auto) UPD_HIDDEN = true; updBanner(); });   // automática: só o botão na lateral
-on("update:ready", (d) => { if (UPDATE) UPDATE.ready = true; updBanner(); toast(`Versão ${d.version} pronta. Instala sozinha quando você fechar ou minimizar a janela.`); });
+on("update:ready", (d) => { if (UPDATE) UPDATE.ready = true; updBanner(); toast(`Versão ${d.version} pronta. Instala sozinha com a janela fechada ou minimizada, quando você não estiver usando o PC.`); });
 on("update:progress", (d) => { const t = $("#updtxt"); if (t) t.textContent = d.restart ? "Reiniciando…" : `Baixando… ${Math.round(d.frac * 100)}%`; });
 on("update:failed", (msg) => { UPD_BUSY = false; busy(-1); updBanner(); toast("Não consegui atualizar: " + msg); });

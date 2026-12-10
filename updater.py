@@ -3,6 +3,7 @@ import hashlib
 import json
 import os
 import re
+import shutil
 import subprocess
 import sys
 import tempfile
@@ -113,10 +114,55 @@ def can_self_update():
     return bool(getattr(sys, "frozen", False))
 
 
-def apply(new_path, args="", restart=True):
+def idle_seconds():
+    """Há quantos segundos ninguém mexe no mouse nem no teclado (GetLastInputInfo). Jogo conta como uso."""
+    import ctypes
+    from ctypes import wintypes
+
+    class _LII(ctypes.Structure):
+        _fields_ = [("cbSize", wintypes.UINT), ("dwTime", wintypes.DWORD)]
+
+    li = _LII(ctypes.sizeof(_LII), 0)
+    try:
+        if not ctypes.windll.user32.GetLastInputInfo(ctypes.byref(li)):
+            return 0.0
+        now = ctypes.windll.kernel32.GetTickCount() & 0xFFFFFFFF
+        return ((now - li.dwTime) & 0xFFFFFFFF) / 1000.0
+    except Exception:
+        return 0.0
+
+
+def _sha256(path):
+    h = hashlib.sha256()
+    with open(path, "rb") as f:
+        for chunk in iter(lambda: f.read(1 << 20), b""):
+            h.update(chunk)
+    return h.hexdigest()
+
+
+def apply(new_path, args="", restart=True, sha256=""):
     """Troca o .exe em uso pelo novo depois que este programa fechar e, com restart, abre de novo (com `args`).
-    Quem chamou deve fechar o app."""
+    Quem chamou deve fechar o app. Levanta exceção (e não mexe em nada) se não conseguir preparar a troca.
+
+    A troca é em dois passos para nunca deixar o .exe pela metade:
+    1. Aqui, com o app ainda aberto: confere o SHA-256 de novo (o arquivo pode ter ficado horas na pasta temporária)
+       e copia o novo para `WebDark.exe.new` NA PASTA DO .exe. copyfile não copia permissões: o arquivo herda as da
+       pasta, como o .exe antigo (ver o bug de ACL de 2026-11-02).
+    2. No .bat, depois que o app fecha: `move /y` do .new por cima do .exe. No mesmo disco isso é só renomear
+       (atômico): se o Windows desligar no meio, fica o .exe velho inteiro, nunca um pedaço.
+    Se a troca não der certo em ~40 s, o .bat apaga o .new e reabre o .exe antigo (com restart)."""
     exe = sys.executable
+    staged = exe + ".new"
+    if sha256 and _sha256(new_path) != sha256:
+        raise ValueError("O arquivo da atualização mudou depois do download. Não vou instalar.")
+    try:
+        shutil.copyfile(new_path, staged)
+    except OSError:
+        try:
+            os.remove(staged)
+        except OSError:
+            pass
+        raise
     again = (f'start "" "{exe}" {args}'.rstrip() + "\r\n") if restart else ""
     bat = os.path.join(os.path.dirname(new_path), "atualizar.bat")
     script = (
@@ -125,15 +171,16 @@ def apply(new_path, args="", restart=True):
         ":retry\r\n"
         "set /a n+=1\r\n"
         "ping 127.0.0.1 -n 2 >nul\r\n"
-        # copy (e não move): grava por cima do .exe antigo, que mantém as permissões da pasta dele
-        f'copy /b /y "{new_path}" "{exe}" >nul 2>&1 && goto ok\r\n'
+        # move no mesmo disco = renomear (atômico). O .new já herdou as permissões da pasta do .exe
+        f'move /y "{staged}" "{exe}" >nul 2>&1 && goto ok\r\n'
         "if %n% lss 40 goto retry\r\n"
-        "exit /b 1\r\n"
+        f'del "{staged}" >nul 2>&1\r\n'                 # não deu: fica o .exe antigo, inteiro
         ":ok\r\n"
         f'del "{new_path}" >nul 2>&1\r\n'
-        + again +
+        + again +                                            # reabre sempre (o novo, ou o antigo se a troca falhou)
         "ping 127.0.0.1 -n 9 >nul\r\n"                      # o app novo confere quem o abriu: este script não pode sumir antes
-        '(goto) 2>nul & del "%~f0"\r\n'
+        # apaga a si mesmo e a pasta temporária (que fica vazia)
+        f'(goto) 2>nul & del "%~f0" & rmdir "{os.path.dirname(new_path)}" >nul 2>&1\r\n'
     )
     with open(bat, "w", encoding="cp850", errors="replace") as f:
         f.write(script)
