@@ -74,6 +74,23 @@ on("error", (msg) => toast("" + msg));
 })();
 
 // ---- avisos e confirmação
+// Fecha a janela de confirmação com uma saída curta. Quem chama já recebeu a resposta; se outra janela abrir
+// durante a saída, openModal cancela o fechamento.
+function openModal(html) {
+  const m = $("#modal");
+  clearTimeout(openModal.t);
+  m.classList.remove("out");
+  m.innerHTML = html;
+  m.hidden = false;
+  return m;
+}
+function closeModal(m) {
+  m.onclick = null;
+  if (reducedMotion.matches) { m.hidden = true; return; }
+  m.classList.add("out");
+  clearTimeout(openModal.t);
+  openModal.t = setTimeout(() => { m.hidden = true; m.classList.remove("out"); }, 180);
+}
 function toast(text) {
   // aviso de "precisa de administrador" vira uma pergunta com o botão pra reabrir, em vez de um recado que some
   if (/precisa de administrador/i.test(text) && !(window.INFO && window.INFO.admin)) return adminPrompt(text.replace(/^\s*/, ""));
@@ -93,11 +110,9 @@ async function adminPrompt(text) {
 // bodyHtml: corpo já montado em HTML (quem chama escapa o texto). Sem ele, body é texto puro.
 function confirmBox({ title, body = "", bodyHtml = "", ok = "Confirmar", cancel = "Cancelar", danger = false }) {
   return new Promise((resolve) => {
-    const m = $("#modal");
-    m.innerHTML = `<div class="dialog"><h3>${esc(title)}</h3><div class="body ${bodyHtml ? "html" : ""}">${bodyHtml || esc(body)}</div>
-      <div class="btns"><button class="ghost" data-r="0">${esc(cancel)}</button><button class="btn ${danger ? "red" : ""}" data-r="1">${esc(ok)}</button></div></div>`;
-    m.hidden = false;
-    const done = (v) => { m.hidden = true; m.onclick = null; document.removeEventListener("keydown", key); resolve(v); };
+    const m = openModal(`<div class="dialog"><h3>${esc(title)}</h3><div class="body ${bodyHtml ? "html" : ""}">${bodyHtml || esc(body)}</div>
+      <div class="btns"><button class="ghost" data-r="0">${esc(cancel)}</button><button class="btn ${danger ? "red" : ""}" data-r="1">${esc(ok)}</button></div></div>`);
+    const done = (v) => { closeModal(m); document.removeEventListener("keydown", key); resolve(v); };
     const key = (e) => { if (e.key === "Escape") done(false); };
     document.addEventListener("keydown", key);
     m.onclick = (e) => { const r = e.target.dataset && e.target.dataset.r; if (r !== undefined) done(r === "1"); else if (e.target === m) done(false); };
@@ -108,12 +123,10 @@ function confirmBox({ title, body = "", bodyHtml = "", ok = "Confirmar", cancel 
 // caixa com várias opções grandes. Devolve o id da escolhida, ou null se cancelar.
 function choiceBox({ title, body = "", bodyHtml = "", options, cancel = "Cancelar" }) {
   return new Promise((resolve) => {
-    const m = $("#modal");
-    m.innerHTML = `<div class="dialog"><h3>${esc(title)}</h3><div class="body ${bodyHtml ? "html" : ""}">${bodyHtml || esc(body)}</div>
+    const m = openModal(`<div class="dialog"><h3>${esc(title)}</h3><div class="body ${bodyHtml ? "html" : ""}">${bodyHtml || esc(body)}</div>
       <div class="choices">${options.map((o) => `<button class="choice ${o.primary ? "primary" : ""}" data-c="${esc(o.id)}"><b>${esc(o.label)}</b><small>${esc(o.hint || "")}</small></button>`).join("")}</div>
-      <div class="btns"><button class="ghost" data-r="0">${esc(cancel)}</button></div></div>`;
-    m.hidden = false;
-    const done = (v) => { m.hidden = true; m.onclick = null; document.removeEventListener("keydown", key); resolve(v); };
+      <div class="btns"><button class="ghost" data-r="0">${esc(cancel)}</button></div></div>`);
+    const done = (v) => { closeModal(m); document.removeEventListener("keydown", key); resolve(v); };
     const key = (e) => { if (e.key === "Escape") done(null); };
     document.addEventListener("keydown", key);
     m.onclick = (e) => {
@@ -127,13 +140,14 @@ function choiceBox({ title, body = "", bodyHtml = "", options, cancel = "Cancela
 // caixa com texto editável (colar/copiar perfil). Devolve o texto, ou null se cancelar.
 function inputBox({ title, body = "", bodyHtml = "", value = "", readonly = false, ok = "OK" }) {
   return new Promise((resolve) => {
-    const m = $("#modal");
-    m.innerHTML = `<div class="dialog"><h3>${esc(title)}</h3><div class="body ${bodyHtml ? "html" : ""}">${bodyHtml || esc(body)}</div>
-      <textarea id="ibox" ${readonly ? "readonly" : ""} style="width:100%;height:110px;margin-top:12px;background:#0c0c14;color:var(--text);border:1px solid var(--line);border-radius:10px;padding:10px;font:12px Consolas,monospace;user-select:text">${esc(value)}</textarea>
-      <div class="btns"><button class="ghost" data-r="0">Cancelar</button><button class="btn" data-r="1">${esc(ok)}</button></div></div>`;
-    m.hidden = false;
+    const m = openModal(`<div class="dialog"><h3>${esc(title)}</h3><div class="body ${bodyHtml ? "html" : ""}">${bodyHtml || esc(body)}</div>
+      <textarea id="ibox" ${readonly ? "readonly" : ""} style="width:100%;height:110px;margin-top:12px;background:var(--inset);color:var(--text);border:1px solid var(--line);border-radius:10px;padding:10px;font:12px Consolas,monospace;user-select:text">${esc(value)}</textarea>
+      <div class="btns"><button class="ghost" data-r="0">Cancelar</button><button class="btn" data-r="1">${esc(ok)}</button></div></div>`);
     const t = $("#ibox"); t.focus(); if (readonly) t.select();
-    m.onclick = (e) => { const r = e.target.dataset && e.target.dataset.r; if (r === undefined) return; const v = t.value; m.hidden = true; m.onclick = null; resolve(r === "1" ? v : null); };
+    const done = (v) => { closeModal(m); document.removeEventListener("keydown", key); resolve(v); };
+    const key = (e) => { if (e.key === "Escape") done(null); };          // Esc fecha, como nas outras janelas
+    document.addEventListener("keydown", key);
+    m.onclick = (e) => { const r = e.target.dataset && e.target.dataset.r; if (r === undefined) return; done(r === "1" ? t.value : null); };
   });
 }
 
@@ -317,9 +331,23 @@ function dockSetup() {
     pin.title = on ? "Deixar o menu recolher" : "Manter o menu aberto";
     pin.innerHTML = ICON(on ? "unpin" : "pin") + `<span class="lbl">${on ? "Recolher o menu" : "Manter aberto"}</span>`;
   };
+  // A coluna do menu muda de largura de uma vez (um layout só) e a tela desliza até o lugar novo com transform.
+  // Antes o grid animava grid-template-columns: a página inteira era refeita a cada quadro por 340 ms.
+  const slideStage = (change) => {
+    const stage = $(".stage", app);
+    const x0 = stage && !reducedMotion.matches ? stage.getBoundingClientRect().left : null;
+    change();
+    if (x0 === null) return;
+    const dx = x0 - stage.getBoundingClientRect().left;
+    if (Math.abs(dx) > 1) stage.animate([{ translate: `${dx}px 0` }, { translate: "0 0" }], { duration: 340, easing: motionEase });
+  };
   let pinned = localStorage.getItem("wd-dock-pinned") === "1";
   paintPin(pinned);
-  pin.onclick = () => { pinned = !pinned; localStorage.setItem("wd-dock-pinned", pinned ? "1" : "0"); paintPin(pinned); if (!pinned) setOpen(false); };
+  pin.onclick = () => {
+    pinned = !pinned;
+    localStorage.setItem("wd-dock-pinned", pinned ? "1" : "0");
+    slideStage(() => { paintPin(pinned); if (!pinned) setOpen(false); });
+  };
   for (const n of ["#nav", "#navfix"]) $(n).addEventListener("click", (e) => { if (e.target.closest("button") && !pinned) setOpen(false); });
 }
 

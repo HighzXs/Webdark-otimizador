@@ -383,10 +383,12 @@ Pages.proc = (() => {
     });
     if (S.vm) $("#sum").textContent = `RAM: ${fmt(S.vm.ram_used)} de ${fmt(S.vm.ram_total)} (${Math.round(S.vm.ram_pct)}%)   •   CPU: ${Math.round(S.vm.cpu_total)}%   •   ${S.rows.reduce((a, r) => a + r.count, 0)} processos`;
   }
+  // "#list" também existe em Apps e Limpeza: uma leitura que chega depois de você sair desta aba não pode desenhar lá
+  const alive = () => current === "proc";
   async function refresh() {
-    if (S.busy || document.hidden) return;
+    if (S.busy || document.hidden || !alive()) return;
     S.busy = true;
-    try { const d = await api.proc_list(); S.rows = d.rows; S.vm = d; S.ready = true; paint(); } finally { S.busy = false; }
+    try { const d = await api.proc_list(); if (!d) return; S.rows = d.rows; S.vm = d; S.ready = true; if (alive()) paint(); } finally { S.busy = false; }
   }
   return {
     mount(el) {
@@ -405,6 +407,7 @@ Pages.proc = (() => {
         const row = e.target.closest(".row");
         if (!row) return;
         const r = S.rows.find((x) => x.key === row.dataset.key);
+        if (!r) return;                                       // a linha sumiu na última leitura
         if (e.target.dataset.a === "close" && !r.protected) {
           if (!await confirmBox({ title: `Fechar ${r.name}?`, body: `${r.count} processo(s).\n\nTudo que não foi salvo nele será perdido.`, ok: "Fechar", danger: true })) return;
           const res = await api.proc_close(r.key);
@@ -416,9 +419,9 @@ Pages.proc = (() => {
     },
     show() {
       if (!S.ready) { W.start(); paint(); }
-      api.proc_list().then(() => setTimeout(refresh, 1200));          // a 1ª leitura só prepara o cálculo de CPU
+      api.proc_list().then(() => { if (alive()) S.first = setTimeout(refresh, 1200); });   // a 1ª leitura só prepara o cálculo de CPU
       S.timer = setInterval(() => S.auto && refresh(), 4000);
     },
-    unmount() { clearInterval(S.timer); W.stop(); },
+    unmount() { clearInterval(S.timer); clearTimeout(S.first); W.stop(); },
   };
 })();

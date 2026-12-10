@@ -95,7 +95,7 @@ Pages.power = (() => {
   }
   function paintClock() {
     const c = S.clock;
-    if (!$("#clk")) return;
+    if (!$("#cpuname")) return;                    // "#clk" também existe na aba Temperatura; "#cpuname" é só desta tela
     $("#clk").hidden = !c;
     if (!c) return;
     $("#cpuname").textContent = `${c.name}  •  clock base ${c.base} MHz  •  ${c.threads} threads`;
@@ -109,6 +109,7 @@ Pages.power = (() => {
   };
   on("perf:clock", (c) => {
     S.clock = c; paintClock();
+    if (!$("#mx")) return;                          // perf também é de Armazenamento: lá só guarda o estado
     const s = c.snap;
     if (s.max !== null) { $("#mx").value = Math.max(20, s.max); $("#mn").value = s.min !== null ? s.min : 5; }
     $("#bst").innerHTML = Object.keys(c.boost_modes).map((k) => `<option>${esc(k)}</option>`).join("");

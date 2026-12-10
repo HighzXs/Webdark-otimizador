@@ -10,24 +10,22 @@
   --ok: #c6f24e; --care: #e5a93b; --danger: #e5484d;
   /* fundo, cartão, controle dentro do cartão, controle em destaque */
   /* cada superfície puxa um pouco da cor de destaque: escolheu vermelho, a interface fica avermelhada */
-  --bg: color-mix(in oklab, var(--accent) 5%, #0c0d0f); --side: var(--bg);
-  --panel: color-mix(in oklab, var(--accent) 8%, #15171a); --panel-2: color-mix(in oklab, var(--accent) 10%, #1e2125);
-  --raised: color-mix(in oklab, var(--accent) 13%, #272a30); --inset: color-mix(in oklab, var(--accent) 5%, #0f1113);
-  --dock: color-mix(in oklab, var(--accent) 10%, #17191d);   /* o dock é mais claro que o fundo e que os cartões, para se separar dos dois */
+  --bg: color-mix(in oklab, var(--accent) 3%, #0c0d0f); --side: var(--bg);
+  --panel: color-mix(in oklab, var(--accent) 5%, #15171a); --panel-2: color-mix(in oklab, var(--accent) 6%, #1e2125);
+  --raised: color-mix(in oklab, var(--accent) 8%, #272a30); --inset: color-mix(in oklab, var(--accent) 3%, #0f1113);
+  --dock: color-mix(in oklab, var(--accent) 6%, #17191d);   /* o dock é mais claro que o fundo e que os cartões, para se separar dos dois */
   --accent-soft: color-mix(in oklab, var(--accent) 16%, transparent);   /* fundo de item ativo, seleção */
   --accent-line: color-mix(in oklab, var(--accent) 45%, transparent);
   --text: #f2f3f5; --soft: #c9cbd1; --muted: #a2a5ad; --faint: #8a8e96;
-  --line: color-mix(in oklab, var(--accent) 9%, #1b1d21); --line-2: color-mix(in oklab, var(--accent) 16%, #2a2d33);
+  --line: color-mix(in oklab, var(--accent) 6%, #1b1d21); --line-2: color-mix(in oklab, var(--accent) 10%, #2a2d33);
   --control: color-mix(in oklab, var(--accent) 14%, #44474e);
   --glass: var(--panel); --font: 'Segoe UI Variable Text', 'Segoe UI', system-ui, sans-serif;
   --radius: 16px; --r-sm: 10px; --pill: 999px;
   --topbar: 56px;
-  --gap: 10px;                          /* respiro entre o dock e a borda da janela */
+  --gap: 8px;                          /* respiro entre o dock e a borda da janela */
   --dock-w: 64px; --dock-open: 236px;
   --ease: cubic-bezier(.22, 1, .36, 1);
   --ease-soft: cubic-bezier(.25, .8, .25, 1);   /* entradas: sai devagar e assenta aos poucos */
-  /* nomes antigos ainda usados por algumas telas */
-  --cyan: #4fd1e6; --blue: #5aa3e0; --violet: #8f71d0; --magenta: #b043d1;
 }
 * { box-sizing: border-box; }
 [hidden] { display: none !important; }       /* sem isto, um botão com display:flex ignora o atributo hidden */
@@ -36,7 +34,7 @@ body {
   font-family: var(--font); color: var(--text); overflow: hidden; user-select: none; font-size: 14px; line-height: 1.45;
   -webkit-font-smoothing: antialiased; font-variant-numeric: tabular-nums; background: var(--bg);
 }
-.app { position: relative; display: grid; grid-template-columns: calc(var(--dock-w) + var(--gap) * 2) minmax(0, 1fr); height: 100vh; transition: grid-template-columns .34s var(--ease-soft); }
+.app { position: relative; display: grid; grid-template-columns: calc(var(--dock-w) + var(--gap) * 2) minmax(0, 1fr); height: 100vh; }   /* fixar o menu: a coluna muda de uma vez e a .stage desliza (dockSetup em core.js) */
 .app.pinned { grid-template-columns: calc(var(--dock-open) + var(--gap) * 2) minmax(0, 1fr); }
 
 /* ---- dock: placa mais clara, solta das bordas. Fechado mostra só os ícones; aberto (passar o mouse) cobre a tela com os nomes. */
@@ -44,6 +42,7 @@ body {
   position: absolute; z-index: 36; left: var(--gap); top: var(--gap); bottom: var(--gap); width: var(--dock-w);
   display: flex; flex-direction: column; min-height: 0; padding: 12px 10px 12px; background: var(--dock); border-radius: 18px;
   overflow: hidden; transition: width .34s var(--ease-soft);
+  contain: layout paint style;          /* abrir e fechar refaz só o dock, não a janela */
 }
 .dock.open, .pinned .dock { width: var(--dock-open); }
 .dock .lbl { white-space: nowrap; opacity: 0; transform: translateX(-6px); transition: opacity .16s, transform .34s var(--ease-soft); pointer-events: none; }
@@ -52,30 +51,18 @@ body {
 .app.dock-open:not(.pinned) .scrim { opacity: 1; }
 
 .logo { display: flex; align-items: center; gap: 12px; height: 44px; padding: 0 5px; margin-bottom: 10px; flex: none; }
-.logo img { width: 34px; height: 34px; flex: none; border-radius: 9px; }
-.logo b { display: block; font-size: 15px; font-weight: 600; letter-spacing: -.01em; line-height: 1.15; }
-.logo span { display: block; font-size: 11.5px; color: var(--faint); line-height: 1.2; }
+.logo img { width: 32px; height: 32px; flex: none; border-radius: 9px; }
+.logo b { display: block; font-size: 15px; font-weight: 600; line-height: 1.15; }
+.logo span { display: block; font-size: 12px; color: var(--faint); line-height: 1.2; }
 
-nav { display: flex; flex-direction: column; gap: 1px; overflow: hidden auto; min-height: 0; margin: 0 -10px; padding: 0 10px; scrollbar-width: thin; scrollbar-color: transparent transparent; }
-nav:hover { scrollbar-color: var(--line-2) transparent; }
-nav::-webkit-scrollbar { width: 3px; }
-nav::-webkit-scrollbar-thumb { background: transparent; border-radius: 3px; }
-nav:hover::-webkit-scrollbar-thumb { background: var(--line-2); }
+nav { display: flex; flex-direction: column; gap: 1px; overflow: hidden auto; min-height: 0; margin: 0 -10px; padding: 0 10px; scrollbar-width: none; }
 nav.navfix { flex: none; overflow: visible; margin-bottom: 8px; padding-top: 8px; border-top: 1px solid var(--line-2); }
-/* janela baixa: itens mais justos; o que não couber rola (Ajuda e Configurações ficam presos no pé) */
-@media (max-height: 760px) {
-  nav button { height: 32px; }
-  .navsec { height: 18px; margin-top: 4px; }
-  .logo { margin-bottom: 6px; }
-  .dock .sig { display: none; }
-  .foot { gap: 6px; }
-}
-.navsec { position: relative; flex: none; height: 22px; margin-top: 6px; padding-left: 13px; display: flex; align-items: center; font-size: 12px; font-weight: 500; color: var(--faint); }
+.navsec { position: relative; flex: none; height: 22px; margin-top: 6px; padding-left: 12px; display: flex; align-items: center; font-size: 12px; font-weight: 500; color: var(--faint); }
 .navsec::before { content: ""; position: absolute; left: 12px; width: 20px; top: 50%; height: 1px; background: var(--line-2); transition: opacity .16s; }
 .dock.open .navsec::before, .pinned .dock .navsec::before { opacity: 0; }
 nav button, .dock .pin {
-  position: relative; flex: none; width: 100%; text-align: left; border: 0; background: transparent; color: var(--muted); font: inherit; font-size: 13.5px;
-  height: 36px; padding: 0 13px; border-radius: 11px; cursor: pointer; display: flex; gap: 14px; align-items: center;
+  position: relative; flex: none; width: 100%; text-align: left; border: 0; background: transparent; color: var(--muted); font: inherit; font-size: 14px;
+  height: 36px; padding: 0 12px; border-radius: 11px; cursor: pointer; display: flex; gap: 12px; align-items: center;
   transition: color .15s, background .15s, transform .12s var(--ease);
 }
 nav button .ico, .dock .pin .ico { width: 18px; height: 18px; flex: none; color: var(--faint); transition: color .15s, transform .22s var(--ease); }
@@ -95,15 +82,37 @@ nav .navend { flex: none; height: 1px; background: var(--line-2); margin: 10px 1
 .spacer { flex: 1; min-height: 8px; }
 .foot { flex: none; display: flex; flex-direction: column; align-items: stretch; gap: 8px; padding-top: 8px; border-top: 1px solid var(--line-2); }
 .dock .pin.on .ico { color: var(--accent); }
-.sig { color: var(--faint); font-size: 11.5px; text-align: center; height: 16px; line-height: 16px; }
-.dock:not(.open) .sig { height: 0; margin-top: -8px; }
-.pinned .dock .sig { height: 16px; margin-top: 0; }
 .ver { align-self: center; padding: 2px 9px; background: var(--raised); border-radius: var(--pill); font-size: 11px; color: var(--muted); white-space: nowrap; }
 .dock .updside { flex: none; margin: 0 0 8px; transition: width .34s var(--ease-soft); }
 .dock:not(.open) .updside { width: 44px; padding: 0; color: transparent; overflow: hidden; position: relative; }
 .pinned .dock .updside { width: 100%; padding: 0 14px; color: #0c0d0f; }
 .dock:not(.open) .updside::after { content: ""; position: absolute; left: 50%; top: 50%; width: 8px; height: 8px; margin: -4px; border-radius: 50%; background: var(--accent); }
 .pinned .dock .updside::after { display: none; }
+/* Janela baixa: itens mais justos, para o menu inteiro caber sem rolar (a barra de rolagem do menu fica escondida,
+   então um item cortado parecia fora do lugar). Este bloco precisa vir DEPOIS das regras normais do dock: antes ele
+   ficava em cima e as regras de baixo (nav button 36px, .navsec 22px, .foot) ganhavam, então quase nada encolhia.
+   Medido com o menu completo e com o botão de atualização: o normal cabe de 860px para cima, o 1º degrau de 770 a 860 e o
+   2º do mínimo da janela (640) até 770. Conferir de novo se entrar item no menu. */
+@media (max-height: 860px) {
+  nav button { height: 32px; }
+  .navsec { height: 18px; margin-top: 4px; }
+  .logo { margin-bottom: 6px; }
+  .foot { gap: 6px; }
+}
+@media (max-height: 770px) {
+  .dock { padding-top: 8px; padding-bottom: 8px; }
+  .dock .updside { height: 30px; margin-bottom: 4px; }
+  .dock:has(.updside:not([hidden])) .ver { display: none; }   /* o botão de atualizar já mostra a versão */
+  nav button, .dock .pin { height: 29px; }
+  nav button::before { top: 7px; bottom: 7px; }
+  .navsec { height: 9px; margin-top: 2px; }
+  .navsec .lbl { display: none; }                 /* sobra só o fio que separa as seções, aberto ou fechado */
+  .dock.open .navsec::before, .pinned .dock .navsec::before { opacity: 1; }
+  .logo { height: 36px; margin-bottom: 4px; }
+  .logo img { width: 28px; height: 28px; }
+  nav.navfix { margin-bottom: 4px; padding-top: 4px; }
+  .foot { gap: 4px; padding-top: 4px; }
+}
 :focus-visible { outline: 2px solid var(--accent); outline-offset: 2px; }
 .ico.big { width: 40px; height: 40px; color: var(--accent); }
 
@@ -116,7 +125,7 @@ nav .navend { flex: none; height: 1px; background: var(--line-2); margin: 10px 1
 .crumb i { font-style: normal; color: var(--control); }
 .crumb b, .crumb span { animation: fade .22s var(--ease) backwards; }
 .topr { display: flex; align-items: center; gap: 8px; flex: none; }
-.pcname { display: flex; align-items: center; gap: 8px; font-size: 12.5px; color: var(--muted); padding-right: 6px; }
+.pcname { display: flex; align-items: center; gap: 8px; font-size: 13px; color: var(--muted); padding-right: 6px; }
 .pcname::before { content: ""; width: 7px; height: 7px; border-radius: 50%; background: var(--control); }
 .pcname.adm::before { background: var(--ok); }
 

@@ -8,7 +8,7 @@ const riskPill = (r) => `<span class="pill ${r.level}">${esc(r.label)}</span>`;
 // a pasta lida agora (muda rápido), contadores e tempo. Os dados vêm dos eventos cl:progress e dirs:progress.
 // Os números andam suavemente até o último valor recebido (o Python avisa no máximo ~15 vezes por segundo).
 function scanWait(id) {
-  const W = { t0: 0, timer: 0, raf: 0, d: null, shown: { pct: 0, dirs: 0, files: 0, bytes: 0 } };
+  const W = { t0: 0, timer: 0, raf: 0, last: 0, d: null, shown: { pct: 0, dirs: 0, files: 0, bytes: 0 } };
   const num = (n) => Math.round(n || 0).toLocaleString("pt-BR");
   // tamanho com vírgula decimal (64,4 MB), para não confundir com o ponto de milhar dos contadores ao lado (110.880)
   const dec = (v, d) => v.toLocaleString("pt-BR", { minimumFractionDigits: d, maximumFractionDigits: d });
@@ -45,7 +45,7 @@ function scanWait(id) {
   // começa uma medição nova (zera tudo) / volta para a aba no meio de uma medição (só religa o relógio)
   W.start = () => {
     W.t0 = Date.now(); W.d = null; W.shown = { pct: 0, dirs: 0, files: 0, bytes: 0 };
-    cancelAnimationFrame(W.raf); W.raf = 0;
+    cancelAnimationFrame(W.raf); W.raf = 0; W.last = 0;
     if (el("pct")) {          // a tela da medição anterior continua na página: tira o 100% e o caminho antigos
       const put = (k, v) => { el(k).textContent = v; };
       put("pct", "0"); put("verb", "Medindo:"); put("name", "Preparando…"); put("count", ""); put("pa", ""); put("pb", "");
@@ -57,7 +57,7 @@ function scanWait(id) {
     W.resume();
   };
   W.resume = () => { clearInterval(W.timer); W.timer = setInterval(tickTime, 500); tickTime(); W.paint(); };
-  W.stop = () => { clearInterval(W.timer); W.timer = 0; cancelAnimationFrame(W.raf); W.raf = 0; };
+  W.stop = () => { clearInterval(W.timer); W.timer = 0; cancelAnimationFrame(W.raf); W.raf = 0; W.last = 0; };
   W.elapsed = () => Date.now() - W.t0;
   // d: {pct, name?, verb?, count?, path, dirs, files, bytes}
   W.paint = (d) => {
@@ -76,16 +76,21 @@ function scanWait(id) {
       else W.raf = requestAnimationFrame(step);
     }
   };
-  function step() {
+  // Anda 22% do que falta a cada 1/60 s, medido pelo relógio: a mesma velocidade em monitor de 60, 144 ou 240 Hz
+  // (antes era 22% por quadro, então em 144 Hz os números corriam mais que o dobro e em PC travado quase paravam).
+  function step(now = performance.now()) {
     W.raf = 0;
     const x = W.d, s = W.shown;
     if (!x || !el("pct")) return;
+    const dt = W.last ? Math.min(100, now - W.last) : 16.7;
+    const k22 = 1 - Math.pow(0.78, dt / 16.7);
     let moving = false;
     for (const k of ["pct", "dirs", "files", "bytes"]) {
       const want = x[k] || 0, gap = want - s[k];
       if (reducedMotion.matches || gap < 0.5) s[k] = want;
-      else { s[k] += gap * 0.22; moving = true; }
+      else { s[k] += gap * k22; moving = true; }
     }
+    W.last = moving ? now : 0;
     el("pct").textContent = Math.floor(Math.min(100, s.pct));
     el("dirs").textContent = num(s.dirs);
     el("files").textContent = num(s.files);

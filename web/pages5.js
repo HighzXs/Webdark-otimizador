@@ -63,7 +63,8 @@ Pages.security = (() => {
       pts[i] = [clamp(t, loT, hiT), clamp(p, loP, hiP)];
       S.tip = `${pts[i][0]}°C  →  clock máximo ${pts[i][1]}%`; drawCurve();
     };
-    window.addEventListener("mouseup", () => { if (S.drag !== null) { S.drag = null; S.tip = ""; drawCurve(); commit(); } });
+    S.up = () => { if (S.drag !== null) { S.drag = null; S.tip = ""; drawCurve(); commit(); } };
+    window.addEventListener("mouseup", S.up);                 // tirado no unmount (antes somava um ouvinte por visita à aba)
     c.ondblclick = (e) => {
       const [x, y] = pos(e), pts = S.cfg.curve;
       if (hit(x, y) >= 0 || pts.length >= MAXP) return;
@@ -124,7 +125,13 @@ Pages.security = (() => {
 
   return {
     async mount(el) {
-      S.cfg = await api.sec_state();
+      // A aba aparece na hora com "Lendo…"; a resposta do Python só desenha se a aba ainda for esta.
+      // Antes, trocar de aba antes da resposta fazia a Temperatura aparecer por cima da aba nova (#tabbody é o mesmo).
+      const my = S.gen = (S.gen || 0) + 1;
+      el.innerHTML = '<div class="muted tabsub">Lendo a temperatura…</div>';
+      const cfg = await api.sec_state();
+      if (my !== S.gen || current !== "security" || !el.isConnected) return;
+      S.cfg = cfg;
       el.innerHTML = `<div class="muted tabsub">${"Vigia a temperatura do PC. Se chegar perto do perigo, avisa num cantinho da tela e baixa o clock sozinho até esfriar. Tudo começa desligado."}</div>` + `<div class="scroll">
         <h2>Temperatura agora</h2><div class="card" style="padding:14px 18px">
           <div style="display:flex;align-items:baseline;gap:30px"><span style="font-size:34px;font-weight:800" id="cpuBig">CPU —</span><span style="font-size:34px;font-weight:800" id="gpuBig">GPU —</span><span style="flex:1"></span><span class="muted" id="clk"></span></div>
@@ -171,7 +178,12 @@ Pages.security = (() => {
       pull(); pullP();
       S.timers = [setInterval(pull, 10000), setInterval(pullP, 6000)];
     },
-    unmount() { api.sec_open(false); S.timers.forEach(clearInterval); window.onresize = null; },
+    unmount() {
+      S.gen = (S.gen || 0) + 1;
+      api.sec_open(false); S.timers.forEach(clearInterval); S.timers = []; window.onresize = null;
+      if (S.up) { window.removeEventListener("mouseup", S.up); S.up = null; }
+      S.drag = null;
+    },
   };
 })();
 
@@ -184,9 +196,12 @@ on("confirm_close", async () => {
   const orig = Pages.settings.mount;
   Pages.settings.mount = async function (el) {
     orig.call(this, el);
-    const bg = (await api.bg_get()) || { on: false, minutes: 60 };
-    const au = (await api.autostart_get()) || { available: false, on: false };
-    const upd = (await api.update_auto_get()) || { on: true, can: false };
+    // as três perguntas vão juntas (antes uma esperava a outra) e o bloco só entra se Configurações ainda estiver aberta
+    const [bg0, au0, upd0] = await Promise.all([api.bg_get(), api.autostart_get(), api.update_auto_get()].map((p) => p.catch(() => null)));
+    if (!el.isConnected || current !== "settings") return;
+    const bg = bg0 || { on: false, minutes: 60 };
+    const au = au0 || { available: false, on: false };
+    const upd = upd0 || { on: true, can: false };
     const box = document.createElement("section");
     box.className = "tw-grp";
     box.innerHTML = `<div class="tw-lab"><b>Segundo plano</b><div class="sum">O que o WebDark faz com a janela fechada.</div></div>
@@ -235,7 +250,7 @@ function updBanner() {
   side.disabled = UPD_BUSY;
   side.querySelector("span").textContent = UPD_BUSY ? "Atualizando…" : `Atualizar para v${UPDATE.version}`;
   bar.hidden = UPD_HIDDEN && !UPD_BUSY;
-  bar.innerHTML = `<div class="msg"><b>Versão ${esc(UPDATE.version)} disponível!</b><div>Você está na v${esc(cur)}.${first ? " Novidades: " + esc(first) : ""}</div></div>
+  bar.innerHTML = `<div class="msg"><b>Versão ${esc(UPDATE.version)} disponível</b><div>Você está na v${esc(cur)}.${first ? " Novidades: " + esc(first) : ""}</div></div>
     <span id="updtxt"></span>${UPD_BUSY ? "" : '<button class="later" id="updlater">Depois</button>'}
     <button class="go" id="updgo" ${UPD_BUSY ? "disabled" : ""}>${UPDATE.can_self ? "Atualizar agora" : "Abrir página de download"}</button>`;
   $("#updgo").onclick = updStart;

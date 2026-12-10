@@ -235,7 +235,7 @@ async function rcConsent() {
       <div class="rc-pb"><button class="btn sm" data-p="go">Ver a dica</button><button class="ghost sm" data-p="x">Agora não</button></div>
       <button class="rc-px" data-p="x" aria-label="Fechar">${ICON("close")}</button>`;
     p.onclick = (e) => { const k = e.target.closest("[data-p]"); if (!k) return; hide(); if (k.dataset.p === "go") go("home"); };
-    requestAnimationFrame(() => p.classList.add("on"));
+    if (!p.classList.contains("on")) { void p.offsetWidth; p.classList.add("on"); }   // lê o estilo fechado antes: sem isso o aviso novo aparecia de uma vez, sem deslizar
     clearTimeout(hideT);
     hideT = setTimeout(hide, 25000);
     api.rec_act(n.id, "seen");                 // conta como avisada: no máximo 1 aviso por dia

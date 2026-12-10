@@ -148,7 +148,7 @@ const Tutor = (() => {
   function paint() {
     if (!el) return;
     if (i >= total) {
-      el.innerHTML = `<div class="tt-head"><b>Pronto!</b></div><div class="tt-text">Você passou por todas as etapas e fez ${doneCount()} de ${total}. ${doneCount() < total ? "As puladas ficam no plano da Ajuda, pra fazer quando quiser." : "Seu PC está mais leve."}</div>
+      el.innerHTML = `<div class="tt-head"><b>Pronto</b></div><div class="tt-text">Você passou por todas as etapas e fez ${doneCount()} de ${total}. ${doneCount() < total ? "As puladas ficam no plano da Ajuda, pra fazer quando quiser." : "Seu PC está mais leve."}</div>
         <div class="tt-acts"><button class="btn" id="tt-end">Concluir</button></div>`;
       $("#tt-end").onclick = stop;
       return;
@@ -266,7 +266,7 @@ Pages.help = (() => {
   function paintTopics() {
     const q = ($("#hq").value || "").toLowerCase(), box = $("#topics");
     const list = TOPICS.filter(([t, d]) => !q || (t + " " + d).toLowerCase().includes(q));
-    box.innerHTML = list.length ? list.map(([t, d]) => `<details class="card topic"><summary>${esc(t)}</summary><div class="muted" style="margin-top:8px;font-size:13.5px">${esc(d)}</div></details>`).join("")
+    box.innerHTML = list.length ? list.map(([t, d]) => `<details class="card topic"><summary>${esc(t)}</summary><div class="muted" style="margin-top:8px;font-size: 14px">${esc(d)}</div></details>`).join("")
       : '<div class="muted">Nada com essa palavra. Tente outra.</div>';
   }
   return {
