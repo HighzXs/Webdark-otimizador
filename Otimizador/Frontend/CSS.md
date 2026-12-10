@@ -8,6 +8,7 @@ arquivos: [web/theme.css, web/components.css]
 - **Movimento**: `.app-launch`, `.page-launch` e `.page-enter` cuidam da abertura e da entrada das telas (curva `--ease-soft`, mais lenta que `--ease`; `--ease` fica para cliques e botões). As abas animam o conteúdo em JavaScript e movem o indicador `.tab-marker` em CSS. Durações e detalhes em [[Fluidez da interface]].
 - **web/components.css**: peças reutilizáveis: `.card`, `.panel`, `.tiles/.tile`, `.btn`, `.ghost`, `.sm`, `.chip`, `.tabs`, `.tabbody`, `.list`, `.row`, `.cb`, `.pill`, `.tag`, `.bar`, `.meter`, `.sw` (interruptor), `.set`, `.logbox`, `.modal/.dialog`, `.empty`, `.tools`, `.filters`, `.fld`. Seções no fim: atualização (`.updside`, `.updbar`), ajuda (`#helppanel`, `#tutor`), Início (`.specs`, `.spec`, `.drv`, `.live`), Verificação de jogos (`.gc-*`), telas de ajustes (`.tw-*`, `.rk`, `.tally`, `.segs`, `.adminbar`).
 
+- **web/mem.css** (Memória, pagesmem.js): `.mb-bar`/`.mb-leg`/`.mb-stat`/`.mb-grid` (RAM por dentro), `.mt-row` (quem mais usa), `.mh-ev`/`.mh-sub` (apertos e vazamentos).
 - **web/recs.css** (Recomendações, classes `rc-*`): `.rc-row` (título + `.rc-ram` em destaque, texto, botões à direita em `.rc-act`), `.rc-alts`/`.rc-alt` (alternativas com selo `.rc-b.oficial|aberto|terceiros`, `.rc-warn`, `.rc-how`), `.rc-undo`, `.rc-empty`, e o aviso `#rc-pop` (canto inferior direito, `z-index` 30, abaixo do `#modal`). Destaque só no número de MB.
 
 Antes de criar classe nova, procure uma parecida aqui.

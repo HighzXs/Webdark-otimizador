@@ -15,6 +15,8 @@ Usado pela aba Memória ([[Otimização]]) via métodos `mem_*` da [[webapi.py]]
 | Paginação | `pagefile_info`, `pagefile_auto` (só volta ao automático; tamanho manual saiu) |
 | SvcHost (só desfazer) | `svchost_changed`, `svchost_reset` → `HKLM\SYSTEM\CurrentControlSet\Control\SvcHostSplitThresholdInKB` volta a 0x380000 |
 
+RAM por dentro, quem mais usa, vigia de apertos e compressão de memória ficam em [[memwatch.py]].
+
 SysMain fica em Memória → Ajustes ([[system.py]] `SYS_TWEAKS`, screen "mem").
 
 ## Removido em 2026-11-15 (não dava desempenho)

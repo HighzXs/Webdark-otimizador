@@ -34,6 +34,7 @@ módulos: backend, thermal, netopt, mem, svcopt, system, health, startup, cpu, t
 | `history.json` | [[backend.py]] | histórico do quanto foi limpo |
 | `services.json` | [[svcopt.py]] | como cada serviço estava antes de desligar |
 | `frozen.json` | [[mem.py]] | programas congelados agora (para descongelar se o app morrer) |
+| `mem_pressure.json` | [[memwatch.py]] | apertos de RAM dos últimos 14 dias (com jogo e quem mais usava) |
 
 ## Dependências
 pywebview, pythonnet, psutil, pystray, Pillow, send2trash. Quase tudo do Windows passa por PowerShell (`backend.ps` / `ps_stream`), `powercfg`, registro (`winreg`) e ctypes.
