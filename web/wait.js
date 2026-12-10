@@ -90,3 +90,7 @@ function revealList(box) {
 
 // "Atualizar" com a lista já na tela: ela continua visível (mais apagada, sem clique) e uma faixa anda no topo do cartão.
 function refreshing(card, on) { if (card) card.classList.toggle("ww-refresh", !!on); }
+
+// Fim de um caminho para a linha "Agora:" (as duas últimas pastas), sem o começo que muda pouco.
+const pathTail = (p) => { const parts = (p || "").split("\\").filter(Boolean); return (parts.length > 2 ? "…\\" : "") + parts.slice(-2).join("\\"); };
+const nBR = (n) => Math.round(n || 0).toLocaleString("pt-BR");

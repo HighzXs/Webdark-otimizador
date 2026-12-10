@@ -365,6 +365,9 @@ Pages.home = (() => {
 SpaceTabs.files = (() => {
   const F = { rows: [], level: "", query: "", checked: new Set(), scanning: false, progress: "", min: 100, root: "C:\\", sel: -1 };
   const TABS = [["dirs", "Pastas"], ["files", "Arquivos grandes"], ["dups", "Duplicados"], ["dl", "Downloads antigos"]];
+  const W = workWait({ id: "bfwait", title: "Procurando arquivos grandes", rows: 7,
+    sub: "Percorro o disco inteiro e guardo só os maiores. Só listo: nada é apagado agora.",
+    steps: [["walk", "Percorrendo as pastas do disco"], ["risk", "Avaliando o risco de cada arquivo"]] });
 
   const visible = () => {
     const q = F.query.toLowerCase();
@@ -376,7 +379,7 @@ SpaceTabs.files = (() => {
     const box = $("#list");
     if (!box) return;
     const rows = visible();
-    if (F.scanning) box.innerHTML = `<div class="empty">${esc(F.progress || "Procurando…")}</div>`;
+    if (F.scanning) W.put(box);
     else if (!F.rows.length) box.innerHTML = '<div class="empty">Escolha o disco e o tamanho mínimo e clique em “Procurar”.</div>';
     else if (!rows.length) box.innerHTML = '<div class="empty">Nada aqui. </div>';
     else box.innerHTML = rows.map((r) => {
@@ -422,8 +425,11 @@ SpaceTabs.files = (() => {
     api.info().then((i) => (window.INFO = i));
   }
 
-  on("scan:progress", (d) => { F.progress = d.n < 0 ? "Avaliando o risco de cada arquivo…" : `Procurando… ${d.n.toLocaleString("pt-BR")} arquivos verificados`; renderList(); });
-  on("scan:done", (rows) => { F.rows = rows; F.checked.clear(); F.scanning = false; F.sel = -1; busy(-1); renderList(); });
+  on("scan:progress", (d) => {
+    if (d.n < 0) W.step("risk");
+    else W.set({ note: d.dir ? pathTail(d.dir) : "", count: `${nBR(d.n)} arquivos vistos` });
+  });
+  on("scan:done", (rows) => { F.rows = rows; F.checked.clear(); F.scanning = false; F.sel = -1; busy(-1); W.stop(); renderList(); revealList($("#list")); });
 
   return {
     mount(el) {
@@ -450,7 +456,7 @@ SpaceTabs.files = (() => {
         </div>
         <div class="muted" id="count"></div>`;
       $("#scan").onclick = () => {
-        F.scanning = true; F.progress = "Procurando…"; F.rows = []; F.checked.clear();
+        F.scanning = true; F.progress = "Procurando…"; F.rows = []; F.checked.clear(); W.start();
         F.root = $("#root").value; F.min = +$("#min").value;
         busy(1); renderList();
         api.scan_files(F.root, F.min);

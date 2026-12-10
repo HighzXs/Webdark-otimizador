@@ -151,11 +151,14 @@ SpaceTabs.dirs = (() => {
 // --------------------------------------------------------------- Duplicados
 SpaceTabs.dups = (() => {
   const S = { groups: [], total: 0, marks: new Set(), scanning: false, done: false, progress: "" };
+  const W = workWait({ id: "dpwait", title: "Procurando arquivos repetidos", rows: 6,
+    sub: "Primeiro junto os arquivos do mesmo tamanho; depois comparo o conteúdo deles. A busca continua se você trocar de tela.",
+    steps: [["list", "Listando os arquivos"], ["compare", "Comparando o conteúdo dos parecidos"]] });
   const sizeOf = (p) => { for (const g of S.groups) if (g.files.some((f) => f.path === p)) return g.size; return 0; };
   function paint() {
     const box = $("#dupl");
     if (!box) return;
-    if (S.scanning) box.innerHTML = `<div class="empty">${esc(S.progress || "Procurando… (pode levar alguns minutos)")}</div>`;
+    if (S.scanning) W.put(box);
     else if (!S.groups.length) box.innerHTML = S.done ? '<div class="empty">Nenhum duplicado desse tamanho por aqui. <br>Tente “maiores que 1 MB” ou outra pasta.</div>'
       : '<div class="empty">Escolha onde procurar e clique em “Procurar”.<br>A busca continua sozinha se você trocar de tela.</div>';
     else box.innerHTML = S.groups.map((g) => `<div class="grp" style="padding-top:16px">${g.files.length} cópias de ${fmt(g.size)} • desperdício de ${fmt(g.size * (g.files.length - 1))}</div>` +
@@ -170,11 +173,18 @@ SpaceTabs.dups = (() => {
     $("#dupinfo").textContent = S.groups.length ? `${S.groups.length}${S.total > S.groups.length ? " de " + S.total : ""} grupo(s). Em cada grupo uma cópia fica sem marca (a que sugiro manter).` : "";
     $("#dupgo").disabled = S.scanning;
   }
-  on("dups:progress", (t) => { S.progress = t; paint(); });
+  // dups:progress é texto do Python: "Listando arquivos… N candidatos" ou "Comparando i/total…"
+  on("dups:progress", (t) => {
+    S.progress = t;
+    const cmp = /Comparando (\d+)\/(\d+)/.exec(t), lst = /(\d+) candidatos/.exec(t);
+    if (cmp) { W.step("compare"); W.set({ count: `${nBR(+cmp[1])} de ${nBR(+cmp[2])} tamanhos`, pct: (+cmp[1] / Math.max(1, +cmp[2])) * 100 }); }
+    else if (lst) W.set({ count: `${nBR(+lst[1])} arquivos do tamanho pedido` });
+  });
   on("dups:done", (d) => {
-    S.groups = d.groups; S.total = d.total; S.scanning = false; S.done = true; busy(-1);
+    S.groups = d.groups; S.total = d.total; S.scanning = false; S.done = true; busy(-1); W.stop();
     S.marks = new Set(d.groups.flatMap((g) => g.files.slice(1).map((f) => f.path)));
     paint();
+    revealList($("#dupl"));
   });
   return {
     mount(el) {
@@ -185,7 +195,7 @@ SpaceTabs.dups = (() => {
         <button class="btn" id="dupgo">Procurar</button><span class="muted" id="dupinfo" style="flex:1;align-self:center"></span>
         <button class="btn red" id="dupdel" disabled>Mandar marcados pra lixeira</button></div>
         <div class="card" style="flex:1;min-height:0;display:flex;flex-direction:column;overflow:hidden"><div class="list" id="dupl"></div></div>`;
-      $("#dupgo").onclick = () => { if (S.scanning) return; S.scanning = true; S.done = false; S.groups = []; S.marks.clear(); S.progress = ""; busy(1); paint(); api.dups_scan($("#dupwhere").value, +$("#dupmin").value); };
+      $("#dupgo").onclick = () => { if (S.scanning) return; S.scanning = true; S.done = false; S.groups = []; S.marks.clear(); S.progress = ""; W.start(); busy(1); paint(); api.dups_scan($("#dupwhere").value, +$("#dupmin").value); };
       $("#dupl").onclick = (e) => {
         const row = e.target.closest(".row");
         if (!row || e.target.dataset.a !== "check") return;
@@ -212,10 +222,13 @@ SpaceTabs.dups = (() => {
 // ---------------------------------------------------------- Downloads antigos
 SpaceTabs.dl = (() => {
   const S = { rows: [], checked: new Set(), scanning: false, done: false };
+  const W = workWait({ id: "dlwait", title: "Procurando downloads antigos", rows: 6,
+    sub: "Leio a pasta Downloads e as pastas dentro dela. Só listo: você escolhe arquivo por arquivo.",
+    steps: [["list", "Lendo a pasta Downloads"], ["risk", "Avaliando o risco de cada arquivo"]] });
   function paint() {
     const box = $("#dll");
     if (!box) return;
-    if (S.scanning) box.innerHTML = '<div class="empty">Procurando…</div>';
+    if (S.scanning) W.put(box);
     else if (!S.done) box.innerHTML = '<div class="empty">Clique em “Listar”. Só listo: nada é apagado sozinho, você escolhe arquivo por arquivo.</div>';
     else if (!S.rows.length) box.innerHTML = '<div class="empty">Nada velho por aqui. </div>';
     else box.innerHTML = S.rows.map((r) => {
@@ -233,7 +246,11 @@ SpaceTabs.dl = (() => {
     $("#dlsafe").hidden = !safe.length;
     $("#dlsafe").textContent = safe.every((r) => S.checked.has(r.id)) ? "Desmarcar todos" : `Marcar os ${safe.length} seguros`;
   }
-  on("dl:done", (rows) => { S.rows = rows; S.checked.clear(); S.scanning = false; S.done = true; busy(-1); paint(); });
+  on("dl:progress", (d) => {
+    if (d.risk != null) { W.step("risk"); W.set({ count: `${nBR(d.risk)} arquivo(s)` }); }
+    else W.set({ note: pathTail(d.dir), count: `${nBR(d.dirs)} pasta(s) • ${nBR(d.found)} antigo(s)` });
+  });
+  on("dl:done", (rows) => { S.rows = rows; S.checked.clear(); S.scanning = false; S.done = true; busy(-1); W.stop(); paint(); revealList($("#dll")); });
   return {
     mount(el) {
       el.innerHTML = `<div class="card bar2"><div class="fld"><label for="dldays">Sem mexer há mais de</label><select id="dldays"><option value="30">30 dias</option><option value="60">60 dias</option>
@@ -241,7 +258,7 @@ SpaceTabs.dl = (() => {
         <button class="btn" id="dlgo">Listar</button><span class="muted" id="dlinfo" style="flex:1;align-self:center"></span>
         <button class="ghost" id="dlsafe" hidden></button><button class="btn red" id="dldel" hidden></button></div>
         <div class="card" style="flex:1;min-height:0;display:flex;flex-direction:column;overflow:hidden"><div class="list" id="dll"></div></div>`;
-      $("#dlgo").onclick = () => { if (S.scanning) return; S.scanning = true; busy(1); paint(); api.dl_scan(+$("#dldays").value); };
+      $("#dlgo").onclick = () => { if (S.scanning) return; S.scanning = true; W.start(); busy(1); paint(); api.dl_scan(+$("#dldays").value); };
       $("#dlsafe").onclick = () => {
         const safe = S.rows.filter((r) => r.level === "ok");
         if (safe.every((r) => S.checked.has(r.id))) safe.forEach((r) => S.checked.delete(r.id));
