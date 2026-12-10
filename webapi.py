@@ -857,16 +857,18 @@ class Api:
     # ------------------------------------------------------------------ saúde
     def health_scan(self):
         def work():
+            self._emit("health:stage", "disks")
             try:
                 self._emit("health:disks", [asdict(d) for d in health.disk_health()])
             except Exception:
                 self._emit("health:disks", [])
+            self._emit("health:stage", "diag")
             self._emit("health:diag", health.diagnose())
 
         self._thread(work)
 
     def updates_check(self):
-        self._thread(lambda: self._emit("health:upd", system.check_updates_and_drivers()))
+        self._thread(lambda: self._emit("health:upd", system.check_updates_and_drivers(lambda k: self._emit("health:ustage", k))))
 
     def repair(self, kind):
         gens = {"sfc": health.sfc, "dism": health.dism_restore, "chkdsk": health.chkdsk_scan, "dns": health.flush_dns}
@@ -1101,7 +1103,7 @@ class Api:
     def game_scan(self):
         """Verificação para jogos (uns 3 s, PowerShell + varredura das pastas de jogos). Responde no evento game:scan."""
         def work():
-            d = gamecheck.scan()
+            d = gamecheck.scan(lambda k: self._emit("game:stage", k))
             self._games = d.pop("games")
             d["game_names"] = [g["name"] for g in self._games]
             d["gpu_pref_written"] = len(self._prefs.get("gpu_pref_written", []))
@@ -1588,7 +1590,11 @@ class Api:
         def work():
             base = system.downloads_dir()
             rows = []
-            for i, (size, p) in enumerate(system.old_downloads(int(days), ev, top=200)):
+            tick = self._throttled("dl:progress")
+            found = system.old_downloads(int(days), ev, top=200, progress=lambda n, k, d: tick({"dirs": n, "found": k, "dir": d}))
+            if not ev.is_set():
+                self._emit("dl:progress", {"risk": len(found)})          # lista pronta: agora o risco de cada arquivo
+            for i, (size, p) in enumerate(found):
                 r = risk.assess(p)
                 self._found[p] = r.level
                 rows.append({"id": i, "path": p, "rel": os.path.relpath(p, base), "size": size, "level": r.level,
@@ -1644,7 +1650,9 @@ class Api:
         """Apps > Sem uso: programas instalados que você não abre há muito tempo (lastuse.py). Responde em idle:list (dono: aba idleapps)."""
         def work():
             bk.low_priority()
+            self._emit("idle:stage", "list")
             progs = bk.list_programs()
+            self._emit("idle:stage", "usage")
             lf = self._usage.data().get("last_focus") or {}
             r = lastuse.scan(progs, lf)
             rows = []
@@ -1721,7 +1729,7 @@ class Api:
     # ----------------------------------------------------------- inicialização
     def start_scan(self):
         def work():
-            items = startup.list_startup()
+            items = startup.list_startup(lambda k: self._emit("start:stage", k))
             self._starts = {str(i): it for i, it in enumerate(items)}
             self._emit("start:list", [{"id": str(i), "kind": it.kind, "name": it.name, "command": it.command, "where": it.where,
                                        "enabled": it.enabled, "advice": it.advice, "note": it.note, "admin": it.admin}
@@ -1783,7 +1791,7 @@ class Api:
 
         def work():
             tick = self._throttled("scan:progress")
-            res = bk.find_big_files(root, int(min_mb) * 1024 * 1024, ev, lambda n, d: tick({"n": n}))
+            res = bk.find_big_files(root, int(min_mb) * 1024 * 1024, ev, lambda n, d: tick({"n": n, "dir": d}))
             if ev.is_set():
                 return
             self._emit("scan:progress", {"n": -1})                 # -1 = avaliando o risco

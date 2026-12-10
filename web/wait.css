@@ -1,0 +1,58 @@
+/* Tela de espera das verificações (web/wait.js). Usa a barra (.wait-bar) e a lista de etapas (.wait-list) da Limpeza
+   (components.css) para as duas telas de espera terem a mesma cara. */
+.ww { margin: auto; width: min(100%, 720px); padding: 28px 32px; display: flex; flex-direction: column; animation: waitin .3s var(--ease) both; }
+.list > .ww, .scroll > .ww { margin: 18px auto; }
+.ww.compact { margin: 0; width: 100%; padding: 4px 2px; }
+.ww-head { display: flex; align-items: center; gap: 14px; min-width: 0; }
+.ww-t { flex: 1; min-width: 0; }
+.ww-t b { display: block; font-size: 15px; font-weight: 600; }
+.ww-t .muted { display: block; margin-top: 2px; font-size: 13px; }
+.ww.compact .ww-t b { font-size: 14px; font-weight: 500; }
+.ww-time { flex: none; font-variant-numeric: tabular-nums; font-size: 12.5px; }
+.ww-spin { flex: none; width: 22px; height: 22px; border-radius: 50%; border: 2px solid var(--raised); border-top-color: var(--accent); animation: wwspin .9s linear infinite; }
+.ww.compact .ww-spin { width: 16px; height: 16px; }
+@keyframes wwspin { to { transform: rotate(1turn); } }
+.ww-bar { margin: 18px 0 12px; }
+.ww.compact .ww-bar { margin: 10px 0 8px; height: 3px; }
+.ww-bar.ind::after { display: none; }
+.ww-bar.ind i { width: 32%; animation: wwind 1.5s var(--ease-soft) infinite; }
+@keyframes wwind { from { transform: translateX(-105%); } to { transform: translateX(320%); } }
+.ww-now { display: flex; justify-content: space-between; align-items: baseline; gap: 16px; font-size: 13.5px; min-width: 0; }
+.ww-now > span:first-child { min-width: 0; white-space: nowrap; overflow: hidden; text-overflow: ellipsis; }
+.ww-now > span:last-child { flex: none; font-size: 12.5px; font-variant-numeric: tabular-nums; }
+.ww-now b { font-weight: 600; }
+.ww.compact .ww-now { font-size: 12.5px; }
+.ww-slow { margin-top: 8px; font-size: 12.5px; animation: fade .4s var(--ease) both; }
+.ww-steps { margin-top: 16px; padding-top: 10px; border-top: 1px solid var(--line-2); }
+/* linhas-fantasma no formato da lista que vai chegar */
+.ww-ghost { margin-top: 18px; display: flex; flex-direction: column; gap: 6px; }
+.ww-g { display: grid; grid-template-columns: 18px minmax(0, 1fr) 70px; align-items: center; gap: 14px; height: 40px; padding: 0 12px; border-radius: 10px;
+  background: var(--panel-2); animation: wwg 1.4s ease-in-out infinite alternate; }
+.ww-g i, .ww-g span, .ww-g b { display: block; height: 9px; border-radius: 5px; background: var(--raised); }
+.ww-g i { width: 18px; height: 18px; border-radius: 5px; }
+.ww-g span { width: 62%; }
+.ww-g:nth-child(2n) span { width: 44%; }
+.ww-g:nth-child(3n) span { width: 54%; }
+.ww-g:nth-child(2) { animation-delay: .12s; } .ww-g:nth-child(3) { animation-delay: .24s; } .ww-g:nth-child(4) { animation-delay: .36s; }
+.ww-g:nth-child(5) { animation-delay: .48s; } .ww-g:nth-child(6) { animation-delay: .6s; }
+.ww-g:nth-child(n+4) { opacity: .7; } .ww-g:nth-child(n+6) { opacity: .45; }
+@keyframes wwg { from { filter: brightness(1); } to { filter: brightness(.82); } }
+
+/* resultado chegando: as primeiras linhas sobem uma depois da outra */
+.ww-in > * { animation: rise .42s var(--ease-soft) both; }
+.ww-in > :nth-child(2) { animation-delay: .03s; } .ww-in > :nth-child(3) { animation-delay: .06s; } .ww-in > :nth-child(4) { animation-delay: .09s; }
+.ww-in > :nth-child(5) { animation-delay: .12s; } .ww-in > :nth-child(6) { animation-delay: .15s; } .ww-in > :nth-child(7) { animation-delay: .18s; }
+.ww-in > :nth-child(8) { animation-delay: .21s; } .ww-in > :nth-child(9) { animation-delay: .24s; } .ww-in > :nth-child(n+10) { animation-delay: .27s; }
+
+/* "Atualizar" com a lista na tela: ela fica apagada e uma faixa anda no topo do cartão */
+.ww-refresh { position: relative; }
+.ww-refresh::before { content: ""; position: absolute; z-index: 2; top: 0; left: 0; width: 30%; height: 2px; border-radius: 2px; background: var(--accent);
+  animation: wwind 1.5s var(--ease-soft) infinite; }
+.ww-refresh { overflow: hidden; }
+.ww-refresh .list, .ww-refresh > .scroll, .ww-refresh .gc-list { opacity: .5; pointer-events: none; transition: opacity .25s; }
+
+@media (prefers-reduced-motion: reduce) {
+  .ww, .ww-slow, .ww-in > *, .ww-g { animation: none; }
+  .ww-spin { animation-duration: 2.4s; }
+  .ww-bar.ind i, .ww-refresh::before { animation-duration: 3s; }
+}

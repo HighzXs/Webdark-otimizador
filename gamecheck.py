@@ -334,11 +334,16 @@ def game_mode_enable():
 
 
 # ----------------------------------------------------------------------------- tudo
-def scan():
+def scan(stage=None):
+    """`stage(chave)` avisa a tela de espera em que parte está: "hw" (PowerShell), "games" (pastas dos jogos), "screen"."""
+    stage = stage or (lambda k: None)
+    stage("hw")
     gpus, ram, hvci, battery = _hw()
     rows = gpu_rows(gpus)
     hybrid = any(g["integrated"] for g in rows) and any(not g["integrated"] for g in rows)
+    stage("games")
     games = find_games() if hybrid else []
+    stage("screen")
     return {"gpus": rows, "hybrid": hybrid, "games": games, "gpu_pref": gpu_pref_state(games) if hybrid else None,
             "displays": displays(), "ram": ram_state(ram, battery), "hvci": hvci,
             "hags": hags_state(), "game_mode": game_mode_on()}
