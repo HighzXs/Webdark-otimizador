@@ -634,7 +634,8 @@ class Api:
             if stop.wait(60):
                 return
             while not stop.is_set():
-                self._quiet_scan(False)
+                if self._gm.current_game() is None:     # jogando: não varre pastas de lixo (fica para a próxima)
+                    self._quiet_scan(False)
                 if stop.wait(max(5, int(self._prefs.get("scan_minutes", 60))) * 60):
                     return
 
