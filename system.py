@@ -369,15 +369,20 @@ def downloads_dir():
     return os.path.join(os.path.expanduser("~"), "Downloads")
 
 
-def old_downloads(days, cancel=None, min_bytes=100 * 1024, top=300):
-    """Arquivos de Downloads sem modificação há `days` dias. -> [(tamanho, caminho)] do maior pro menor."""
+def old_downloads(days, cancel=None, min_bytes=100 * 1024, top=300, progress=None):
+    """Arquivos de Downloads sem modificação há `days` dias. -> [(tamanho, caminho)] do maior pro menor.
+    `progress(pastas_lidas, achados, pasta)` a cada pasta (quem chama limita a frequência)."""
     cutoff = time.time() - days * 86400
     out = []
     stack = [downloads_dir()]
+    dirs = 0
     while stack:
         if cancel is not None and cancel.is_set():
             break
         d = stack.pop()
+        dirs += 1
+        if progress:
+            progress(dirs, len(out), d)
         try:
             with os.scandir(d) as it:
                 for e in it:
@@ -431,8 +436,12 @@ def old_drivers(years=3):
     return sorted(out, key=lambda d: d["Date"])
 
 
-def check_updates_and_drivers():
+def check_updates_and_drivers(stage=None):
+    """`stage(chave)` avisa a tela de espera: "updates" (Windows Update, a parte lenta) e "drivers"."""
+    stage = stage or (lambda k: None)
+    stage("updates")
     ups, err = pending_updates()
+    stage("drivers")
     return {"updates": ups, "error": err, "drivers": old_drivers()}
 
 

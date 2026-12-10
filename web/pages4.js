@@ -12,15 +12,22 @@ Pages.health = (() => {
     ["dism", "Reparar a imagem do Windows (DISM)", "Baixa peças boas do Windows Update. Precisa de internet. Rode antes do SFC se ele falhar.", true],
     ["chkdsk", "Verificar o disco (CHKDSK)", "Procura erros no sistema de arquivos sem precisar reiniciar.", true],
     ["dns", "Limpar cache de DNS", "Ajuda quando sites não abrem mesmo com a internet funcionando.", false]];
+  const WH = workWait({ id: "hdwait", compact: true, title: "Lendo a saúde dos discos", sub: "Estado SMART, desgaste e erros que o próprio disco registra." });
+  const WD = workWait({ id: "dgwait", compact: true, title: "Rodando o diagnóstico", sub: "Espaço livre, reinício pendente, tempo ligado, antivírus e mais." });
+  const WU = workWait({ id: "upwait", compact: true, title: "Procurando atualizações e drivers", sub: "Só consulta, não instala nada.",
+    slow: "O Windows Update costuma levar de 20 segundos a 1 minuto para responder.",
+    steps: [["updates", "Perguntando ao Windows Update"], ["drivers", "Conferindo a idade dos drivers"]] });
 
   function paint() {
     if (!$("#hd")) return;
-    $("#hd").innerHTML = S.disks === null ? '<div class="muted">Lendo o disco…</div>' : !S.disks.length ? '<div class="muted">Não consegui ler os discos. Tente reabrir como administrador.</div>' :
+    if (S.disks === null) WH.put($("#hd"));
+    else $("#hd").innerHTML = !S.disks.length ? '<div class="muted">Não consegui ler os discos. Tente reabrir como administrador.</div>' :
       S.disks.map((d) => `<div class="card set"><span class="pill ${PILL[d.level]}">${LV_TEXT[d.level]}</span><div class="t"><b>${esc(d.name)}</b><div>${esc(d.headline)}</div>
         <div class="muted">${d.details.map(esc).join("  •  ")}</div></div></div>`).join("");
-    $("#dg").innerHTML = S.diag === null ? '<div class="muted">Verificando… (uns segundos)</div>' :
-      S.diag.map(([lv, t]) => `<div class="diag"><i class="gc-dot" style="background:${LV[lv][1]}"></i><span>${esc(t)}</span></div>`).join("");
-    $("#upd").innerHTML = S.updBusy ? '<div class="muted">Procurando atualizações e drivers… (até 1 min)</div>' : !S.upd ? "" : (() => {
+    if (S.diag === null) WD.put($("#dg"));
+    else $("#dg").innerHTML = S.diag.map(([lv, t]) => `<div class="diag"><i class="gc-dot" style="background:${LV[lv][1]}"></i><span>${esc(t)}</span></div>`).join("");
+    if (S.updBusy) WU.put($("#upd"));
+    else $("#upd").innerHTML = !S.upd ? "" : (() => {
       const u = S.upd, rows = [];
       if (u.error) rows.push(["care", "Não consegui consultar o Windows Update: " + u.error]);
       else if (!u.updates.length) rows.push(["ok", "Nenhuma atualização pendente."]);
@@ -32,13 +39,19 @@ Pages.health = (() => {
       return rows.map(([lv, t]) => `<div class="diag" style="white-space:pre-wrap"><i class="gc-dot" style="background:${LV[lv][1]}"></i><span>${esc(t)}</span></div>`).join("");
     })();
     $("#updbtn").disabled = S.updBusy;
+    $("#updbtn").textContent = S.updBusy ? "Verificando…" : "Verificar agora";
+    $("#rd").disabled = S.diag === null;
     $("#hlog").textContent = S.log;
     $("#hlog").scrollTop = 1e9;
     $$("[data-r]").forEach((b) => (b.disabled = S.repairing));
   }
-  on("health:disks", (d) => { S.disks = d; paint(); });
-  on("health:diag", (d) => { S.diag = d; busy(-1); paint(); });
-  on("health:upd", (u) => { S.upd = u; S.updBusy = false; busy(-1); paint(); });
+  // o diagnóstico espera a leitura dos discos terminar (um PowerShell por vez): fica "na fila" até o Python avisar
+  on("health:stage", (k) => { if (k === "diag" && S.diag === null) WD.start(); });
+  on("health:ustage", (k) => WU.step(k));
+  const startScan = () => { WD.start(); WD.set({ note: "Na fila: começa quando a leitura dos discos terminar" }); if (S.disks === null) WH.start(); };
+  on("health:disks", (d) => { const first = S.disks === null; S.disks = d; WH.stop(); paint(); if (first) revealList($("#hd")); });
+  on("health:diag", (d) => { S.diag = d; busy(-1); WD.stop(); paint(); revealList($("#dg")); });
+  on("health:upd", (u) => { S.upd = u; S.updBusy = false; busy(-1); WU.stop(); paint(); revealList($("#upd")); });
   on("health:log", (l) => { S.log += l + "\n"; paint(); });
   on("health:repair_done", () => { S.repairing = false; busy(-1); S.log += "Terminou.\n\n"; paint(); });
 
@@ -52,8 +65,8 @@ Pages.health = (() => {
         <h2>Consertar o Windows <span class="muted">(a maioria precisa de administrador)</span></h2>
         ${REPAIRS.map(([k, t, d]) => `<div class="card set"><button class="ghost" data-r="${k}" style="min-width:300px;text-align:left">${t}</button><span class="muted">${d}</span></div>`).join("")}
         <div class="logbox" id="hlog"></div></div>`;
-      $("#rd").onclick = () => { S.diag = null; busy(1); paint(); api.health_scan(); };
-      $("#updbtn").onclick = () => { S.updBusy = true; $("#upd").hidden = false; busy(1); paint(); api.updates_check(); };
+      $("#rd").onclick = () => { if (S.diag === null) return; S.diag = null; startScan(); busy(1); paint(); api.health_scan(); };
+      $("#updbtn").onclick = () => { if (S.updBusy) return; S.updBusy = true; WU.start(); $("#upd").hidden = false; busy(1); paint(); api.updates_check(); };
       $$("[data-r]").forEach((b) => (b.onclick = async () => {
         const [k, title, , adm] = REPAIRS.find((r) => r[0] === b.dataset.r);
         if (adm && needAdmin()) return;
@@ -62,7 +75,7 @@ Pages.health = (() => {
       $("#upd").hidden = !S.upd && !S.updBusy;
       paint();
     },
-    show() { if (!S.started) { S.started = true; busy(1); api.health_scan(); } },
+    show() { if (!S.started) { S.started = true; startScan(); busy(1); paint(); api.health_scan(); } },
   };
 })();
 

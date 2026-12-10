@@ -225,8 +225,15 @@ def list_startup_fast():
     return _list_run()
 
 
-def list_startup():
-    items = _list_run() + _list_folders() + _list_tasks() + _list_services()
+def list_startup(stage=None):
+    """`stage(chave)` avisa a tela de espera: "run" (registro e pasta Inicializar), "task" (agendador), "service"."""
+    stage = stage or (lambda k: None)
+    stage("run")
+    items = _list_run() + _list_folders()
+    stage("task")
+    items += _list_tasks()
+    stage("service")
+    items += _list_services()
     order = {"off": 0, "?": 1, "keep": 2}
     kinds = {"run": 0, "folder": 1, "task": 2, "service": 3}
     return sorted(items, key=lambda i: (kinds[i.kind], order[i.advice], i.name.lower()))

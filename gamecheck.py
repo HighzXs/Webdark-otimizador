@@ -31,11 +31,23 @@ _SCRIPT = (
 )
 
 
+# Quem chama pode trocar on_stage para saber em que parte a varredura está (tela de espera): "hw" (PowerShell, a parte
+# lenta) e "games" (pastas dos jogos, monitor e o resto). Api.game_scan liga isso ao evento game:stage.
+on_stage = None
+
+
+def _stage(key):
+    if on_stage:
+        on_stage(key)
+
+
 def _hw():
+    _stage("hw")
     try:
         d = json.loads(bk.ps(_SCRIPT, timeout=60) or "{}")
     except ValueError:
         d = {}
+    _stage("games")                                   # o resto (pastas dos jogos, monitor, registro) é rápido
     as_list = lambda v: v if isinstance(v, list) else ([v] if v else [])
     return as_list(d.get("gpus")), as_list(d.get("ram")), bool(d.get("hvci")), int(d.get("battery") or 0)
 
