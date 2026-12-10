@@ -52,6 +52,9 @@ def selftest(out_path):
         import pystray, psutil  # noqa: F401
         import cache, memtrim
         res["trim"] = memtrim.shrink()[1] >= 1           # consegue soltar a RAM de reserva do próprio processo
+        import gamepower
+        res["power_plan"] = gamepower.active() is not None       # lê o plano ativo pela powrprof (energia de jogo)
+        res["gm_opts"] = api.gm_state().get("opts")
         cache.put("selftest", 1)
         res["cache"] = cache.get("selftest") == 1
         res["ok"] = True

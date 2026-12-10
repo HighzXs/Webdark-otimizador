@@ -116,7 +116,7 @@ Pages.gamemode = (() => {
   function paint() {
     if (!$("#gm")) return;
     const f = focusKey();
-    paintHero(); paintPlan(); paintApps(); paintLog();
+    paintHero(); paintExtras(); paintPlan(); paintApps(); paintLog();
     refocus(f);
   }
 
@@ -145,6 +145,8 @@ Pages.gamemode = (() => {
     if (run.length) meta.push(`${pl(run.length, "app aberto", "apps abertos")}, ${off} fora da tela`);
     run.filter((a) => a.audio === "call").forEach((a) => meta.push(`${esc(a.label)} em chamada`));
     run.filter((a) => a.audio === "playing").forEach((a) => meta.push(`${esc(a.label)} tocando`));
+    if (st.power) meta.push(`Energia: ${esc(st.power)}`);
+    if (st.lean) meta.push("WebDark em repouso");
     const live = st.active && st.game;
     const sub = live ? (st.freed_mb > 0 ? "Os apps voltam ao normal quando o jogo fecha." : "Esperando uns segundos antes de mexer, para o jogo terminar de abrir.")
       : est > 0 ? `Se um jogo abrisse agora: cerca de ${mb(est)}.` : "Nada mexido agora.";
@@ -165,6 +167,34 @@ Pages.gamemode = (() => {
         </div>
         <button class="ghost" id="gmprev" data-f="prev" ${S.planBusy ? "disabled" : ""}>${S.planBusy ? "Simulando…" : "Ver o que aconteceria agora"}</button>
       </div>`);
+  }
+
+  // ---- extras durante o jogo (gamemode.OPTS): energia de jogo e o WebDark em repouso
+  const EXTRAS = [
+    ["power", "Energia de jogo", "Plano de desempenho só enquanto o jogo está aberto. No PC de mesa, Alto desempenho; no notebook, o modo Melhor desempenho do Windows. Volta ao seu plano quando o jogo fecha.",
+      (st) => st.power ? `Agora: ${esc(st.power)}.` : ""],
+    ["lean", "WebDark em repouso", "Enquanto você joga, a tela do WebDark para de se atualizar e solta a memória. Escondido na bandeja, fica suspenso, sem usar o processador. Volta na hora quando você abre ele.",
+      (st) => st.lean ? "Em repouso agora." : ""],
+  ];
+  function paintExtras() {
+    const box = $("#gmext");
+    if (!box || !S.st) return;
+    const st = S.st, o = st.opts || {};
+    put(box, EXTRAS.map(([k, t, d, now]) => {
+      const v = o[k] !== false, n = now(st);
+      return `<div class="gm-auto gm-x">
+        <div class="t" id="gmx-${k}"><b>${t}</b><span>${d}${n ? `<em>${n}</em>` : ""}</span></div>
+        <button class="sw gm-sw ${v ? "on" : ""}" data-x="${k}" data-f="x-${k}" role="switch" aria-checked="${v}" aria-labelledby="gmx-${k}"></button>
+      </div>`;
+    }).join(""));
+  }
+  async function toggleExtra(k) {
+    const st = S.st;
+    if (!st) return;
+    const want = (st.opts || {})[k] === false;
+    const d = await act(() => api.gm_opt(k, want));
+    if (!d) return toast("Não consegui mudar essa opção.");
+    set(d);
   }
 
   async function toggleAuto() {
@@ -370,6 +400,7 @@ Pages.gamemode = (() => {
     const row = b.closest("[data-row]"), a = row && findApp(row.dataset.row);
     if (b.id === "gmsw") return toggleAuto();
     if (b.id === "gmprev") return loadPreview(true);
+    if (b.dataset.x) return toggleExtra(b.dataset.x);
     if (b.dataset.rule) return setRule(a, b.dataset.rule);
     switch (b.dataset.a) {
       case "open":
@@ -394,6 +425,7 @@ Pages.gamemode = (() => {
       el.innerHTML = head("Modo game", "Mais RAM livre para o jogo, sem fechar nada e sem cortar a chamada nem a música.") + `
         <div class="gm" id="gm">
           <section class="gm-hero" id="gmhero"></section>
+          <section class="gm-ext" id="gmext" aria-label="Durante o jogo"></section>
           <section class="gm-plan" id="gmplan" hidden></section>
           <div class="gm-sec"><div><h2>Seus apps em segundo plano</h2>
             <div class="muted">A regra de cada app vale só com um jogo aberto e o app fora da tela.</div></div><div id="gmsectools"></div></div>
