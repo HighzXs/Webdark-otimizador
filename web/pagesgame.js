@@ -2,6 +2,9 @@
 // Placa certa no notebook, driver de vídeo, taxa do monitor, XMP da RAM, integridade de memória, HAGS e Modo de Jogo.
 Pages.game = (() => {
   const S = { d: null, loading: false };
+  const W = workWait({ id: "gcwait", title: "Verificando o que tira FPS", rows: 5,
+    sub: "Só leio: placa de vídeo, driver, memória, monitor e jogos instalados. Nada muda sem você clicar.",
+    steps: [["hw", "Placa de vídeo, driver e memória"], ["games", "Jogos instalados (Steam e Epic)"], ["screen", "Monitor, HAGS e Modo de Jogo"]] });
   const alive = () => current === "game";
   const isAdmin = () => !!(window.INFO && window.INFO.admin);
   const ok = (r) => { if (r && r.ok === false) { toast("" + r.msg); return false; } return true; };
@@ -75,7 +78,10 @@ Pages.game = (() => {
   function paint() {
     const box = $("#g-list");
     if (!box) return;
-    if (!S.d) { box.innerHTML = '<div class="muted">Verificando placa de vídeo, monitor, memória e jogos instalados…</div>'; return; }
+    const again = $("#g-again");
+    if (again) { again.disabled = S.loading; again.lastChild.textContent = S.loading ? "Verificando…" : "Verificar de novo"; }
+    refreshing(box, S.loading && !!S.d);
+    if (!S.d) { W.put(box); return; }
     box.innerHTML = itemsHtml(S.d);
     const run = (fn) => async () => { const r = await act(fn); if (ok(r)) toast("" + r.msg); load(); };
     const on1 = (id, fn) => { const b = $(id, box); if (b) b.onclick = fn; };
@@ -111,11 +117,18 @@ Pages.game = (() => {
     }));
   }
 
-  on("game:scan", (d) => { S.d = d; S.loading = false; busy(-1); paint(); });
+  on("game:stage", (k) => W.step(k));
+  on("game:scan", (d) => {
+    const first = !S.d;
+    S.d = d; S.loading = false; busy(-1); W.stop(); paint();
+    if (first) revealList($("#g-list"));
+  });
 
   function load() {
     if (S.loading) return;
     S.loading = true; busy(1);
+    if (!S.d) W.start();
+    paint();
     api.game_scan();
   }
 
