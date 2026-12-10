@@ -21,7 +21,7 @@ Emitidos em [[webapi.py]] por `self._emit(...)`. Escutados com `on("evento", fn)
 | `start:*` | start | `start:stage` ("run", "task", "service"), `start:list`, `start:bulk` | pages2.js |
 | `proc:*` | proc | (sem evento, resposta direta) | pages2.js |
 | `health:*` | health | `health:stage` ("disks", "diag"), `health:ustage` ("updates", "drivers"), `health:disks`, `health:diag`, `health:upd`, `health:log`, `health:repair_done` | pages4.js |
-| `game:*` | game | `game:stage` ("hw", "games", "screen"), `game:scan` | pagesgame.js (FPS > Verificação) |
+| `game:*` | game | `game:stage` ("hw", "games"), `game:scan` | pagesgame.js (FPS > Verificação) |
 | `sys:*` | (sem dono: desenha só se uma tela de ajustes está aberta) | `sys:state`, `sys:applied` | pagestweaks.js |
 | `perf:*` | `["power", "storage"]` (dono pode ser lista) | `perf:clock` (pages4.js), `perf:log`, `perf:opt_done` (pagestweaks.js, Armazenamento) | pages4.js, pagestweaks.js |
 | `sec:*` | security | `sec:cfg`, `sec:tick` | pages5.js |

@@ -4,7 +4,7 @@ Pages.game = (() => {
   const S = { d: null, loading: false };
   const W = workWait({ id: "gcwait", title: "Verificando o que tira FPS", rows: 5,
     sub: "Só leio: placa de vídeo, driver, memória, monitor e jogos instalados. Nada muda sem você clicar.",
-    steps: [["hw", "Placa de vídeo, driver e memória"], ["games", "Jogos instalados (Steam e Epic)"], ["screen", "Monitor, HAGS e Modo de Jogo"]] });
+    steps: [["hw", "Placa de vídeo, driver e memória"], ["games", "Jogos instalados, monitor, HAGS e Modo de Jogo"]] });
   const alive = () => current === "game";
   const isAdmin = () => !!(window.INFO && window.INFO.admin);
   const ok = (r) => { if (r && r.ok === false) { toast("" + r.msg); return false; } return true; };

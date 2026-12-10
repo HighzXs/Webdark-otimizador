@@ -4,7 +4,7 @@ arquivo: gamecheck.py
 ---
 # gamecheck.py — verificação para jogos
 
-Aba Jogos ([[Otimização]], `web/pagesgame.js`). Só o que tem efeito comprovado no FPS e costuma estar errado sem a pessoa saber. Api (seção "jogos" da [[webapi.py]]): `game_scan` (eventos `game:stage` e `game:scan`; `scan(stage)` avisa "hw", "games", "screen"), `game_gpu_apply`, `game_gpu_add`, `game_gpu_undo`, `game_refresh_set`, `game_hags_set`, `game_mode_enable`, `game_open`.
+Aba Jogos ([[Otimização]], `web/pagesgame.js`). Só o que tem efeito comprovado no FPS e costuma estar errado sem a pessoa saber. Api (seção "jogos" da [[webapi.py]]): `game_scan` (eventos `game:stage` e `game:scan`; `scan(stage)` avisa "hw" e "games"), `game_gpu_apply`, `game_gpu_add`, `game_gpu_undo`, `game_refresh_set`, `game_hags_set`, `game_mode_enable`, `game_open`.
 
 | Item | Como detecta | O que faz |
 |---|---|---|
