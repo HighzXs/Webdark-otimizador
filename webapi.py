@@ -1179,6 +1179,10 @@ class Api:
             self._games = d.pop("games")
             d["game_names"] = [g["name"] for g in self._games]
             d["gpu_pref_written"] = len(self._prefs.get("gpu_pref_written", []))
+            try:
+                d["hdd_games"] = gamecheck.games_on_hdd(self.drive_kinds())
+            except Exception:
+                d["hdd_games"] = None
             self._emit("game:scan", d)
 
         self._thread(work)

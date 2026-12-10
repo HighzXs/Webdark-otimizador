@@ -13,6 +13,7 @@ import glob
 import json
 import os
 import re
+import shutil
 import winreg
 from ctypes import wintypes
 
@@ -156,6 +157,49 @@ def find_games():
     return games
 
 
+def game_dirs():
+    """[(nome, pasta)] dos jogos do Steam e da Epic, sem procurar .exe (rápido: só lista as bibliotecas)."""
+    out = []
+    for common in _steam_libraries():
+        try:
+            names = sorted(os.listdir(common))
+        except OSError:
+            continue
+        for name in names:
+            if name.lower() in _NOT_GAMES or name.lower().startswith(("proton ", "steam linux")):
+                continue
+            path = os.path.join(common, name)
+            if os.path.isdir(path):
+                out.append((name, path))
+    for name, exe in _epic_games():
+        out.append((name, os.path.dirname(exe)))
+    return out
+
+
+def games_on_hdd(kinds, min_free=50 * 1024 ** 3):
+    """Jogos instalados em HD quando existe SSD/NVMe com pelo menos `min_free` livres.
+    `kinds` = {"C:": {"kind": "SSD"|"NVMe"|"HDD"|...}} (Api.drive_kinds). -> {"games": [nomes], "ssd": "D:"} ou None."""
+    fast = []
+    for letter, v in (kinds or {}).items():
+        if (v or {}).get("kind") in ("SSD", "NVMe"):
+            try:
+                free = shutil.disk_usage(letter + "\\").free
+            except OSError:
+                continue
+            if free >= min_free:
+                fast.append((free, letter))
+    if not fast:
+        return None
+    slow = []
+    for name, path in game_dirs():
+        letter = os.path.splitdrive(path)[0].upper()
+        if (kinds.get(letter) or {}).get("kind") == "HDD":
+            slow.append(name)
+    if not slow:
+        return None
+    return {"games": slow, "ssd": max(fast)[1]}
+
+
 def _read_prefs():
     out = {}
     try:
@@ -263,7 +307,7 @@ def displays():
         mon = _DISPLAY_DEVICE()
         mon.cb = ctypes.sizeof(mon)
         name = mon.DeviceString if _u32.EnumDisplayDevicesW(dd.DeviceName, 0, ctypes.byref(mon), 0) else dd.DeviceString
-        out.append({"device": dd.DeviceName, "name": name, "primary": bool(dd.StateFlags & _PRIMARY),
+        out.append({"device": dd.DeviceName, "name": name, "adapter": dd.DeviceString, "primary": bool(dd.StateFlags & _PRIMARY),
                     "width": cur.dmPelsWidth, "height": cur.dmPelsHeight, "hz": cur.dmDisplayFrequency, "max_hz": best})
     return out
 
@@ -334,11 +378,27 @@ def game_mode_enable():
 
 
 # ----------------------------------------------------------------------------- tudo
+def wrong_port(rows, shown, battery):
+    """PC de mesa com placa de vídeo dedicada e monitor ligado na saída da placa-mãe (a placa que alimenta o monitor
+    é a integrada): o jogo roda na integrada ou a imagem passa por ela. -> [nomes dos monitores] (vazio = tudo certo)."""
+    if battery or not any(not g["integrated"] for g in rows):
+        return []
+    dedicated = [g["name"].lower() for g in rows if not g["integrated"]]
+    out = []
+    for m in shown:
+        adapter = (m.get("adapter") or "").strip()
+        if adapter and _INTEGRATED.search(adapter) and adapter.lower() not in dedicated:
+            out.append(m.get("name") or adapter)
+    return out
+
+
 def scan():
     gpus, ram, hvci, battery = _hw()
     rows = gpu_rows(gpus)
     hybrid = any(g["integrated"] for g in rows) and any(not g["integrated"] for g in rows)
     games = find_games() if hybrid else []
+    shown = displays()
     return {"gpus": rows, "hybrid": hybrid, "games": games, "gpu_pref": gpu_pref_state(games) if hybrid else None,
-            "displays": displays(), "ram": ram_state(ram, battery), "hvci": hvci,
+            "displays": shown, "wrong_port": wrong_port(rows, shown, battery),
+            "ram": ram_state(ram, battery), "hvci": hvci,
             "hags": hags_state(), "game_mode": game_mode_on()}
