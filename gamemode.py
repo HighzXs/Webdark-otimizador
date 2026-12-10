@@ -29,6 +29,7 @@ from ctypes import byref, sizeof, wintypes
 
 import psutil
 
+import gamepower
 import mem
 
 MB = 1024 * 1024
@@ -37,6 +38,7 @@ DELAY = 8.0                # espera depois do jogo confirmado antes de mexer (o 
 STAGGER = 0.25             # um processo por vez
 COOLDOWN = 90.0            # depois que você abre um app, ele fica em paz por este tempo
 RECORDS_VERSION = 1
+OPTS = {"power": "Energia de jogo", "lean": "WebDark em repouso"}   # extras (preferências em gamemode.<chave>)
 
 _k32 = ctypes.WinDLL("kernel32", use_last_error=True)
 _u32 = ctypes.WinDLL("user32", use_last_error=True)
@@ -482,8 +484,11 @@ class GameMode:
     """Uma thread lê a cada 4 s; outra, leve, olha a janela da frente a cada 0,3 s enquanto algo está mexido,
     para devolver na hora o app que você abriu. Nada aqui levanta erro para a Api."""
 
-    def __init__(self, freezer, prefs, save, emit):
+    def __init__(self, freezer, prefs, save, emit, lean=None):
         self._fz, self._prefs, self._save_prefs, self._emit = freezer, prefs, save, emit
+        self._lean = lean                  # selflean.SelfLean: o próprio WebDark em repouso durante o jogo (ou None)
+        self._power, self._ptried = None, False   # energia de jogo: registro do gamepower.apply (gravado no gamemode.json)
+        self._peak = 0                     # maior RAM liberada nesta partida (para o resumo no fim)
         self._lock = threading.RLock()
         self._stop, self._wake, self._scanned = threading.Event(), threading.Event(), threading.Event()
         self._recs = {}                    # pid -> {"ct", "gid", "role", "susp", "mprio", "ws0"}
@@ -510,6 +515,11 @@ class GameMode:
             rules[gid] = "keep"
         return bool(g.get("on")), rules
 
+    def _opts(self):
+        """Extras do Modo game, ligados por padrão: energia de jogo e o WebDark em repouso durante o jogo."""
+        g = self._prefs().get("gamemode") or {}
+        return {k: g.get(k) is not False for k in OPTS}
+
     def _migrate(self):
         """Versões antigas tinham "congelar sozinho" na Memória: vira o Modo game (Automático nos apps escolhidos)."""
         try:
@@ -529,10 +539,11 @@ class GameMode:
     def _write(self):
         path = _records_file()
         try:
-            if self._recs:
+            if self._recs or self._power:
                 tmp = path + ".tmp"
                 with open(tmp, "w", encoding="utf-8") as f:
-                    json.dump({"version": RECORDS_VERSION, "procs": {str(k): v for k, v in self._recs.items()}}, f)
+                    json.dump({"version": RECORDS_VERSION, "procs": {str(k): v for k, v in self._recs.items()},
+                               "power": self._power}, f)
                 os.replace(tmp, path)
             elif os.path.exists(path):
                 os.remove(path)
@@ -547,6 +558,8 @@ class GameMode:
             recs = data.get("procs") or {}
         except (OSError, ValueError, AttributeError):
             return
+        if isinstance(data.get("power"), dict):
+            gamepower.undo(data["power"])                   # plano de energia de jogo que ficou ligado
         for pid, r in recs.items():
             try:
                 self._undo_rec(int(pid), r)
@@ -730,6 +743,7 @@ class GameMode:
         nice = os.path.splitext(name)[0]
         self._game = {"pid": pid, "ct": ct, "name": nice, "exe": name, "since": time.time(), "focus": time.time(), "min": 0}
         self._cool, self._no_susp, self._played = {}, set(), {}
+        self._peak, self._ptried = 0, False
         try:
             self._can_trim = psutil.swap_memory().total >= 2 * 1024 * MB      # sem arquivo de paginação: só a prioridade
         except Exception:
@@ -738,9 +752,63 @@ class GameMode:
 
     def _end(self, why):
         n = self._restore()
+        p = self._extras_off()
+        g, peak = self._game, self._peak
         self._game, self._cand, self._hits = None, None, 0
         if why:
-            self._note(why + (" Apps de volta ao normal." if n else ""), toast=bool(n))
+            back = [x for x, ok in (("apps", n), ("plano de energia", p)) if ok]
+            msg = why + (f" {' e '.join(back).capitalize()} de volta ao normal." if back else "")
+            if g and peak >= 50:
+                msg += f" Nesta partida ({_dur(time.time() - g['since'])}) o Modo game liberou até {_mb_txt(peak)}."
+            self._note(msg, toast=bool(back))
+
+    # ---- extras durante o jogo: energia de jogo e o WebDark em repouso
+    def _extras(self, opts):
+        """Com o jogo confirmado (passado o DELAY): liga o que estiver marcado e desliga o que foi desmarcado."""
+        if opts["power"] and not self._ptried:
+            self._ptried = True
+            try:
+                import health
+                laptop = health.has_battery()
+            except Exception:
+                laptop = True                                  # na dúvida, o caminho que não esquenta
+            with self._lock:
+                rec = None
+                try:
+                    rec = gamepower.apply(laptop)
+                except Exception:
+                    pass
+                if rec:
+                    self._power = rec
+                    self._write()
+            if rec:
+                self._note(f"Energia de jogo: {gamepower.name(rec)} até o jogo fechar.")
+        elif not opts["power"] and self._power:
+            self._power_off()
+        if self._lean is not None:
+            if opts["lean"] and not self._lean.active:
+                self._lean.start()
+            elif not opts["lean"] and self._lean.active:
+                self._lean.stop()
+
+    def _power_off(self):
+        with self._lock:
+            rec, self._power = self._power, None
+            self._write()
+        if rec:
+            try:
+                gamepower.undo(rec)
+            except Exception:
+                pass
+        return bool(rec)
+
+    def _extras_off(self):
+        if self._lean is not None and self._lean.active:
+            try:
+                self._lean.stop()
+            except Exception:
+                pass
+        return self._power_off()
 
     def _note(self, msg, toast=False):
         self._log.appendleft({"t": time.time(), "msg": msg})
@@ -793,6 +861,7 @@ class GameMode:
             elif now - g["focus"] > 60 and gpu is not None and gpu < 5:
                 self._end(f"{g['name']} parado em segundo plano.")
         if self._game and now - self._game["since"] >= DELAY:
+            self._extras(self._opts())
             self._reconcile(scan, rules)
         self._publish(scan, rules, on)
 
@@ -887,12 +956,17 @@ class GameMode:
                           for x in sorted(ps, key=lambda x: -x["ws"])],
             })
         g = self._game
-        snap = {"on": on, "admin": _is_admin(), "active": bool(g),
+        if g:
+            self._peak = max(self._peak, round(freed / MB))
+        opts = self._opts()
+        snap = {"on": on, "admin": _is_admin(), "active": bool(g), "opts": opts,
+                "power": gamepower.name(self._power) if self._power else None,
+                "lean": bool(self._lean is not None and self._lean.active),
                 "game": {"name": g["name"], "exe": g["exe"], "since": g["since"]} if g else None,
                 "freed_mb": round(freed / MB), "apps": apps, "log": list(self._log)}
         self._snap = dict(snap, _t=now)
         self._scanned.set()
-        sig = json.dumps([on, bool(g), g and g["name"], [(x["id"], x["state"], x["rule"], x["running"], x["on_screen"], x["audio"]) for x in apps],
+        sig = json.dumps([on, bool(g), g and g["name"], opts, snap["power"], snap["lean"], [(x["id"], x["state"], x["rule"], x["running"], x["on_screen"], x["audio"]) for x in apps],
                           len(self._log) and self._log[0]["t"]])
         if sig != self._sig:
             self._sig = sig
@@ -906,6 +980,7 @@ class GameMode:
             self._wake.set()
             self._scanned.wait(3)
         return self._snap or {"on": self._cfg()[0], "admin": _is_admin(), "active": False, "game": None,
+                              "opts": self._opts(), "power": None, "lean": False,
                               "freed_mb": 0, "apps": [], "log": list(self._log)}
 
     def current_game(self):
@@ -921,6 +996,20 @@ class GameMode:
         self._save_prefs()
         self._note("Modo game ligado." if on else "Modo game desligado.")
         self._wake.set()
+        return self.state()
+
+    def set_opt(self, key, on):
+        """Liga ou desliga um extra ("power" ou "lean"). Com um jogo aberto, vale na próxima leitura."""
+        if key in OPTS:
+            p = self._prefs()
+            g = dict(p.get("gamemode") or {})
+            g[key] = bool(on)
+            p["gamemode"] = g
+            self._save_prefs()
+            if on and key == "power":
+                self._ptried = False
+            self._note(f"{OPTS[key]}: {'ligado' if on else 'desligado'}.")
+            self._wake.set()
         return self.state()
 
     def set_rule(self, gid, rule):
@@ -958,6 +1047,16 @@ class GameMode:
         self._stop.set()
         self._wake.set()
         self._restore()
+        self._extras_off()
+
+
+def _dur(s):
+    m = max(1, int(s // 60))
+    return f"{m} min" if m < 60 else f"{m // 60} h {m % 60:02d} min"
+
+
+def _mb_txt(mb):
+    return f"{mb / 1024:.1f} GB".replace(".", ",") if mb >= 1024 else f"{mb} MB"
 
 
 def rules_freeze(rules, gid):
