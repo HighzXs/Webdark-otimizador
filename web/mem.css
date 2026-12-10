@@ -1,0 +1,25 @@
+/* Memória (pagesmem.js): barra por dentro da RAM, quem mais usa, histórico de apertos. */
+.mb-bar { display: flex; height: 12px; border-radius: 6px; overflow: hidden; background: var(--raised); margin: 10px 0 8px; }
+.mb-bar i { display: block; height: 100%; transition: width .4s ease; min-width: 0; }
+.mb-bar i + i { box-shadow: inset 1px 0 0 var(--inset); }
+.mb-leg { display: flex; flex-wrap: wrap; gap: 6px 16px; font-size: 12px; color: var(--muted); }
+.mb-leg span { display: inline-flex; align-items: center; gap: 6px; }
+.mb-leg span::before { content: ""; width: 9px; height: 9px; border-radius: 3px; background: var(--c); }
+.mb-leg b { color: var(--text); font-weight: 600; }
+.mb-stat { display: flex; align-items: center; gap: 10px; margin-top: 12px; padding: 10px 12px; border-radius: 10px; background: var(--inset); font-size: 13px; }
+.mb-stat::before { content: ""; flex: none; width: 8px; height: 8px; border-radius: 50%; background: var(--c, var(--ok)); }
+.mb-grid { display: grid; grid-template-columns: repeat(auto-fit, minmax(200px, 1fr)); gap: 8px 18px; margin-top: 12px; font-size: 13px; }
+.mb-grid .muted { font-size: 12px; }
+
+.mt-row { display: grid; grid-template-columns: minmax(120px, 1.2fr) 2fr 72px; align-items: center; gap: 12px; padding: 6px 0; font-size: 13px; }
+.mt-row + .mt-row { border-top: 1px solid var(--line); }
+.mt-row .meter { height: 5px; }
+.mt-row .n { color: var(--muted); font-size: 12px; font-variant-numeric: tabular-nums; text-align: right; white-space: nowrap; }
+.mt-name { display: flex; align-items: center; gap: 6px; min-width: 0; }
+.mt-name b { overflow: hidden; text-overflow: ellipsis; white-space: nowrap; font-weight: 500; }
+
+.mh-ev { padding: 10px 0; font-size: 13px; }
+.mh-ev + .mh-ev { border-top: 1px solid var(--line); }
+.mh-ev .when { color: var(--muted); font-size: 12px; }
+.mh-ev .who { color: var(--soft); font-size: 12px; margin-top: 3px; }
+.mh-sub { margin: 14px 0 4px; font-size: 12px; font-weight: 600; color: var(--soft); text-transform: uppercase; letter-spacing: .04em; }
