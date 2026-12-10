@@ -26,6 +26,7 @@ Emitidos em [[webapi.py]] por `self._emit(...)`. Escutados com `on("evento", fn)
 | `sec:*` | security | `sec:cfg`, `sec:tick` | pages5.js |
 | `mem:*` | mem | `mem:deep` (`pagefile`, `mmagent`, `admin`), `mem:freed` (resultado do Liberar memória), `mem:auto` | pagesmem.js ([[Otimização]]) |
 | `net:*` | net | `net:dns`, `net:dns_progress`, `net:drivers`, `net:drvupd`, `net:log`, `net:repair_done` | pagesnet.js |
+| `gm:*` | (sem dono) | `gm:state`, `gm:toast`, `gm:lean` {on} (core.js: intervalos e animações param sem o foco durante o jogo) | pagesgamemode.js ([[Modo game]]), core.js |
 | (sem dono) | global | `error`, `confirm_close`, `update:available` (com `auto` e `ready`), `update:ready`, `update:progress`, `update:failed` | core.js / pages5.js |
 
 Alguns nomes são montados em f-string (ex.: `…:log`, `…_done`): procure pelo prefixo em webapi.py.
