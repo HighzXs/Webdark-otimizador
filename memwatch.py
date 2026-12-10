@@ -190,8 +190,12 @@ class PressureWatch:
     LEAK_MIN_MINUTES = 30
     LEAK_MIN_GROWTH = 400 * MB
 
-    def __init__(self, game_fn=lambda: None):
+    AUTO_GAP = 300               # liberar sozinho no máximo a cada 5 min
+
+    def __init__(self, game_fn=lambda: None, auto_fn=lambda: None):
         self._game_fn = game_fn
+        self._auto_fn = auto_fn      # {"on", "free_mb", "game_only"} das preferências (mem_free_auto), ou None
+        self._auto_last, self._auto_count, self._auto_freed = 0.0, 0, 0
         self._lock = threading.Lock()
         self._stop = threading.Event()
         self._events = self._load()
@@ -257,6 +261,7 @@ class PressureWatch:
     def _step(self, tick):
         vm, c, avail_pct, commit_pct, hf = _snapshot()
         lv = level(avail_pct, commit_pct, hf)
+        self._auto_free(c)
         procs = None
         if tick % self.PROC_EVERY == 0:
             procs = _by_name()
@@ -299,6 +304,28 @@ class PressureWatch:
         self._events = [e for e in self._events if e.get("start", 0) >= cut][-(self.KEEP_EVENTS - 1):] + [o]
         self._save()
 
+    def _auto_free(self, c):
+        """Como o ISLC: só quando a RAM livre de verdade (lista livre) cai abaixo do limite e o cache passa de 1 GB.
+        Esvazia a lista modificada e o cache; nunca a memória dos programas."""
+        try:
+            cfg = self._auto_fn() or {}
+        except Exception:
+            cfg = {}
+        if not cfg.get("on") or time.time() - self._auto_last < self.AUTO_GAP:
+            return
+        free = c.get("free")
+        standby = sum(c.get(k) or 0 for k in ("standby_core", "standby_normal", "standby_reserve"))
+        if free is None or free >= int(cfg.get("free_mb") or 1024) * MB or standby < GB:
+            return
+        if cfg.get("game_only", True) and not self._game():
+            return
+        self._auto_last = time.time()
+        r = free_memory(FREE_PRESETS["jogo"])
+        if r.get("ok"):
+            with self._lock:
+                self._auto_count += 1
+                self._auto_freed += r.get("freed", 0)
+
     # ---- leitura
     def leaks(self):
         """Programas cuja memória própria só cresce: +400 MB e +50% em pelo menos 30 min, subindo em 80% das leituras."""
@@ -326,7 +353,8 @@ class PressureWatch:
             cur = dict(self._open) if self._open else None
             watching = self._thread is not None and self._thread.is_alive()
         return {"events": ev[::-1], "now": cur, "leaks": self.leaks(), "watching": watching,
-                "tracked_minutes": self._tracked_minutes()}
+                "tracked_minutes": self._tracked_minutes(),
+                "auto": {"count": self._auto_count, "freed": self._auto_freed, "last": self._auto_last or None}}
 
     def _tracked_minutes(self):
         with self._lock:
@@ -362,3 +390,123 @@ def mmagent_enable(what):
         name = "Compressão de memória" if what == "compression" else "Combinação de páginas"
         return True, f"{name} ligada de novo. Reinicie o PC para valer."
     return False, out.split("|", 1)[-1][:200] or "Falhou."
+
+
+# ------------------------------------------------------- liberar memória (como o menu Empty do RAMMap)
+# O que o RAMMap faz por baixo: NtSetSystemInformation(SystemMemoryListInformation, comando) com o privilégio
+# SeProfileSingleProcessPrivilege, e SetSystemFileCacheSize(-1, -1) com SeIncreaseQuotaPrivilege para o cache do sistema.
+# Tudo pede administrador. Nada se perde: o Windows só joga fora cópias (cache) ou manda para o disco o que já estava
+# pronto para ir. O custo é ler de novo do disco o que for usado depois.
+SYSTEM_MEMORY_LIST_INFORMATION = 80
+MEM_CMD = {"working_sets": 2, "modified": 3, "standby": 4, "standby_low": 5}
+FREE_ACTIONS = {
+    # id: (nome, como chama, o que faz)
+    "working_sets": ("Esvaziar a memória dos programas", "cmd",
+                     "Manda para o disco a memória que cada programa tem reservada. Libera muito na hora, mas o que estiver "
+                     "aberto volta a ler do disco quando você usar (pode engasgar ao trocar de janela)."),
+    "system_ws": ("Esvaziar o cache do sistema", "filecache",
+                  "Solta o cache de arquivos do próprio Windows. O Windows enche de novo conforme usa."),
+    "modified": ("Gravar a lista modificada", "cmd",
+                 "Grava no disco as páginas que estavam esperando para ir, e elas viram cache. Não atrapalha nada."),
+    "standby_low": ("Esvaziar o cache de baixa prioridade", "cmd",
+                    "Joga fora só o cache que o Windows considera menos útil (prioridade 0). É o mais leve de todos."),
+    "standby": ("Esvaziar todo o cache (lista de espera)", "cmd",
+                "Joga fora todo o cache. A RAM aparece livre, mas o que você abrir em seguida carrega do disco. "
+                "Só ajuda se um jogo engasga porque a RAM livre chega perto de zero."),
+}
+FREE_ORDER = ("working_sets", "system_ws", "modified", "standby_low", "standby")   # a mesma ordem do RAMMap
+FREE_PRESETS = {
+    "leve": ("modified", "standby_low"),
+    "jogo": ("modified", "standby"),                                   # o que o ISLC e similares fazem contra engasgo
+    "tudo": FREE_ORDER,
+}
+
+
+class _LUID(ctypes.Structure):
+    _fields_ = [("LowPart", wintypes.DWORD), ("HighPart", wintypes.LONG)]
+
+
+class _TOKEN_PRIVILEGES(ctypes.Structure):
+    _fields_ = [("PrivilegeCount", wintypes.DWORD), ("Luid", _LUID), ("Attributes", wintypes.DWORD)]
+
+
+def _enable_privilege(name):
+    """Liga um privilégio no token do WebDark. Só funciona como administrador (o token tem, mas vem desligado)."""
+    try:
+        adv = ctypes.WinDLL("advapi32", use_last_error=True)
+        k32 = ctypes.WinDLL("kernel32", use_last_error=True)
+    except (OSError, AttributeError):
+        return False
+    adv.OpenProcessToken.argtypes = [wintypes.HANDLE, wintypes.DWORD, ctypes.POINTER(wintypes.HANDLE)]
+    adv.LookupPrivilegeValueW.argtypes = [wintypes.LPCWSTR, wintypes.LPCWSTR, ctypes.POINTER(_LUID)]
+    adv.AdjustTokenPrivileges.argtypes = [wintypes.HANDLE, wintypes.BOOL, ctypes.POINTER(_TOKEN_PRIVILEGES),
+                                          wintypes.DWORD, ctypes.c_void_p, ctypes.c_void_p]
+    k32.GetCurrentProcess.restype = wintypes.HANDLE
+    tok = wintypes.HANDLE()
+    if not adv.OpenProcessToken(k32.GetCurrentProcess(), 0x0020 | 0x0008, ctypes.byref(tok)):   # ADJUST | QUERY
+        return False
+    try:
+        tp = _TOKEN_PRIVILEGES(1, _LUID(), 0x00000002)                                       # SE_PRIVILEGE_ENABLED
+        if not adv.LookupPrivilegeValueW(None, name, ctypes.byref(tp.Luid)):
+            return False
+        ctypes.set_last_error(0)
+        if not adv.AdjustTokenPrivileges(tok, False, ctypes.byref(tp), 0, None, None):
+            return False
+        return ctypes.get_last_error() != 1300                                               # ERROR_NOT_ALL_ASSIGNED
+    finally:
+        k32.CloseHandle(tok)
+
+
+def _mem_command(cmd):
+    """NTSTATUS de NtSetSystemInformation(SystemMemoryListInformation, cmd). 0 = deu certo."""
+    nt = ctypes.WinDLL("ntdll")
+    nt.NtSetSystemInformation.argtypes = [ctypes.c_int, ctypes.c_void_p, wintypes.ULONG]
+    nt.NtSetSystemInformation.restype = ctypes.c_long
+    c = ctypes.c_int(cmd)
+    return nt.NtSetSystemInformation(SYSTEM_MEMORY_LIST_INFORMATION, ctypes.byref(c), ctypes.sizeof(c))
+
+
+def _flush_file_cache():
+    k32 = ctypes.WinDLL("kernel32", use_last_error=True)
+    k32.SetSystemFileCacheSize.argtypes = [ctypes.c_size_t, ctypes.c_size_t, wintypes.DWORD]
+    minus1 = ctypes.c_size_t(-1).value
+    return bool(k32.SetSystemFileCacheSize(minus1, minus1, 0))
+
+
+_free_lock = threading.Lock()
+
+
+def free_memory(actions):
+    """Roda as ações na ordem do RAMMap. Devolve {"ok", "msg", "freed", "steps": [{id, name, ok, freed}], "before", "after"}.
+    Só uma limpeza por vez."""
+    acts = [a for a in FREE_ORDER if a in set(actions or ())]
+    if not acts:
+        return {"ok": False, "msg": "Escolha o que liberar."}
+    if not _free_lock.acquire(blocking=False):
+        return {"ok": False, "msg": "Já estou liberando memória. Espere terminar."}
+    try:
+        prof = _enable_privilege("SeProfileSingleProcessPrivilege")
+        quota = _enable_privilege("SeIncreaseQuotaPrivilege") if "system_ws" in acts else False
+        before = psutil.virtual_memory().available
+        steps, last = [], before
+        for a in acts:
+            name, kind, _ = FREE_ACTIONS[a]
+            try:
+                if kind == "cmd":
+                    ok = prof and _mem_command(MEM_CMD[a]) == 0
+                else:
+                    ok = quota and _flush_file_cache()
+            except (OSError, AttributeError):
+                ok = False
+            now = psutil.virtual_memory().available
+            steps.append({"id": a, "name": name, "ok": bool(ok), "freed": max(0, now - last)})
+            last = now
+        after = psutil.virtual_memory().available
+        freed = max(0, after - before)
+        done = sum(1 for s in steps if s["ok"])
+        if not done:
+            return {"ok": False, "msg": "O Windows não deixou liberar. Abra o WebDark como administrador.", "steps": steps}
+        return {"ok": True, "freed": freed, "before": before, "after": after, "steps": steps,
+                "msg": f"Liberei {round(freed / MB):,} MB ({done} de {len(steps)} etapas).".replace(",", ".")}
+    finally:
+        _free_lock.release()

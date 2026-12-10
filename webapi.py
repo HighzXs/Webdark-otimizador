@@ -100,7 +100,8 @@ class Api:
         if self._prefs.get("usage_on") is True:
             self._usage.start()
         threading.Thread(target=self._guard_loop, daemon=True).start()
-        self._memwatch = memwatch.PressureWatch(self._gm.current_game)   # guarda apertos de RAM e programas que só crescem
+        self._memwatch = memwatch.PressureWatch(self._gm.current_game,   # guarda apertos de RAM e programas que só crescem
+                                                lambda: self._prefs.get("mem_free_auto") if bk.is_admin() else None)
         self._memwatch.start()
 
     # ------------------------------------------------------------------ infra
@@ -1224,6 +1225,33 @@ class Api:
     def mem_history_clear(self):
         self._memwatch.clear()
         return {"ok": True, "msg": "Histórico apagado."}
+
+    def mem_free_options(self):
+        """Ações do "Liberar memória" (ordem do RAMMap), os atalhos e o liberar sozinho."""
+        auto = {"on": False, "free_mb": 1024, "game_only": True, **(self._prefs.get("mem_free_auto") or {})}
+        return {"actions": [{"id": a, "name": memwatch.FREE_ACTIONS[a][0], "desc": memwatch.FREE_ACTIONS[a][2]} for a in memwatch.FREE_ORDER],
+                "presets": {k: list(v) for k, v in memwatch.FREE_PRESETS.items()}, "auto": auto, "admin": bk.is_admin()}
+
+    def mem_free(self, actions):
+        """Libera memória como o menu Empty do RAMMap. Responde no evento mem:freed (leva de 1 a 10 s)."""
+        denied = self._need_admin()
+        if denied:
+            return denied
+
+        def work():
+            self._emit("mem:freed", memwatch.free_memory(list(actions or [])))
+
+        self._thread(work)
+        return {"ok": True}
+
+    def mem_free_auto_set(self, on, free_mb=1024, game_only=True):
+        if on:
+            denied = self._need_admin()
+            if denied:
+                return denied
+        self._prefs["mem_free_auto"] = {"on": bool(on), "free_mb": max(256, min(4096, int(free_mb or 1024))), "game_only": bool(game_only)}
+        settings.save(self._prefs)
+        return {"ok": True, "msg": "Liberar sozinho ligado." if on else "Liberar sozinho desligado."}
 
     def mem_mmagent_enable(self, what):
         denied = self._need_admin()
