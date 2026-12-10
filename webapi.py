@@ -957,6 +957,7 @@ class Api:
                     cache.put("diskkind", kind)
             self._disk_kind = kind
             items = []
+            laptop = self._laptop()
             for t in system.SYS_TWEAKS:
                 on = system.tweak_state(t, states)
                 if t.legacy and not on:
@@ -976,7 +977,7 @@ class Api:
                     continue
                 items.append({"key": t.key, "name": t.name, "desc": t.desc, "on": bool(on), "available": on is not None,
                               "warning": regtweaks.warning_text(t, kind), "group": t.group, "reboot": t.reboot,
-                              "screen": t.screen, "risk": t.risk})
+                              "screen": t.screen, "risk": t.risk, "auto": self._auto_ok(t, laptop)})
         return {"items": items, "kind": kind, "trim": system.trim_status()}
 
     def systweak_set(self, key, on):
@@ -1003,6 +1004,28 @@ class Api:
         self._thread(work)
         return True
 
+    # gastam bateria e esquentam: o "Otimizar tudo" pula em notebook (continuam disponíveis para ligar à mão)
+    _OPT_BATTERY = frozenset({"throttle", "cpu_perf", "pcie_aspm", "usb_suspend", "nic_power", "timer"})
+
+    @staticmethod
+    def _laptop():
+        try:
+            return bool(health.has_battery())
+        except Exception:
+            return False
+
+    def _auto_ok(self, t, laptop):
+        """O ajuste entra nas ações em lote ("Otimizar tudo" e "Aplicar os sem risco")? Não entra se `auto_if` disser
+        que não (MPO, RAM) nem, em notebook, os que gastam bateria (_OPT_BATTERY). Continua dando para ligar à mão."""
+        if laptop and t.key in self._OPT_BATTERY:
+            return False
+        if t.auto_if is not None:
+            try:
+                return bool(t.auto_if())
+            except Exception:
+                return True
+        return True
+
     def optimize_all(self):
         """Otimizar tudo: liga, um por um, os ajustes SEM risco (risk == "") que estão desligados.
         Ajustes de risco médio ou alto nunca entram. Sem administrador, só os do usuário (HKCU).
@@ -1024,6 +1047,8 @@ class Api:
                             todo.append(("user", t))
                     except Exception:
                         pass
+                laptop = self._laptop()
+                battery_skip = 0
                 if admin:
                     with regtweaks.batch({"svc": system.service_script()}) as pre:     # leituras do PowerShell num processo só
                         states = system.service_states(pre.get("svc"))
@@ -1040,12 +1065,23 @@ class Api:
                                 except Exception:
                                     pass
                             if regtweaks.state(t) is False:
-                                todo.append(("reg", t))
+                                if self._auto_ok(t, laptop):
+                                    todo.append(("reg", t))
+                                elif laptop and t.key in self._OPT_BATTERY:
+                                    battery_skip += 1
                 n, note = len(todo), ""
                 if any(k != "user" for k, _ in todo) and not self._restore_done:
                     self._emit("opt:progress", {"i": 0, "n": n, "name": "Criando um ponto de restauração"})
                     ok, note = bk.create_restore_point("WebDark - antes de Otimizar tudo")
                     self._restore_done = ok
+                    if not ok:                        # sem ponto de restauração, não mexe no sistema
+                        todo = [x for x in todo if x[0] == "user"]
+                        n = len(todo)
+                        note = (f"Não consegui criar o ponto de restauração ({note}). Liguei só os ajustes do usuário; "
+                                "os do sistema ficaram de fora.")
+                if battery_skip:
+                    note = (note + " " if note else "") + ("Notebook: deixei de fora os ajustes que gastam mais "
+                                                           "bateria; ligue à mão se quiser, quando estiver na tomada.")
                 applied, failed, reboot = [], [], False
                 for i, (kind, t) in enumerate(todo, 1):
                     self._emit("opt:progress", {"i": i, "n": n, "name": t.name})

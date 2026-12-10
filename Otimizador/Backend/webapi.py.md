@@ -15,7 +15,7 @@ Estado no `__init__`: `_heavy` (trava: leituras pesadas de PowerShell uma por ve
 |---|---|---|
 | geral | `info`, `set_theme`, `help_state`, `help_save`, `relaunch_admin`, `reveal`, `shrink_self` | global |
 
-`optimize_all()` liga, em thread, os ajustes sem risco (`risk == ""`, não legados, existentes e desligados): os do usuário sempre, os de sistema só com admin; cria ponto de restauração antes do primeiro de sistema; recusa se já estiver rodando (`_opt_running`). `ping()` mede a conexão TCP com 1.1.1.1:443 (ms ou None).
+`optimize_all()` liga, em thread, os ajustes sem risco (`risk == ""`, não legados, existentes e desligados): os do usuário sempre, os de sistema só com admin; cria ponto de restauração antes do primeiro de sistema e, se ele falhar, liga só os do usuário; pula os de `auto_if` falso e, em notebook (`health.has_battery`), os de `_OPT_BATTERY` (throttle, cpu_perf, pcie_aspm, usb_suspend, nic_power, timer); recusa se já estiver rodando (`_opt_running`). `ping()` mede a conexão TCP com 1.1.1.1:443 (ms ou None).
 
 `hw_scan()` lê o hardware em thread e emite `hw:state` (manda a leitura guardada na hora, se houver). `hw_save_report(checks)` abre o diálogo de salvar e grava o .txt. `bios_reboot()` reinicia direto na BIOS (só com admin e modo UEFI); não muda nada nela. Ver [[hwcheck.py]].
 

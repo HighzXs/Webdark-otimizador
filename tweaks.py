@@ -137,9 +137,10 @@ def make_tweaks():
               "Tira sugestões do menu Iniciar e impede o Windows de reinstalar Candy Crush e cia.",
               [(CDM, v, 0, 1) for v in cdm_vals], privacy=True, screen="privacy", group="Telemetria e anúncios"),
         Tweak("bg", "Impedir apps de rodar escondidos em segundo plano",
-              "Economiza memória e bateria. Apps abertos por você continuam normais.",
+              "Economiza memória e bateria. Apps abertos por você continuam normais, mas apps da Microsoft Store "
+              "(WhatsApp, Teams novo, Telefone) podem parar de mostrar notificações.",
               [(r"Software\Microsoft\Windows\CurrentVersion\BackgroundAccessApplications", "GlobalUserDisabled", 1, 0)],
-              screen="system", group="Desempenho e interface"),
+              screen="system", group="Desempenho e interface", risk="medio"),
         Tweak("gamedvr", "Desligar gravação de jogos em segundo plano (Game Bar)",
               "Deixa os jogos mais leves. Você ainda pode abrir a Game Bar com Win+G.",
               [(r"System\GameConfigStore", "GameDVR_Enabled", 0, 1),
