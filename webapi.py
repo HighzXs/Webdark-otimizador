@@ -92,6 +92,8 @@ class Api:
         self._overlay, self._ov_visible, self._ov_last = None, False, None
         self._tray, self._bg_stop, self._update = None, threading.Event(), None
         self._upd_path, self._upd_busy, self._upd_applied = None, False, False   # atualização automática (_auto_update)
+        self._upd_lock = threading.Lock()                  # um apply por vez (saída, automático e botão)
+        self._update_cleaned = False
         self._freezer = mem.Freezer()                         # descongela o que um fechamento à força deixou parado
         self._gm = gamemode.GameMode(self._freezer, lambda: self._prefs, lambda: settings.save(self._prefs), self._emit)
         self._usage = usage.Observer(self._gm.current_game,  # observa o uso do PC só se o usuário ligou (usage_on)
@@ -573,9 +575,11 @@ class Api:
             self._sensor.stop()
             if self._tray:
                 self._tray.stop()
-            if self._upd_path and not self._upd_applied and self._auto_on():
-                self._upd_applied = True
-                updater.apply(self._upd_path, restart=False)   # já baixada: troca o .exe ao sair, sem reabrir
+            if self._upd_path and self._auto_on() and self._update is not None:
+                try:                                   # já baixada: troca o .exe ao sair, sem reabrir
+                    self._apply_update(self._upd_path, self._update, restart=False)
+                except Exception:
+                    pass                               # fica o .exe atual; na próxima abertura baixa de novo
         finally:
             netopt.netmon_stop()                   # medidor de rede por app (netmon.py), se estiver ligado
             self._bg_stop.set()
@@ -670,6 +674,9 @@ class Api:
     def update_check(self):
         """Confere o GitHub agora e de novo a cada 6 horas enquanto o programa estiver aberto."""
         def work():
+            if not self._update_cleaned:               # sobras de uma troca que falhou (WebDark.exe.new, %TEMP%)
+                self._update_cleaned = True
+                updater.cleanup()
             self.update_check_now()
             t = threading.Timer(6 * 3600, self.update_check)
             t.daemon = True
@@ -677,15 +684,37 @@ class Api:
 
         self._thread(work)
 
+    def _self_ok(self, up):
+        """Dá para o app se trocar sozinho? Precisa ser o .exe, ter o SHA-256 do GitHub e a pasta aceitar escrita.
+        Senão a tela oferece a página de download (sem baixar à toa)."""
+        return updater.can_self_update() and bool(up.sha256) and updater.can_write_exe_dir()
+
+    def _apply_update(self, path, up, args="", restart=True):
+        """updater.apply uma vez só, mesmo com a saída e a instalação automática ao mesmo tempo. Se falhar, apaga o
+        arquivo baixado (na próxima checagem baixa de novo) e libera para tentar outra vez."""
+        with self._upd_lock:
+            if self._upd_applied:
+                raise RuntimeError("A atualização já está sendo instalada.")
+            self._upd_applied = True
+            try:
+                updater.apply(path, args, restart=restart, sha256=up.sha256)
+            except Exception:
+                self._upd_applied = False
+                if self._upd_path == path:
+                    self._upd_path = None
+                updater.discard(path)
+                raise
+
     def update_check_now(self):
         """-> {"found": bool, "version": str}. Se achar, avisa a tela (banner no topo e botão na lateral)."""
         up = updater.check()
         if not up:
             return {"found": False, "version": VERSION}
         self._update = up
-        auto = self._auto_on() and updater.can_self_update()
+        can_self = self._self_ok(up)
+        auto = self._auto_on() and can_self
         self._emit("update:available", {"version": up.version, "size": up.size, "notes": up.notes[:600],
-                                         "can_self": updater.can_self_update(), "auto": auto,
+                                         "can_self": can_self, "auto": auto,
                                          "ready": self._upd_path is not None})
         if auto:
             self._auto_update(up)
@@ -703,12 +732,20 @@ class Api:
     def update_auto_set(self, on):
         self._prefs["auto_update"] = bool(on)
         settings.save(self._prefs)
-        if on and self._update is not None and updater.can_self_update():
+        if on and self._update is not None and self._self_ok(self._update):
             self._auto_update(self._update)
         return {"ok": True}
 
     def _window_in_use(self):
         return bool(self._frame and self._frame.in_use())
+
+    _UPD_IDLE = 180          # s sem mexer no mouse/teclado antes de instalar sozinho (jogando conta como uso)
+
+    def _can_install_now(self):
+        """Instalar sozinho fecha e reabre o app, o que desfaz o Modo game e para o vigia de temperatura:
+        só com a janela fora de uso, nenhum jogo detectado, ninguém usando o PC há 3 min e sem carga pesada."""
+        return (not self._window_in_use() and self._gm.current_game() is None
+                and updater.idle_seconds() >= self._UPD_IDLE and updater.load() < 2)
 
     def _auto_update(self, up):
         if self._upd_busy:
@@ -722,9 +759,10 @@ class Api:
                     self._upd_path = updater.download(up, None, updater.pace)
                     self._emit("update:ready", {"version": up.version})
                 while not self._quitting and self._auto_on():
-                    if not self._window_in_use() and updater.load() < 2:
-                        updater.apply(self._upd_path, installer.AUTOSTART_ARG)   # volta escondido, perto do relógio
-                        self._upd_applied = True
+                    if self._can_install_now():
+                        # volta escondido, perto do relógio. Se falhar, _apply_update apaga o arquivo e a próxima
+                        # checagem (6 h) baixa de novo
+                        self._apply_update(self._upd_path, up, installer.AUTOSTART_ARG)
                         time.sleep(0.8)
                         self.quit()
                         return
@@ -740,7 +778,7 @@ class Api:
         up = self._update
         if up is None:
             return False
-        if not updater.can_self_update():
+        if not self._self_ok(up):
             webbrowser.open(f"https://github.com/{REPO}/releases/latest")
             return True
 
@@ -748,8 +786,7 @@ class Api:
             tick = self._throttled("update:progress", 0.15)
             try:
                 path = self._upd_path or updater.download(up, lambda f: tick({"frac": f}))
-                self._upd_applied = True
-                updater.apply(path)
+                self._apply_update(path, up)
             except Exception as e:
                 self._emit("update:failed", str(e))
                 return

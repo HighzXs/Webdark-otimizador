@@ -3,6 +3,7 @@ import hashlib
 import json
 import os
 import re
+import shutil
 import subprocess
 import sys
 import tempfile
@@ -76,7 +77,7 @@ def pace():
 
 
 def download(up, progress=None, pace=None):
-    """Baixa o .exe novo para a pasta temporária e confere o SHA-256 quando o GitHub informa. -> caminho
+    """Baixa o .exe novo para a pasta temporária e confere SHA-256 (obrigatório) e cabeçalho PE. -> caminho
     `pace()` (opcional) roda depois de cada pedaço de 64 KB: é o freio da atualização automática."""
     # Não usar tempfile.mkdtemp: no Python 3.13+ ele cria a pasta só para SISTEMA/Administradores/dono. O .exe
     # herdava essa permissão e, baixado pelo app como administrador, o Explorer sem admin não abria mais
@@ -86,37 +87,181 @@ def download(up, progress=None, pace=None):
     dest = os.path.join(folder, "FaxinaVarzea.exe.novo")
     h = hashlib.sha256()
     req = urllib.request.Request(up.url, headers=_HEADERS)
-    with urllib.request.urlopen(req, timeout=30) as r, open(dest, "wb") as f:
-        total = int(r.headers.get("Content-Length") or up.size or 0)
-        got = 0
-        while True:
-            chunk = r.read(1 << 16)
-            if not chunk:
-                break
-            f.write(chunk)
-            h.update(chunk)
-            got += len(chunk)
-            if progress and total:
-                progress(got / total)
-            if pace:
-                pace()
-    if up.sha256 and h.hexdigest() != up.sha256:
-        os.remove(dest)
+    try:
+        with urllib.request.urlopen(req, timeout=30) as r, open(dest, "wb") as f:
+            total = int(r.headers.get("Content-Length") or up.size or 0)
+            got = 0
+            while True:
+                chunk = r.read(1 << 16)
+                if not chunk:
+                    break
+                f.write(chunk)
+                h.update(chunk)
+                got += len(chunk)
+                if progress and total:
+                    progress(got / total)
+                if pace:
+                    pace()
+    except BaseException:
+        discard(dest)                                # rede caiu no meio: não deixa pedaço no %TEMP%
+        raise
+    if not up.sha256:
+        discard(dest)
+        raise ValueError("O GitHub não informou o SHA-256 deste arquivo. Baixe pela página de versões.")
+    if h.hexdigest() != up.sha256:
+        discard(dest)
         raise ValueError("O arquivo baixado não bate com o SHA-256 do GitHub. Não vou instalar.")
-    if os.path.getsize(dest) < 1_000_000:
-        os.remove(dest)
-        raise ValueError("Arquivo baixado pequeno demais. Não vou instalar.")
+    if not valid_exe(dest):
+        discard(dest)
+        raise ValueError("O arquivo baixado não é um programa do Windows válido. Não vou instalar.")
     return dest
+
+
+_MIN_EXE = 1_000_000
+
+
+def valid_exe(path):
+    """O arquivo parece um .exe do Windows de verdade? Tamanho mínimo, cabeçalho MZ e assinatura PE no lugar
+    que o cabeçalho MZ aponta, marcado como executável (não DLL). Não prova que o programa funciona, mas barra
+    lixo, página de erro HTML e download cortado no começo, que antes viravam o WebDark.exe."""
+    try:
+        size = os.path.getsize(path)
+        if size < _MIN_EXE:
+            return False
+        with open(path, "rb") as f:
+            mz = f.read(64)
+            if len(mz) < 64 or mz[:2] != b"MZ":
+                return False
+            pe_at = int.from_bytes(mz[0x3C:0x40], "little")
+            if pe_at < 64 or pe_at > size - 24:
+                return False
+            f.seek(pe_at)
+            head = f.read(24)                        # "PE\0\0" + IMAGE_FILE_HEADER (20 bytes)
+    except OSError:
+        return False
+    if len(head) < 24 or head[:4] != b"PE\0\0":
+        return False
+    machine = int.from_bytes(head[4:6], "little")
+    chars = int.from_bytes(head[22:24], "little")
+    return machine in (0x14C, 0x8664, 0xAA64) and bool(chars & 0x0002) and not chars & 0x2000   # EXECUTABLE_IMAGE, não DLL
+
+
+def _rm(path):
+    try:
+        os.remove(path)
+    except OSError:
+        pass
+
+
+def discard(path):
+    """Apaga o .exe baixado e a pasta temporária dele (quando o apply falha ou o arquivo não serve)."""
+    if not path:
+        return
+    _rm(path)
+    try:
+        os.rmdir(os.path.dirname(path))
+    except OSError:
+        pass
 
 
 def can_self_update():
     return bool(getattr(sys, "frozen", False))
 
 
-def apply(new_path, args="", restart=True):
+def can_write_exe_dir():
+    """A pasta do .exe aceita escrita? Se não (ex.: Arquivos de Programas sem admin), nem adianta baixar."""
+    folder = os.path.dirname(sys.executable)
+    probe = os.path.join(folder, f".webdark-teste-{os.getpid()}")
+    try:
+        with open(probe, "wb") as f:
+            f.write(b"0")
+    except OSError:
+        return False
+    _rm(probe)
+    return True
+
+
+def cleanup():
+    """Na abertura: apaga o WebDark.exe.new que uma troca falha deixou (ex.: arquivo estava bloqueado pelo antivírus
+    quando o .bat tentou apagar) e pastas WebDark-update-* com mais de 1 dia no %TEMP%."""
+    if can_self_update():
+        _rm(sys.executable + ".new")
+    tmp = tempfile.gettempdir()
+    try:
+        names = os.listdir(tmp)
+    except OSError:
+        return
+    old = time.time() - 86400
+    for name in names:
+        if not name.startswith("WebDark-update-"):
+            continue
+        folder = os.path.join(tmp, name)
+        try:
+            if os.path.getmtime(folder) > old:
+                continue
+            for f in os.listdir(folder):
+                _rm(os.path.join(folder, f))
+            os.rmdir(folder)
+        except OSError:
+            pass
+
+
+def idle_seconds():
+    """Há quantos segundos ninguém mexe no mouse nem no teclado (GetLastInputInfo). Jogo conta como uso."""
+    import ctypes
+    from ctypes import wintypes
+
+    class _LII(ctypes.Structure):
+        _fields_ = [("cbSize", wintypes.UINT), ("dwTime", wintypes.DWORD)]
+
+    li = _LII(ctypes.sizeof(_LII), 0)
+    try:
+        if not ctypes.windll.user32.GetLastInputInfo(ctypes.byref(li)):
+            return 0.0
+        now = ctypes.windll.kernel32.GetTickCount() & 0xFFFFFFFF
+        return ((now - li.dwTime) & 0xFFFFFFFF) / 1000.0
+    except Exception:
+        return 0.0
+
+
+def _sha256(path):
+    h = hashlib.sha256()
+    with open(path, "rb") as f:
+        for chunk in iter(lambda: f.read(1 << 20), b""):
+            h.update(chunk)
+    return h.hexdigest()
+
+
+def apply(new_path, args="", restart=True, sha256=""):
     """Troca o .exe em uso pelo novo depois que este programa fechar e, com restart, abre de novo (com `args`).
-    Quem chamou deve fechar o app."""
+    Quem chamou deve fechar o app. Levanta exceção (e não mexe em nada) se não conseguir preparar a troca.
+
+    A troca é em dois passos para nunca deixar o .exe pela metade:
+    1. Aqui, com o app ainda aberto: confere o SHA-256 de novo (o arquivo pode ter ficado horas na pasta temporária)
+       e copia o novo para `WebDark.exe.new` NA PASTA DO .exe. copyfile não copia permissões: o arquivo herda as da
+       pasta, como o .exe antigo (ver o bug de ACL de 2026-11-02).
+    2. No .bat, depois que o app fecha: `move /y` do .new por cima do .exe. No mesmo disco isso é só renomear
+       (atômico): se o Windows desligar no meio, fica o .exe velho inteiro, nunca um pedaço.
+    Se a troca não der certo em ~40 s, o .bat apaga o .new e reabre o .exe antigo (com restart).
+
+    Sem SHA-256 não instala. O .new é conferido depois da cópia (SHA-256 e cabeçalho PE) e o .bat só faz o move se
+    o .new ainda tiver o tamanho esperado; qualquer falha deixa o .exe antigo como está."""
     exe = sys.executable
+    staged = exe + ".new"
+    if not sha256:
+        raise ValueError("Sem o SHA-256 do GitHub não dá para conferir a atualização. Não vou instalar.")
+    if _sha256(new_path) != sha256:
+        raise ValueError("O arquivo da atualização mudou depois do download. Não vou instalar.")
+    if not valid_exe(new_path):
+        raise ValueError("O arquivo da atualização não é um programa do Windows válido. Não vou instalar.")
+    try:
+        shutil.copyfile(new_path, staged)
+        if _sha256(staged) != sha256 or not valid_exe(staged):     # cópia cortada (disco cheio) ou mexida
+            raise ValueError("A cópia da atualização saiu diferente. Não vou instalar.")
+    except (OSError, ValueError):
+        _rm(staged)
+        raise
+    size = os.path.getsize(staged)
     again = (f'start "" "{exe}" {args}'.rstrip() + "\r\n") if restart else ""
     bat = os.path.join(os.path.dirname(new_path), "atualizar.bat")
     script = (
@@ -125,15 +270,24 @@ def apply(new_path, args="", restart=True):
         ":retry\r\n"
         "set /a n+=1\r\n"
         "ping 127.0.0.1 -n 2 >nul\r\n"
-        # copy (e não move): grava por cima do .exe antigo, que mantém as permissões da pasta dele
-        f'copy /b /y "{new_path}" "{exe}" >nul 2>&1 && goto ok\r\n'
+        # o .new sumiu ou mudou de tamanho depois que o Python conferiu: não troca
+        f'if not exist "{staged}" goto fail\r\n'
+        f'for %%A in ("{staged}") do if not "%%~zA"=="{size}" goto fail\r\n'
+        # move no mesmo disco = renomear (atômico). O .new já herdou as permissões da pasta do .exe
+        f'move /y "{staged}" "{exe}" >nul 2>&1 && goto ok\r\n'
         "if %n% lss 40 goto retry\r\n"
-        "exit /b 1\r\n"
+        ":fail\r\n"                                     # não deu: fica o .exe antigo, inteiro
+        "set d=0\r\n"
+        ":delnew\r\n"                                   # o .new pode estar preso (antivírus): tenta por ~10 s
+        "set /a d+=1\r\n"
+        f'del /f "{staged}" >nul 2>&1\r\n'
+        f'if exist "{staged}" if %d% lss 10 (ping 127.0.0.1 -n 2 >nul & goto delnew)\r\n'
         ":ok\r\n"
         f'del "{new_path}" >nul 2>&1\r\n'
-        + again +
+        + again +                                            # reabre sempre (o novo, ou o antigo se a troca falhou)
         "ping 127.0.0.1 -n 9 >nul\r\n"                      # o app novo confere quem o abriu: este script não pode sumir antes
-        '(goto) 2>nul & del "%~f0"\r\n'
+        # apaga a si mesmo e a pasta temporária (que fica vazia)
+        f'(goto) 2>nul & del "%~f0" & rmdir "{os.path.dirname(new_path)}" >nul 2>&1\r\n'
     )
     with open(bat, "w", encoding="cp850", errors="replace") as f:
         f.write(script)
