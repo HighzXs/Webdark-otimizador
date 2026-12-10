@@ -10,9 +10,9 @@ Esqueleto (janela sem a moldura do Windows desde 2026-12-05): `div.app#app` com
 - `.stage`: barra de topo `header.top` (`#crumb` é a área de arrastar a janela, classe `pywebview-drag-region`; `#pcname`, `#adminBtn`, `#helpfab` "Dicas"; `.winctl` com `#wmin`, `#wmax`, `#wclose`; `#busy`), depois `#updbar` e `#main`.
 - `.grip` (8 bordas e cantos, `data-edge`): redimensionar a janela.
 
-Depois de `.app`: `#toast` e `#modal`. CSS: `theme.css`, `components.css`, `tweaks.css` (telas de ajustes), `net.css` (Rede), `recs.css` (recomendações: `.rc-*` e o aviso `#rc-pop`).
+Depois de `.app`: `#toast` e `#modal`. CSS: `theme.css`, `components.css`, `tweaks.css` (telas de ajustes), `net.css` (Rede), `recs.css` (recomendações: `.rc-*` e o aviso `#rc-pop`), `wait.css` (tela de espera das verificações, `.ww-*`).
 
-Scripts em ordem (importa!): `core.js` → `pages.js` → `pages2.js` → `pages3.js` → `pages4.js` → `pages5.js` → `pagesnet.js` → `pagesmem.js` → `pagesgame.js` → `pagestweaks.js` → `pagesbios.js` → `pagesdisk.js` → `pages6.js` (grupos com abas) → `pageshelp.js` → `boot()`.
+Scripts em ordem (importa!): `core.js` → `wait.js` (tela de espera `workWait`, `revealList`, `refreshing`) → `pages.js` → `pages2.js` → `pages3.js` → `pages4.js` → `pages5.js` → `pagesnet.js` → `pagesmem.js` → `pagesgame.js` → `pagestweaks.js` → `pagesbios.js` → `pagesdisk.js` → `pages6.js` (grupos com abas) → `pageshelp.js` → `boot()`.
 
 | Arquivo | Telas |
 |---|---|

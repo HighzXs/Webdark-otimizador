@@ -17,7 +17,7 @@ Estado no `__init__`: `_heavy` (trava: leituras pesadas de PowerShell uma por ve
 
 `optimize_all()` liga, em thread, os ajustes sem risco (`risk == ""`, não legados, existentes e desligados): os do usuário sempre, os de sistema só com admin; cria ponto de restauração antes do primeiro de sistema; recusa se já estiver rodando (`_opt_running`). `ping()` mede a conexão TCP com 1.1.1.1:443 (ms ou None).
 
-`hw_scan()` lê o hardware em thread e emite `hw:state` (manda a leitura guardada na hora, se houver). `hw_save_report(checks)` abre o diálogo de salvar e grava o .txt. `bios_reboot()` reinicia direto na BIOS (só com admin e modo UEFI); não muda nada nela. Ver [[hwcheck.py]].
+`hw_scan(fresh=False)` lê o hardware em thread e emite `hw:state` (manda a leitura guardada na hora, se houver; `fresh=True`, do botão "Ler de novo", só manda a nova). `hw_save_report(checks)` abre o diálogo de salvar e grava o .txt. `bios_reboot()` reinicia direto na BIOS (só com admin e modo UEFI); não muda nada nela. Ver [[hwcheck.py]].
 
 Moldura própria: `attach(window, frame)`; `win_min()`, `win_max()` (alterna; devolve True se maximizou), `win_close()` (mesmo caminho do X do Windows: `_on_closing`, bandeja ou pergunta), `win_rect()`, `win_place(x, y, w, h)` (bordas). Ver [[winframe.py]].
 

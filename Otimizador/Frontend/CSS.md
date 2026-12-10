@@ -10,6 +10,8 @@ arquivos: [web/theme.css, web/components.css]
 
 - **web/recs.css** (Recomendações, classes `rc-*`): `.rc-row` (título + `.rc-ram` em destaque, texto, botões à direita em `.rc-act`), `.rc-alts`/`.rc-alt` (alternativas com selo `.rc-b.oficial|aberto|terceiros`, `.rc-warn`, `.rc-how`), `.rc-undo`, `.rc-empty`, e o aviso `#rc-pop` (canto inferior direito, `z-index` 30, abaixo do `#modal`). Destaque só no número de MB.
 
+- **web/wait.css** (tela de espera das verificações, `web/wait.js`): `.ww` (e `.ww.compact` dentro de seções da Saúde), `.ww-spin`, `.ww-bar.ind` (barra que anda; com porcentagem usa a `.wait-bar` da Limpeza), `.ww-now`, `.ww-slow`, `.ww-steps` (usa `.wait-list`), `.ww-ghost/.ww-g` (linhas-fantasma), `.ww-in` (resultado entrando em escada) e `.ww-refresh` (lista apagada + faixa no topo enquanto atualiza).
+
 Antes de criar classe nova, procure uma parecida aqui.
 
 ## Regras do visual (preto chapado, 2026-12-04)
