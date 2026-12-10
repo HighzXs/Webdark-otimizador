@@ -1104,7 +1104,8 @@ class Api:
     def game_scan(self):
         """Verificação para jogos (uns 3 s, PowerShell + varredura das pastas de jogos). Responde no evento game:scan."""
         def work():
-            d = gamecheck.scan(lambda k: self._emit("game:stage", k))
+            gamecheck.on_stage = lambda k: self._emit("game:stage", k)
+            d = gamecheck.scan()
             self._games = d.pop("games")
             d["game_names"] = [g["name"] for g in self._games]
             d["gpu_pref_written"] = len(self._prefs.get("gpu_pref_written", []))
