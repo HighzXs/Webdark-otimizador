@@ -686,11 +686,6 @@ class Api:
     def update_check(self):
         """Confere o GitHub agora e de novo a cada 6 horas enquanto o programa estiver aberto."""
         def work():
-            if self._playing():                                # durante o jogo, nem rede: confere de novo em 15 min
-                t = threading.Timer(15 * 60, self.update_check)
-                t.daemon = True
-                t.start()
-                return
             self.update_check_now()
             t = threading.Timer(6 * 3600, self.update_check)
             t.daemon = True
@@ -739,13 +734,11 @@ class Api:
         def work():
             bk.low_priority()
             try:
-                while self._playing() and not self._quitting:  # não baixa nem instala durante o jogo
-                    time.sleep(30)
                 if self._upd_path is None:
                     self._upd_path = updater.download(up, None, updater.pace)
                     self._emit("update:ready", {"version": up.version})
                 while not self._quitting and self._auto_on():
-                    if not self._window_in_use() and not self._playing() and updater.load() < 2:
+                    if not self._window_in_use() and updater.load() < 2:
                         updater.apply(self._upd_path, installer.AUTOSTART_ARG)   # volta escondido, perto do relógio
                         self._upd_applied = True
                         time.sleep(0.8)

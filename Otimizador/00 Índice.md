@@ -19,6 +19,7 @@ Mapa do código para agentes (e pessoas): diz **onde fica cada coisa** para alte
 - [[Receitas]]: passo a passo para mudanças comuns
 - [[Build e release]]: gerar o .exe, versão, atualizador
 - [[Recomendações]]: dicas pelo seu uso (cartão no Início, aviso no canto, opt-in em Configurações)
+- Modo game por dentro: [[gamemode.py]] (apps), [[gamepower.py]] (energia de jogo), [[selflean.py]] (o WebDark em repouso)
 - [[Legado]]: arquivos antigos (Tk) que **não** fazem parte do app
 
 ## Telas (menu lateral, em seções desde 2026-12-04)
@@ -42,7 +43,7 @@ Mapa do código para agentes (e pessoas): diz **onde fica cada coisa** para alte
 Decisões da UI nova e das fases: ver `PRODUCT.md` na raiz.
 
 ## Backend (Python)
-[[webapi.py]] · [[webapp.py]] · [[backend.py]] · [[thermal.py]] · [[netopt.py]] · [[mem.py]] · [[svcopt.py]] · [[system.py]] · [[health.py]] · [[startup.py]] · [[cpu.py]] · [[tweaks.py]] · [[regtweaks.py]] · [[risk.py]] · [[updater.py]] · [[installer.py]] · [[gamecheck.py]] · [[hwcheck.py]] · [[winframe.py]] · [[gamemode.py]] · [[gamepower.py]] · [[selflean.py]] · [[usage.py]] · [[recs.py]] · [[lastuse.py]] · [[Utilitários]] (settings, cache, memtrim, single, tray, overlay, version)
+[[webapi.py]] · [[webapp.py]] · [[backend.py]] · [[thermal.py]] · [[netopt.py]] · [[mem.py]] · [[svcopt.py]] · [[system.py]] · [[health.py]] · [[startup.py]] · [[cpu.py]] · [[tweaks.py]] · [[regtweaks.py]] · [[risk.py]] · [[updater.py]] · [[installer.py]] · [[gamecheck.py]] · [[hwcheck.py]] · [[winframe.py]] · [[gamemode.py]] · [[usage.py]] · [[recs.py]] · [[lastuse.py]] · [[Utilitários]] (settings, cache, memtrim, single, tray, overlay, version)
 
 ## Frontend (web/)
 [[core.js]] · [[CSS]] · [[index.html]] · telas de ajustes em `web/pagestweaks.js` ([[Otimização]])
