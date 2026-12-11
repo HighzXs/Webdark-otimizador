@@ -225,12 +225,13 @@ Pages.idleapps = (() => {
     const box = $("#ia-list"), note = $("#ia-note");
     if (!box) return;
     const I = S.info;
-    if (note) note.innerHTML = !I ? "" : `Entra aqui o que você não abre há mais de ${I.limit} dias (ou nunca vi abrir).`
+    if (note) note.innerHTML = !I || I.error ? "" : `Entra aqui o que você não abre há mais de ${I.limit} dias (ou nunca vi abrir).`
       + (I.prefetch ? "" : " <b>Como administrador a lista fica mais precisa</b>: o Windows só mostra o registro completo de execução para o administrador.")
       + (I.observing ? "" : " Ligar a observação (Configurações) também ajuda.");
     refreshing(box.parentElement, S.loading && S.loaded);
     if (S.loading && !S.loaded) W.put(box);
-    else box.innerHTML = !S.items.length ? '<div class="empty">Nada parado há muito tempo. Você usa o que tem instalado.</div>' :
+    else box.innerHTML = I && I.error ? '<div class="empty">A leitura falhou. Clique em Atualizar para tentar de novo.</div>'
+      : !S.items.length ? '<div class="empty">Nada parado há muito tempo. Você usa o que tem instalado.</div>' :
       S.items.map((p) => `<div class="row slim" data-id="${esc(p.id)}" style="--cols:${COLS}">
         <div style="min-width:0"><div class="name">${esc(p.name)}</div></div>
         <div class="why">${esc(p.publisher || "—")}</div>
@@ -271,7 +272,24 @@ Pages.idleapps = (() => {
 })();
 // ============================================================== INICIALIZAÇÃO
 Pages.start = (() => {
-  const S = { items: [], loaded: false, loading: false, busyIds: new Set(), sel: null };
+  const S = { items: [], loaded: false, loading: false, busyIds: new Set(), sel: null, boot: null, bootAsked: false };
+  const KINDS = { app: "programa", driver: "driver", service: "serviço", core: "Windows", focus: "Windows", background: "programa", device: "dispositivo", session: "Windows" };
+  // cartão "Tempo para ligar": o Windows mede cada boot (boottime.py). Só aparece quando há leitura.
+  function paintBoot() {
+    const el = $("#boot");
+    if (!el) return;
+    const b = S.boot;
+    if (!b) { el.hidden = true; return; }
+    el.hidden = false;
+    if (!b.ok) { el.innerHTML = `<span class="muted">Tempo para ligar: ${esc(b.msg || "sem dados.")}</span>`; return; }
+    const last = b.boots[0], prev = b.boots.slice(1);
+    const avg = prev.length ? prev.reduce((a, x) => a + x.total_s, 0) / prev.length : null;
+    const cmp = avg ? (last.total_s > avg * 1.15 ? ` <span style="color:var(--care)">(mais lento que a média de ${avg.toFixed(0)} s)</span>` : ` <span class="muted">(média dos anteriores: ${avg.toFixed(0)} s)</span>`) : "";
+    const split = last.main_s !== null && last.post_s !== null ? `<div class="muted">${last.main_s.toFixed(0)} s até a área de trabalho aparecer e mais ${last.post_s.toFixed(0)} s até tudo que liga junto terminar de abrir.</div>` : "";
+    const slow = b.slow.length ? `<div class="muted" style="margin-top:4px">Quem mais atrasou: ${b.slow.slice(0, 4).map((s) => `${esc(s.name)} (${esc(KINDS[s.kind] || "programa")}, +${fmtNum(s.extra_s, 1)} s)`).join(", ")}</div>` : "";
+    el.innerHTML = `<div><b>Último boot: ${last.total_s.toFixed(0)} s</b> <span class="muted">em ${esc(last.when)}</span>${cmp}</div>${split}${slow}`;
+  }
+  on("start:boot", (d) => { S.boot = d; paintBoot(); });
   const SEC = { run: "Programas que abrem com o Windows (o Gerenciador de Tarefas também mostra)", task: "Tarefas agendadas — o Gerenciador de Tarefas NÃO mostra",
     service: "Serviços — o Gerenciador de Tarefas NÃO mostra (só na aba Serviços)" };
   const sec = (k) => (k === "folder" ? "run" : k);
@@ -301,7 +319,7 @@ Pages.start = (() => {
     const it = S.items.find((i) => i.id === S.sel);
     $("#detail").innerHTML = it ? `<b>${esc(it.name)}</b><br>${esc(it.note)}<br><span class="muted">Onde: ${esc(it.where)}</span><br><span class="muted">Comando: ${esc(it.command)}</span>` : '<span class="muted">Clique numa linha para ver os detalhes.</span>';
   }
-  const load = () => { if (S.loading) return; S.loading = true; if (!S.loaded) W.start(); busy(1); paint(); api.start_scan(); };
+  const load = () => { if (S.loading) return; S.loading = true; if (!S.loaded) W.start(); busy(1); paint(); Promise.resolve(api.start_scan()).catch(() => {}); };
   on("start:stage", (k) => W.step(k));
   on("start:list", (items) => {
     const first = !S.loaded;
@@ -327,9 +345,11 @@ Pages.start = (() => {
         <div class="tools"><button class="ghost" id="re">Atualizar</button><span class="muted" id="cnt"></span><span style="flex:1"></span>
           <button class="btn" id="rec">Desligar os recomendados</button></div>
         ${window.INFO && !window.INFO.admin ? '<div class="muted" style="color:var(--care)">Sem administrador, só dá pra mexer nos itens do seu usuário. Tarefas e serviços precisam de admin.</div>' : ""}
+        <div class="card" id="boot" style="padding:10px 16px" hidden></div>
         <div class="card" style="flex:1;min-height:0;display:flex;flex-direction:column;overflow:hidden"><div class="list" id="list"></div></div>
         <div class="card" style="padding:12px 16px;min-height:86px;user-select:text" id="detail"></div>`;
       $("#re").onclick = load;
+      paintBoot();
       $("#rec").onclick = async () => {
         const t = S.items.filter((i) => i.advice === "off" && i.enabled && (window.INFO.admin || !i.admin));
         if (!t.length) return toast("Nada recomendado para desligar agora.");
@@ -344,7 +364,10 @@ Pages.start = (() => {
       };
       paint();
     },
-    show() { if (!S.loaded && !S.loading) load(); },
+    show() {
+      if (!S.loaded && !S.loading) load();
+      if (!S.bootAsked) { S.bootAsked = true; Promise.resolve(api.start_boot_times()).catch(() => {}); }   // uma vez por sessão
+    },
   };
 })();
 

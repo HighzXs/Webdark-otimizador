@@ -23,6 +23,7 @@ import webview
 import backend as bk
 import cache
 import recs
+import boottime
 import selflean
 import regtweaks
 import cpu
@@ -132,12 +133,19 @@ class Api:
 
         return emit
 
-    def _thread(self, fn):
+    def _thread(self, fn, done=None):
+        """Roda fn numa thread. done=(evento, dados): se fn falhar, manda também esse evento de fim,
+        senão a tela que espera por ele fica presa em "Procurando…" (e a barra de atividade não para)."""
         def run():
             try:
                 fn()
             except Exception as e:
                 self._emit("error", str(e))
+                if done:
+                    try:
+                        self._emit(done[0], done[1])
+                    except Exception:
+                        pass
 
         threading.Thread(target=run, daemon=True).start()
 
@@ -346,11 +354,10 @@ class Api:
                 self._emit("clean:step", {"i": i, "n": len(cleaners), "name": c.name})
                 freed = bk.run_cleaner(c)
                 total += freed
-                self._emit("clean:freed", {"name": c.name, "freed": freed})
             bk.history_add("Faxina rápida", total)
             self._emit("clean:done", {"freed": total, "before": before, "after": bk.disk_usage("C:\\")[2]})
 
-        self._thread(work)
+        self._thread(work, done=("clean:done", {"freed": 0, "error": True}))
 
     # ------------------------------------------------------------ segurança (temperatura)
     def _sec_cfg(self):
@@ -1596,7 +1603,7 @@ class Api:
             bk.history_add("Limpeza", total)
             self._emit("cl:done", {"freed": total})
 
-        self._thread(work)
+        self._thread(work, done=("cl:done", {"freed": 0, "error": True}))
 
     def extras_info(self):
         return {"hiber": bk.hiberfil_size(), "admin": bk.is_admin()}
@@ -1720,7 +1727,7 @@ class Api:
                                                                    for p, mt in files]})
             self._emit("dups:done", {"groups": out, "total": len(groups)})
 
-        self._thread(work)
+        self._thread(work, done=("dups:done", {"groups": [], "total": 0, "error": True}))
 
     def dups_trash(self, paths):
         """Manda cópias para a lixeira, mas nunca todas as cópias de um mesmo grupo."""
@@ -1762,7 +1769,7 @@ class Api:
             if not ev.is_set():
                 self._emit("dl:done", rows)
 
-        self._thread(work)
+        self._thread(work, done=("dl:done", []))
 
     # --------------------------------------------------------------- bloatware
     def bloat_scan(self):
@@ -1772,7 +1779,7 @@ class Api:
             self._emit("bloat:list", [{"id": str(i), "name": it.name, "friendly": it.friendly, "desc": it.desc, "level": it.level}
                                       for i, it in enumerate(items)])
 
-        self._thread(work)
+        self._thread(work, done=("bloat:list", []))
 
     def bloat_remove(self, ids):
         chosen = [self._appx[i] for i in ids if i in self._appx]
@@ -1804,7 +1811,7 @@ class Api:
             self._emit("progs:list", [{"id": str(i), "name": p.name, "publisher": p.publisher, "size": p.size, "suspect": p.suspect}
                                       for i, p in enumerate(progs)])
 
-        self._thread(work)
+        self._thread(work, done=("progs:list", []))
 
     def progs_idle_scan(self):
         """Apps > Sem uso: programas instalados que você não abre há muito tempo (lastuse.py). Responde em idle:list (dono: aba idleapps)."""
@@ -1830,7 +1837,7 @@ class Api:
             self._emit("idle:list", {"items": rows, "prefetch": r["prefetch"], "limit": lastuse.IDLE_DAYS,
                                       "observing": self._prefs.get("usage_on") is True})
 
-        self._thread(work)
+        self._thread(work, done=("idle:list", {"items": [], "error": True}))
 
     def prog_uninstall(self, pid):
         p = self._progs.get(pid)
@@ -1895,7 +1902,15 @@ class Api:
                                        "enabled": it.enabled, "advice": it.advice, "note": it.note, "admin": it.admin}
                                       for i, it in enumerate(items)])
 
-        self._thread(work)
+        self._thread(work, done=("start:list", []))
+
+    def start_boot_times(self):
+        """Inicialização > "Tempo para ligar": os últimos boots medidos pelo Windows e quem atrasou o último (boottime.py).
+        Só leitura, sob pedido. Responde em start:boot."""
+        def work():
+            self._emit("start:boot", {**boottime.read(), "admin": bk.is_admin()})
+
+        self._thread(work, done=("start:boot", {"ok": False, "boots": [], "slow": [], "msg": "Não consegui ler o tempo de boot."}))
 
     def start_set(self, sid, on):
         it = self._starts.get(sid)
@@ -1964,7 +1979,7 @@ class Api:
             self._found.update(found)
             self._emit("scan:done", rows)
 
-        self._thread(work)
+        self._thread(work, done=("scan:done", []))
 
     def cancel_scan(self):
         for e in self._cancels.values():

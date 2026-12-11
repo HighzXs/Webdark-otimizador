@@ -184,8 +184,8 @@ Pages.home = (() => {
   on("clean:step", (d) => { st.pct = Math.round((d.i / d.n) * 100); st.text = `Limpando: ${d.name} (${st.pct}%)`; paintQuick(); });
   on("clean:done", (d) => {
     st.cleaning = false; st.pct = 100; busy(-1);
-    st.text = `Pronto: ${fmt(d.freed)} liberados.`;
-    toast(fmt(d.freed) + " liberados");
+    st.text = d.error ? "A faxina parou no meio. Tente de novo." : `Pronto: ${fmt(d.freed)} liberados.`;
+    if (!d.error) toast(fmt(d.freed) + " liberados");
     st.loadedAt = 0;
     paintQuick();
     load();
@@ -228,8 +228,9 @@ Pages.home = (() => {
   async function pullLive() {
     if (document.hidden) return;                       // janela minimizada ou coberta: não gasta CPU desenhando o que ninguém vê
     const mount = $("#l-cpu");
-    const d = await api.live();
-    if (!d || !mount || $("#l-cpu") !== mount) return;
+    let d;
+    try { d = await api.live(); } catch (e) { return; }  // roda a cada 2 s: uma falha não pode virar erro solto
+    if (!d || !d.drives || !mount || $("#l-cpu") !== mount) return;
     sampleSpark("cpu", d.cpu); sampleSpark("ram", d.ram_pct);
     const c = d.drives.find((x) => /^C/i.test(x.root)) || d.drives[0];
     let rate = null;

@@ -104,7 +104,7 @@ Pages.power = (() => {
     $("#mnl").textContent = `Clock mínimo: ${$("#mn").value}%`;
   }
   const loadAll = () => {
-    api.power_info().then((r) => { S.plans = r.plans; S.battery = r.battery; paintPower(); });
+    api.power_info().then((r) => { if (!r) return; S.plans = r.plans; S.battery = r.battery; paintPower(); }).catch(() => {});
     api.clock_info();
   };
   on("perf:clock", (c) => {
@@ -153,9 +153,16 @@ Pages.power = (() => {
 
 </div>`;
 
-      $$("[data-q]").forEach((b) => (b.onclick = async () => { busy(1); const ok = await api.power_quick(b.dataset.q); busy(-1);
-        if (!ok) toast("Seu PC não aceita esse plano de energia."); api.power_info().then((r) => { S.plans = r.plans; paintPower(); }); }));
-      $("#plans").onclick = async (e) => { const g = e.target.dataset.guid; if (!g) return; await api.power_set(g); api.power_info().then((r) => { S.plans = r.plans; paintPower(); }); };
+      // a barra de atividade sempre para (finally), mesmo se o Python falhar
+      const replans = () => api.power_info().then((r) => { if (r) { S.plans = r.plans; paintPower(); } }).catch(() => {});
+      $$("[data-q]").forEach((b) => (b.onclick = async () => {
+        let ok = false;
+        busy(1);
+        try { ok = await api.power_quick(b.dataset.q); } catch (e) { ok = false; } finally { busy(-1); }
+        if (!ok) toast("Seu PC não aceita esse plano de energia.");
+        replans();
+      }));
+      $("#plans").onclick = async (e) => { const g = e.target.dataset.guid; if (!g) return; try { await api.power_set(g); } catch (er) { /* aviso vem pelo evento error */ } replans(); };
       $("#tapply").onclick = async () => { await api.power_timeouts(MIN[$("#tmon").value], MIN[$("#tslp").value]); toast("Tempos aplicados no plano ativo."); };
 
 
@@ -174,11 +181,17 @@ Pages.power = (() => {
     show() {
       loadAll();
       const tickLive = () => { if (S.clock) api.clock_live().then((r) => { S.live = r; paintClock(); }); };
+      clearInterval(S.timer);
       S.timer = setInterval(tickLive, 3000);
-      const waitPresets = setInterval(() => { if (S.clock && $("#presets") && !$("#presets").children.length) {
-        $("#presets").innerHTML = Object.keys(S.clock.presets).map((n) => `<button class="ghost" data-p="${esc(n)}">${esc(n)}</button>`).join(""); clearInterval(waitPresets); } }, 500);
-      setTimeout(() => clearInterval(waitPresets), 20000);
+      // espera a leitura do clock só quando ela ainda não veio; o intervalo para ao achar, em 20 s ou ao sair da tela
+      clearInterval(S.wp); clearTimeout(S.wpT);
+      if (!S.clock) {
+        S.wp = setInterval(() => { if (S.clock && $("#presets")) {
+          if (!$("#presets").children.length) $("#presets").innerHTML = Object.keys(S.clock.presets).map((n) => `<button class="ghost" data-p="${esc(n)}">${esc(n)}</button>`).join("");
+          clearInterval(S.wp); } }, 500);
+        S.wpT = setTimeout(() => clearInterval(S.wp), 20000);
+      }
     },
-    unmount() { clearInterval(S.timer); },
+    unmount() { clearInterval(S.timer); clearInterval(S.wp); },
   };
 })();

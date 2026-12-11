@@ -9,7 +9,7 @@ window.DISKVIZ = (() => {
   // números em português: 475,9 GB · 1,82 TB
   const size = (n, dec) => {
     const g = n / 1073741824, f = (v, d) => v.toLocaleString("pt-BR", { minimumFractionDigits: d, maximumFractionDigits: d });
-    return g >= 1000 ? f(g / 1024, 2) + " TB" : f(g, dec === undefined ? (g >= 10 ? 0 : 1) : dec) + " GB";
+    return g >= 1024 ? f(g / 1024, 2) + " TB" : f(g, dec === undefined ? (g >= 10 ? 0 : 1) : dec) + " GB";
   };
   const letter = (root) => String(root || "").replace(/\\$/, "").toUpperCase();
   const tone = (p) => (p > 97 ? "danger" : p > 90 ? "care" : "");
@@ -67,8 +67,8 @@ window.DISKVIZ = (() => {
       const k = kinds ? ((kinds[L] || {}).kind || "") : null;
       el.dataset.tone = tone(p);
       el.querySelector("[data-v=pct]").textContent = pr;
-      el.querySelector("[data-v=use]").textContent = `${size(d.used)} usados de ${size(d.total, 1)}`;
-      el.setAttribute("aria-label", `${L} · ${k === null ? "Disco" : KIND[k] || "Disco"} · ${size(d.used)} usados de ${size(d.total, 1)} · ${pr}%`);
+      el.querySelector("[data-v=use]").textContent = `${size(d.used, 1)} usados de ${size(d.total, 1)}`;
+      el.setAttribute("aria-label", `${L} · ${k === null ? "Disco" : KIND[k] || "Disco"} · ${size(d.used, 1)} usados de ${size(d.total, 1)} · ${pr}%`);
       const lvl = el.querySelector(".dv-lvl");
       if (!lvl) return;
       const h = +lvl.dataset.h;

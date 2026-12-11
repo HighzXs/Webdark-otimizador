@@ -6,10 +6,10 @@ arquivo: web/core.js
 
 | Parte | O quê |
 |---|---|
-| Helpers | `$`, `$$` (respeitam `muted`), `esc`, `fmt` |
+| Helpers | `$`, `$$` (respeitam `muted`), `esc`, `fmt` (tamanho com vírgula decimal, pt-BR), `fmtNum`. Erro solto da Api (`unhandledrejection`) vira toast "Algo deu errado: …" no máximo a cada 10 s |
 | Eventos | `handlers`, `window.__emit`, `on(evento, fn)`, **`OWNER`** (prefixo → id da tela/aba dona; pode ser lista, ex. `perf: ["power","storage"]`; sem dono = handler sempre roda), `current`, `curPage`, `INTAB` |
 | Python | `ready`, `api` (Proxy → `window.pywebview.api`) |
-| Avisos | `toast`, `adminPrompt`, `openModal`/`closeModal` (saída de 180 ms, ver [[Fluidez da interface]]), `confirmBox`, `choiceBox`, `inputBox` (os três aceitam `bodyHtml`: corpo já escapado por quem chama), `busy` |
+| Avisos | `toast`, `adminPrompt`, `openModal`/`closeModal` (saída de 180 ms, ver [[Fluidez da interface]]), `modalBox` (base: uma caixa por vez; a de baixo responde "cancelar" se outra abrir por cima), `confirmBox`, `choiceBox`, `inputBox` (os três aceitam `bodyHtml`: corpo já escapado por quem chama), `busy` |
 | Tema | `THEME_DEFAULT` (só `accent` e `font`), `applyTheme`, `accentIsLight`, `saveTheme` |
 | Barra de topo | `setCrumb(aba)` monta seção / tela / aba; `go()` e `makeGroup` chamam. `boot()` preenche `#pcname` com `info.pc` |
 | Dock | `dockSetup()`: abre ao passar o mouse (90 ms) ou com o teclado, fecha ao sair (160 ms) e ao escolher uma tela; `#dockpin` fixa aberto (`localStorage` `wd-dock-pinned`, classe `.pinned` no `#app`; a `.stage` desliza com `slideStage`, sem animar o grid). O que vem depois do `"-"` em `NAV` (Ajuda, Configurações) vai para `#navfix`, preso no pé do dock e nunca some (1.4.6). Em janela baixa o menu encolhe em dois degraus para caber inteiro (ver [[CSS]], "Menu em janela baixa") |

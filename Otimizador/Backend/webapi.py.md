@@ -7,7 +7,7 @@ arquivo: webapi.py
 Ponte JS ↔ Python. Todo método público vira `api.<nome>()` no JS. Ver [[Arquitetura]].
 
 ## Infra (privado)
-`_emit(evento, dados)`, `_throttled(evento, gap)`, `_thread(fn)`, `_shutdown`, `_guard_loop` (vigia de temperatura), `_tray_start`.
+`_emit(evento, dados)`, `_throttled(evento, gap)`, `_thread(fn, done=None)`, `_shutdown`, `_guard_loop` (vigia de temperatura), `_tray_start`.
 Estado no `__init__`: `_heavy` (trava: leituras pesadas de PowerShell uma por vez), `_scan_last`/`_scan_busy` (varredura dos ajustes de sistema), `_prefs`, `_cancels`, `_found`, `_appx/_progs/_starts/_procs` (resultado da última busca por id), `_cleaners`, `_dups`, `_tweaks`, fila de desinstalação `_uq_*`, `_cfg/_sensor/_guard` (thermal).
 
 ## Seções (comentários `# ---- nome`, na ordem do arquivo)

@@ -7,7 +7,7 @@ Emitidos em [[webapi.py]] por `self._emit(...)`. Escutados com `on("evento", fn)
 
 | Prefixo | Tela dona | Eventos | JS |
 |---|---|---|---|
-| `summary`, `clean:*`, `specs` | home | `summary`, `clean:step`, `clean:done`, `clean:freed`, `specs` | pages.js ([[Início]]) |
+| `summary`, `clean:*`, `specs` | home | `summary`, `clean:step`, `clean:done`, `specs` | pages.js ([[Início]]) |
 | `hw:*` | (sem dono; a tela confere se `#hwbox`/`#hwsteps` existem) | `hw:state` (dados de `hwcheck.read()`) | pagesbios.js ([[Hardware e BIOS]]) |
 | `opt:*` | (sem dono; o Início confere se a tela existe) | `opt:progress` {i, n, name}, `opt:done` {applied, failed, reboot, admin, note} | pages.js ([[Início]], Otimizar tudo) |
 | `scan:*` | files | `scan:progress` {n, dir} (n = -1: avaliando o risco), `scan:done` | pages.js (Arquivos grandes) |
@@ -18,7 +18,7 @@ Emitidos em [[webapi.py]] por `self._emit(...)`. Escutados com `on("evento", fn)
 | `bloat:*` | bloat | `bloat:list`, `bloat:log`, `bloat:done` | pages2.js |
 | `progs:*` | progs | `progs:list`, `progs:q`, `progs:qdone` | pages2.js |
 | `idle:*` | idleapps | `idle:stage` ("list", "usage"), `idle:list` (Apps > Sem uso) | pages2.js |
-| `start:*` | start | `start:stage` ("run", "task", "service"), `start:list`, `start:bulk` | pages2.js |
+| `start:*` | start | `start:stage` ("run", "task", "service"), `start:list`, `start:bulk`, `start:boot` (cartão Tempo para ligar) | pages2.js |
 | `proc:*` | proc | (sem evento, resposta direta) | pages2.js |
 | `health:*` | health | `health:stage` ("disks", "diag"), `health:ustage` ("updates", "drivers"), `health:disks`, `health:diag`, `health:upd`, `health:log`, `health:repair_done` | pages4.js |
 | `game:*` | game | `game:stage` ("hw", "games"), `game:scan` | pagesgame.js (FPS > Verificação) |
