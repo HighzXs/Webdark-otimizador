@@ -385,9 +385,15 @@ Pages.netconn = (() => {
     const box = $("#n-wifi");
     if (!box) return;
     const d = S.scan;
-    if (!d) { box.innerHTML = '<div class="muted">Lendo os adaptadores…</div>'; return; }
-    let html = d.adapters.map((a) => `<div class="drv"><span style="flex:1;min-width:0"><b>${esc(a.Name)}</b>
-      <span class="muted">${esc(a.InterfaceDescription)}</span></span><span class="muted">${esc(a.LinkSpeed)}</span>
+    if (!d) {
+      box.innerHTML = S.scanErr ? '<div class="set" style="padding:0"><div class="t muted">Não consegui ler os adaptadores agora.</div><button class="ghost" id="n-retry">Tentar de novo</button></div>'
+        : '<div class="muted">Lendo os adaptadores…</div>';
+      const rt = $("#n-retry");
+      if (rt) rt.onclick = () => { S.scanErr = false; paintAll(); load(); };
+      return;
+    }
+    let html = (d.adapters || []).map((a) => `<div class="drv"><span style="flex:1;min-width:0"><b>${esc(a.Name)}</b>
+      <span class="muted">${esc(a.InterfaceDescription)}</span></span><span class="muted">${esc(String(a.LinkSpeed || "").replace(/(\d)\.(\d)/, "$1,$2"))}</span>
       <span class="pill ${a.Status === "Up" ? "ok" : "care"}">${a.Status === "Up" ? "Ligado" : "Desconectado"}</span></div>`).join("") || '<div class="muted">Nenhum adaptador de rede encontrado.</div>';
     const w = d.wifi;
     if (w && w.status === "ok") {
@@ -400,7 +406,7 @@ Pages.netconn = (() => {
       html += `<div class="set" style="margin-top:10px;padding:8px 0"><div class="t muted">O Windows não mostra a % do sinal do Wi-Fi sem a Localização ligada (o app não usa a sua localização). Sem ela, use a velocidade de conexão de cada adaptador, na lista acima: quanto mais perto do máximo do seu Wi-Fi, melhor o sinal.</div>
         <button class="ghost" id="n-loc">Abrir Localização</button></div>`;
     }
-    if (d.txpower.length) {      // só aparece o que ficou fora do padrão do driver (versões antigas deixavam mudar)
+    if ((d.txpower || []).length) {      // só aparece o que ficou fora do padrão do driver (versões antigas deixavam mudar)
       html += '<div style="margin-top:12px"><b>Potência do Wi-Fi fora do padrão</b><div class="muted">Mudar a potência de transmissão não deixa a internet mais rápida e pode piorar o sinal. Recomendo voltar ao padrão do driver.</div>' + d.txpower.map((t, i) => `<div class="set" style="padding:8px 0">
         <div class="t"><b>${esc(t.DisplayName)}</b> <span class="muted">(${esc(t.Name)}) • agora: ${esc(t.DisplayValue)} • padrão: ${esc(t.DefaultDisplayValue)}</span></div>
         <button class="ghost" data-txgo="${i}">Voltar ao padrão${adminTag()}</button></div>`).join("") + "</div>";
@@ -419,7 +425,8 @@ Pages.netconn = (() => {
   function paintDns() {
     const box = $("#n-dns");
     if (!box) return;
-    const now = S.scan && S.scan.dns_now && S.scan.dns_now.length ? S.scan.dns_now.map((c) => `${esc(c.name)}: ${esc([].concat((c.servers && c.servers.value) || c.servers || []).join(", ") || "automático")}`).join(" • ") : "…";
+    const now = S.scan && S.scan.dns_now && S.scan.dns_now.length ? S.scan.dns_now.map((c) => `${esc(c.name)}: ${esc([].concat((c.servers && c.servers.value) || c.servers || []).join(", ") || "automático")}`).join(" • ")
+      : S.scan ? "não consegui ler (nenhum adaptador ligado?)" : S.scanErr ? "não consegui ler" : "lendo…";
     let html = `<div class="muted">DNS é a “agenda telefônica” da internet: quanto mais rápido ele responde, mais rápido os sites começam a abrir. Não muda o ping dos jogos nem a velocidade de download. Seu DNS agora: ${now}</div>
       <div class="tools" style="margin-top:12px"><button class="btn" id="n-dnstest" ${S.dnsBusy ? "disabled" : ""}>${S.dnsBusy ? esc(S.dnsProg || "Testando…") : "Testar e achar o melhor"}</button>
         <button class="ghost" id="n-dnsreset">Voltar ao automático${adminTag()}</button></div>`;
@@ -436,7 +443,12 @@ Pages.netconn = (() => {
       }
     }
     box.innerHTML = html;
-    $("#n-dnstest").onclick = () => { S.dnsBusy = true; S.dnsProg = "Testando…"; busy(1); paintDns(); api.net_dns_test(); };
+    $("#n-dnstest").onclick = () => {
+      if (S.dnsBusy) return;
+      S.dnsBusy = true; S.dnsProg = "Testando…"; busy(1); paintDns(); api.net_dns_test();
+      clearTimeout(S.dnsT);                      // o teste leva uns 10 s; sem resposta em 1 min (erro no Python), destrava o botão
+      S.dnsT = setTimeout(() => { if (!S.dnsBusy) return; S.dnsBusy = false; busy(-1); paintDns(); toast("O teste de DNS não respondeu. Tente de novo."); }, 60000);
+    };
     $("#n-dnsreset").onclick = async () => {
       if (!await confirmBox({ title: "Voltar o DNS ao automático?", body: "O seu PC volta a usar o DNS que o roteador/provedor manda. A conexão pode cair por 1 ou 2 segundos.", ok: "Voltar ao automático" })) return;
       busy(1); const r = await api.net_dns_reset(); busy(-1);
@@ -452,12 +464,18 @@ Pages.netconn = (() => {
     if (bb) bb.onclick = () => useDns(S.dns.results.find((r) => r.ms !== null));
   }
   on("net:dns_progress", (d) => { S.dnsProg = `Testando… ${d.n}/${d.total}`; const b = $("#n-dnstest"); if (b) b.textContent = S.dnsProg; });
-  on("net:dns", (d) => { S.dns = d; S.dnsBusy = false; busy(-1); paintDns(); });
+  on("net:dns", (d) => {
+    clearTimeout(S.dnsT);
+    if (d && Array.isArray(d.results)) S.dns = d;
+    if (S.dnsBusy) { S.dnsBusy = false; busy(-1); }   // só devolve o "ocupado" que o clique pediu
+    paintDns();
+  });
 
   // ----------------------------------------------- Otimização de Entrega do Windows
   function paintDelivery() {
     const box = $("#n-do");
-    if (!box || !S.scan) return;
+    if (!box) return;
+    if (!S.scan) { box.innerHTML = `<div class="muted">${S.scanErr ? "Não consegui ler agora." : "Lendo…"}</div>`; return; }
     const d = S.scan.delivery || { p2p_off: false, cap: 0 };
     box.innerHTML = `<div class="set" style="padding:0"><div class="t"><b>Não repassar atualizações para outros PCs</b>${adminTag()}
         <div class="muted">Por padrão o Windows pode usar a sua internet pra mandar pedaços de atualização pra outros computadores. Desligar economiza sua banda de upload. As atualizações continuam chegando normalmente da Microsoft.</div></div>
@@ -479,7 +497,7 @@ Pages.netconn = (() => {
   function paintLimits() {
     const box = $("#n-lim");
     if (!box) return;
-    const lim = S.scan ? S.scan.limits : [];
+    const lim = (S.scan && S.scan.limits) || [];
     let html = `<div class="card adminnote" style="background:#2c1a20"><div class="t"><b>Cuidado: isso pode causar instabilidade</b>
       <div class="muted">O limite segura o que o programa ENVIA (upload) e marca o tráfego dele como de baixa prioridade. O Windows não limita o que ele baixa. Se limitar demais, o programa fica lento, chamadas de vídeo e jogos online podem travar ou cair. Não limite navegador de trabalho, jogos nem o que você está usando agora. O limite vale até reiniciar o PC ou até você remover aqui.</div></div></div>
       <div class="tools" style="margin-top:10px"><button class="ghost" id="n-apps">Escolher um programa para limitar</button></div>`;
@@ -496,46 +514,58 @@ Pages.netconn = (() => {
     $("#n-apps").onclick = async () => {
       busy(1); const a = await api.net_apps(); busy(-1);
       if (!alive()) return;
-      S.apps = a; paintLimits();
+      S.apps = Array.isArray(a) ? a : []; paintLimits();
     };
     $$("[data-limgo]", box).forEach((b) => (b.onclick = async () => {
       const a = S.apps[+b.dataset.limgo], kb = +$(`[data-lim="${b.dataset.limgo}"]`).value;
       if (!await confirmBox({ title: `Limitar ${a.name}?`, body: `O envio dele fica limitado a ${kb} KB/s e o tráfego vira de baixa prioridade.\n\nPode deixar o programa lento ou instável. Vale até reiniciar o PC. Você remove o limite na mesma tela.`, ok: "Limitar", danger: true })) return;
       busy(1); const r = await api.net_limit(a.name, kb); busy(-1);
       if (!alive()) return;
-      if (ok(r)) { S.scan.limits = r.limits; toast("" + r.msg); paintLimits(); }
+      if (ok(r)) { if (S.scan) S.scan.limits = r.limits || []; toast("" + r.msg); paintLimits(); }
     }));
     $$("[data-unlim]", box).forEach((b) => (b.onclick = async () => {
       busy(1); const r = await api.net_unlimit(b.dataset.unlim); busy(-1);
       if (!alive()) return;
-      if (ok(r)) { S.scan.limits = r.limits; toast("" + r.msg); paintLimits(); }
+      if (ok(r)) { if (S.scan) S.scan.limits = r.limits || []; toast("" + r.msg); paintLimits(); }
     }));
   }
 
   // --------------------------------------------------------------- drivers
+  const brDate = (d) => (/^\d{4}-\d{2}-\d{2}$/.test(d || "") ? d.split("-").reverse().join("/") : d || "");   // 2021-03-01 -> 01/03/2021
+  const items = (n) => `${n} ${n === 1 ? "item" : "itens"}`;
   function paintDrivers() {
     const box = $("#n-drv");
     if (!box) return;
     let html = S.drivers === null ? '<div class="muted">Lendo os drivers de rede…</div>' : S.drivers.length ? S.drivers.map((d, i) => `<div class="row slim" style="--cols:1fr 100px 170px 140px" data-d="${i}"><div style="min-width:0"><div class="name">${esc(d.DeviceName)}</div>
-        <div class="why">${esc(d.Manufacturer)} • versão ${esc(d.DriverVersion)}</div></div><div class="why">${esc(d.date)}</div>
-        <div><span class="pill ${d.age > 3 ? "care" : "ok"}">${d.age > 3 ? "ANTIGO • " : ""}${d.age.toFixed(1).replace(".", ",")} anos</span></div>
+        <div class="why">${esc(d.Manufacturer)} • versão ${esc(d.DriverVersion)}</div></div><div class="why">${esc(brDate(d.date))}</div>
+        <div><span class="pill ${d.age > 3 ? "care" : "ok"}">${d.age > 3 ? "ANTIGO • " : ""}${(+d.age || 0).toFixed(1).replace(".", ",")} anos</span></div>
         <div class="acts" style="opacity:1"><button class="mini" data-find="${i}">Procurar no site</button></div></div>`).join("") : '<div class="muted">Nenhum driver de rede de fabricante encontrado.</div>';
     html += `<div class="tools" style="margin-top:10px"><button class="ghost" id="n-drvupd" ${S.drvBusy ? "disabled" : ""}>${S.drvBusy ? "Procurando… (até 1 min)" : "Procurar drivers no Windows Update"}</button>
       <button class="btn" id="n-drvwu">Baixar drivers pelo Windows Update</button><button class="ghost" id="n-devmgr">Gerenciador de Dispositivos</button></div>`;
     if (S.drvUpd) {
       html += S.drvUpd.error ? `<div class="muted" style="margin-top:10px">Não consegui consultar o Windows Update: ${esc(S.drvUpd.error)}</div>`
-        : S.drvUpd.updates.length ? `<div style="margin-top:10px"><b>O Windows Update tem ${S.drvUpd.updates.length} item(ns) de driver/rede esperando:</b>${S.drvUpd.updates.map((u) => `<div class="why" style="white-space:normal">• ${esc(u.Title)} (${fmt(u.Size)})</div>`).join("")}
+        : (S.drvUpd.updates || []).length ? `<div style="margin-top:10px"><b>O Windows Update tem ${items(S.drvUpd.updates.length)} de driver ou rede esperando:</b>${S.drvUpd.updates.map((u) => `<div class="why" style="white-space:normal">• ${esc(u.Title)} (${fmt(u.Size)})</div>`).join("")}
           <div class="muted">Clique em “Baixar drivers pelo Windows Update” pra instalar.</div></div>`
-        : `<div class="muted" style="margin-top:10px">O Windows Update não tem driver de rede novo pra você (de ${S.drvUpd.total} atualização(ões) pendente(s) no total).</div>`;
+        : `<div class="muted" style="margin-top:10px">O Windows Update não tem driver de rede novo pra você (${S.drvUpd.total === 1 ? "de 1 atualização pendente" : `de ${S.drvUpd.total} atualizações pendentes`} no total).</div>`;
     }
     box.innerHTML = html;
     $$("[data-find]", box).forEach((b) => (b.onclick = () => api.net_driver_search(S.drivers[+b.dataset.find].DeviceName)));
-    $("#n-drvupd").onclick = () => { S.drvBusy = true; busy(1); paintDrivers(); api.net_driver_updates(); };
+    $("#n-drvupd").onclick = () => {
+      if (S.drvBusy) return;
+      S.drvBusy = true; busy(1); paintDrivers(); api.net_driver_updates();
+      clearTimeout(S.drvT);                      // leva até 1 min; sem resposta em 3 min (erro no Python), destrava
+      S.drvT = setTimeout(() => { if (!S.drvBusy) return; S.drvBusy = false; busy(-1); S.drvUpd = { error: "o Windows Update não respondeu." }; paintDrivers(); }, 180000);
+    };
     $("#n-drvwu").onclick = () => { api.net_open("wu"); toast("Abrindo o Windows Update. Os drivers ficam em “Atualizações opcionais”."); };
     $("#n-devmgr").onclick = () => api.net_open("devmgr");
   }
-  on("net:drivers", (d) => { S.drivers = d; paintDrivers(); });
-  on("net:drvupd", (d) => { S.drvUpd = d; S.drvBusy = false; busy(-1); paintDrivers(); });
+  on("net:drivers", (d) => { S.drivers = Array.isArray(d) ? d : []; paintDrivers(); });
+  on("net:drvupd", (d) => {
+    clearTimeout(S.drvT);
+    S.drvUpd = d && (d.error || Array.isArray(d.updates)) ? d : { error: "resposta vazia." };
+    if (S.drvBusy) { S.drvBusy = false; busy(-1); }
+    paintDrivers();
+  });
 
   // ---------------------------------------------------------------- reparos
   function paintRepair() {
@@ -563,7 +593,7 @@ Pages.netconn = (() => {
     }));
   }
   on("net:log", (l) => { S.log += l + "\n"; const b = $("#n-log"); if (b) { b.textContent = S.log; b.scrollTop = 1e9; } });
-  on("net:repair_done", () => { S.repairing = false; busy(-1); S.log += "\nTerminou.\n"; paintRepair(); });
+  on("net:repair_done", () => { if (S.repairing) busy(-1); S.repairing = false; S.log += "\nTerminou.\n"; paintRepair(); });
 
   // ----------------------------------------------------------------- tela
   // cada seção isolada: uma falha não pode derrubar as outras
@@ -577,9 +607,11 @@ Pages.netconn = (() => {
     if (!S.loading) busy(1);
     S.loading = true; S.loadAt = Date.now();
     try {
-      S.scan = await api.net_scan();                              // o cache (S.scan) só é trocado se a leitura der certo
+      const r = await api.net_scan();                             // o cache (S.scan) só é trocado se a leitura der certo
+      if (r && typeof r === "object") { S.scan = r; S.scanErr = false; } else S.scanErr = !S.scan;
     } catch (e) {
       console.error("net_scan", e);
+      S.scanErr = !S.scan;
     } finally {
       S.loading = false; busy(-1);
     }

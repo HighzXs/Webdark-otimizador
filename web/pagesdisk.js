@@ -67,8 +67,8 @@ window.DISKVIZ = (() => {
       const k = kinds ? ((kinds[L] || {}).kind || "") : null;
       el.dataset.tone = tone(p);
       el.querySelector("[data-v=pct]").textContent = pr;
-      el.querySelector("[data-v=use]").textContent = `${size(d.used)} usados de ${size(d.total, 1)}`;
-      el.setAttribute("aria-label", `${L} · ${k === null ? "Disco" : KIND[k] || "Disco"} · ${size(d.used)} usados de ${size(d.total, 1)} · ${pr}%`);
+      el.querySelector("[data-v=use]").textContent = `${size(d.used)} usados de ${size(d.total)}`;
+      el.setAttribute("aria-label", `${L} · ${k === null ? "Disco" : KIND[k] || "Disco"} · ${size(d.used)} usados de ${size(d.total)} · ${pr}%`);
       const lvl = el.querySelector(".dv-lvl");
       if (!lvl) return;
       const h = +lvl.dataset.h;

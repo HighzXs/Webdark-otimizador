@@ -3,7 +3,9 @@ let muted = false;                           // true enquanto um evento chega pr
 const $ = (s, el = document) => (muted && el === document ? null : el.querySelector(s));
 const $$ = (s, el = document) => (muted && el === document ? [] : [...el.querySelectorAll(s)]);
 const esc = (s) => String(s).replace(/[&<>"']/g, (c) => ({ "&": "&amp;", "<": "&lt;", ">": "&gt;", '"': "&quot;", "'": "&#39;" }[c]));
-const fmt = (n) => n >= 1073741824 ? (n / 1073741824).toFixed(1) + " GB" : n >= 1048576 ? (n / 1048576).toFixed(1) + " MB" : n >= 1024 ? (n / 1024).toFixed(0) + " KB" : n + " B";
+const dec1 = (x) => x.toFixed(1).replace(".", ",");      // vírgula decimal, como no resto da interface
+const fmt = (n) => n >= 1073741824 ? dec1(n / 1073741824) + " GB" : n >= 1048576 ? dec1(n / 1048576) + " MB" : n >= 1024 ? (n / 1024).toFixed(0) + " KB" : n + " B";
+const plural = (n, one, many) => `${n} ${n === 1 ? one : many}`;   // "1 programa", "3 programas"
 const reducedMotion = window.matchMedia("(prefers-reduced-motion: reduce)");
 const motionEase = "cubic-bezier(.25, .8, .25, 1)";      // mesma curva do --ease-soft (theme.css)
 
@@ -64,6 +66,11 @@ const ready = new Promise((res) => {
 });
 const api = new Proxy({}, { get: (_, name) => async (...a) => { await ready; return window.pywebview.api[name](...a); } });
 on("error", (msg) => toast("" + msg));
+// Interruptores (role=switch) respondem a Espaço e Enter como ao clique, em todas as telas.
+document.addEventListener("keydown", (e) => {
+  const t = e.target;
+  if ((e.key === " " || e.key === "Enter") && t && t.getAttribute && t.getAttribute("role") === "switch" && !t.onkeydown) { e.preventDefault(); t.click(); }
+});
 // Modo game: o WebDark em repouso enquanto o jogo roda (selflean.py). Sem o foco, intervalos e animações param
 // (html.gm-quiet, theme.css); ao voltar para a janela, tudo segue de onde estava.
 (() => {
@@ -76,16 +83,24 @@ on("error", (msg) => toast("" + msg));
 // ---- avisos e confirmação
 // Fecha a janela de confirmação com uma saída curta. Quem chama já recebeu a resposta; se outra janela abrir
 // durante a saída, openModal cancela o fechamento.
+// Com a janela aberta o resto do app fica "inert": o Tab não escapa para o menu atrás do fundo escuro
+// (antes dava para trocar de tela pelo teclado com a pergunta ainda aberta). Ao fechar, o foco volta ao botão de origem.
 function openModal(html) {
   const m = $("#modal");
   clearTimeout(openModal.t);
+  if (m.hidden || !openModal.back) openModal.back = document.activeElement;
   m.classList.remove("out");
   m.innerHTML = html;
   m.hidden = false;
+  document.getElementById("app").inert = true;
   return m;
 }
 function closeModal(m) {
   m.onclick = null;
+  document.getElementById("app").inert = false;
+  const back = openModal.back;
+  openModal.back = null;
+  if (back && back.isConnected && !back.disabled) back.focus({ preventScroll: true });
   if (reducedMotion.matches) { m.hidden = true; return; }
   m.classList.add("out");
   clearTimeout(openModal.t);
@@ -112,10 +127,11 @@ function confirmBox({ title, body = "", bodyHtml = "", ok = "Confirmar", cancel 
   return new Promise((resolve) => {
     const m = openModal(`<div class="dialog"><h3>${esc(title)}</h3><div class="body ${bodyHtml ? "html" : ""}">${bodyHtml || esc(body)}</div>
       <div class="btns"><button class="ghost" data-r="0">${esc(cancel)}</button><button class="btn ${danger ? "red" : ""}" data-r="1">${esc(ok)}</button></div></div>`);
+    const t0 = performance.now();          // o 2º clique de um clique duplo cai no fundo escuro: não conta como cancelar
     const done = (v) => { closeModal(m); document.removeEventListener("keydown", key); resolve(v); };
     const key = (e) => { if (e.key === "Escape") done(false); };
     document.addEventListener("keydown", key);
-    m.onclick = (e) => { const r = e.target.dataset && e.target.dataset.r; if (r !== undefined) done(r === "1"); else if (e.target === m) done(false); };
+    m.onclick = (e) => { const r = e.target.dataset && e.target.dataset.r; if (r !== undefined) done(r === "1"); else if (e.target === m && performance.now() - t0 > 350) done(false); };
     $(".btn", m).focus();
   });
 }
@@ -126,13 +142,14 @@ function choiceBox({ title, body = "", bodyHtml = "", options, cancel = "Cancela
     const m = openModal(`<div class="dialog"><h3>${esc(title)}</h3><div class="body ${bodyHtml ? "html" : ""}">${bodyHtml || esc(body)}</div>
       <div class="choices">${options.map((o) => `<button class="choice ${o.primary ? "primary" : ""}" data-c="${esc(o.id)}"><b>${esc(o.label)}</b><small>${esc(o.hint || "")}</small></button>`).join("")}</div>
       <div class="btns"><button class="ghost" data-r="0">${esc(cancel)}</button></div></div>`);
+    const t0 = performance.now();
     const done = (v) => { closeModal(m); document.removeEventListener("keydown", key); resolve(v); };
     const key = (e) => { if (e.key === "Escape") done(null); };
     document.addEventListener("keydown", key);
     m.onclick = (e) => {
       const c = e.target.closest("[data-c]");
       if (c) return done(c.dataset.c);
-      if ((e.target.dataset && e.target.dataset.r !== undefined) || e.target === m) done(null);
+      if ((e.target.dataset && e.target.dataset.r !== undefined) || (e.target === m && performance.now() - t0 > 350)) done(null);
     };
   });
 }
@@ -433,7 +450,7 @@ async function boot() {
   const info = await api.info();
   window.INFO = info;
   applyTheme(info.theme || {});
-  $("#ver").textContent = "v" + info.version;
+  $("#ver").textContent = info.version ? "v" + info.version : "";
   const pc = $("#pcname");
   pc.textContent = (info.pc || "Este PC") + (info.admin ? " · administrador" : "");
   pc.classList.toggle("adm", !!info.admin);

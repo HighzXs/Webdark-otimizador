@@ -2,15 +2,15 @@
 // Placa certa no notebook, monitor na placa-mãe, jogo no HD, driver de vídeo, taxa do monitor, XMP da RAM, integridade de
 // memória, HAGS e Modo de Jogo.
 Pages.game = (() => {
-  const S = { d: null, loading: false };
+  const S = { d: null, loading: false, failed: false };
   const W = workWait({ id: "gcwait", title: "Verificando o que tira FPS", rows: 5,
     sub: "Só leio: placa de vídeo, driver, memória, monitor e jogos instalados. Nada muda sem você clicar.",
     steps: [["hw", "Placa de vídeo, driver e memória"], ["games", "Jogos instalados, monitor, HAGS e Modo de Jogo"]] });
-  const alive = () => current === "game";
   const isAdmin = () => !!(window.INFO && window.INFO.admin);
-  const ok = (r) => { if (r && r.ok === false) { toast("" + r.msg); return false; } return true; };
+  const ok = (r) => { if (!r || r.ok === false) { toast((r && r.msg) || "Não deu certo. Tente de novo."); return false; } return true; };
   const adminTag = () => (isAdmin() ? "" : ' <span class="tag q">Precisa de admin</span>');
-  const act = async (fn) => { busy(1); try { return await fn(); } finally { busy(-1); } };
+  // o Python pode dar erro (ex.: o Windows não deixou gravar): vira um aviso, não um erro solto com o botão sem resposta
+  const act = async (fn) => { busy(1); try { return await fn(); } catch (e) { return { ok: false, msg: "Não deu certo. Tente de novo." }; } finally { busy(-1); } };
   // nível de cada item: a cor só aparece no pontinho de status (vermelho = tira FPS, amarelo = vale ver)
   const LV = { bad: ["#ef6b78", "Tira FPS"], care: ["#e5a93b", "Vale ver"], ok: ["#c6f24e", "Certo"], info: ["#8a8e96", "Informação"] };
   const item = (lv, title, body, tools = "") => ({ lv, html: `<div class="gc-row"><i class="gc-dot" style="background:${LV[lv][0]}" title="${LV[lv][1]}"></i>
@@ -98,6 +98,11 @@ Pages.game = (() => {
     const again = $("#g-again");
     if (again) { again.disabled = S.loading; again.lastChild.textContent = S.loading ? "Verificando…" : "Verificar de novo"; }
     refreshing(box, S.loading && !!S.d);
+    if (!S.d && S.failed) {
+      box.innerHTML = '<div class="empty gc-fail">Não consegui verificar agora. <button class="ghost" id="g-retry">Tentar de novo</button></div>';
+      $("#g-retry", box).onclick = load;
+      return;
+    }
     if (!S.d) { W.put(box); return; }
     box.innerHTML = itemsHtml(S.d);
     const run = (fn) => async () => { const r = await act(fn); if (ok(r)) toast("" + r.msg); load(); };
@@ -112,7 +117,8 @@ Pages.game = (() => {
         body: "Vale depois de reiniciar o PC. Se algum jogo ficar pior, é só voltar aqui e trocar de novo." })) return;
       run(() => api.game_hags_set(want))();
     });
-    $$("[data-open]", box).forEach((b) => (b.onclick = () => api.game_open(b.dataset.open)));
+    const opened = (r) => { if (!r) toast("Não consegui abrir. Tente de novo."); };
+    $$("[data-open]", box).forEach((b) => (b.onclick = () => api.game_open(b.dataset.open).then(opened, () => opened(false))));
     $$("[data-hz]", box).forEach((b) => (b.onclick = async () => {
       const [dev, hz, was] = b.dataset.hz.split("|");
       if (!await confirmBox({ title: `Usar ${hz} Hz?`, ok: "Usar",
@@ -120,13 +126,18 @@ Pages.game = (() => {
       const r = await act(() => api.game_refresh_set(dev, +hz));
       if (!ok(r)) return;
       // como o “Manter alterações?” do Windows: sem resposta em 15 s, volta (a tela pode ter ficado preta)
-      const keep = await Promise.race([
-        confirmBox({ title: `Manter ${hz} Hz?`, body: "Se a imagem está normal, clique em Manter. Sem resposta em 15 segundos, volta sozinho.", ok: "Manter", cancel: "Voltar" }),
-        new Promise((res) => setTimeout(() => res(false), 15000)),
-      ]);
+      const ask = confirmBox({ title: `Manter ${hz} Hz?`, body: "Se a imagem está normal, clique em Manter. Sem resposta em 15 segundos, volta sozinho.", ok: "Manter", cancel: "Voltar" });
+      let left = 15;                                     // contagem na própria pergunta, para a pessoa ver o tempo andando
+      const tick = setInterval(() => {
+        const b = $("#modal:not([hidden]) .dialog .body");
+        if (b && --left > 0) b.textContent = `Se a imagem está normal, clique em Manter. Volta sozinho em ${left} ${left === 1 ? "segundo" : "segundos"}.`;
+      }, 1000);
+      const keep = await Promise.race([ask, new Promise((res) => setTimeout(() => res(false), 15000))]);
+      clearInterval(tick);
       if (!keep) {
-        const m = $("#modal");
-        m.hidden = true; m.onclick = null;
+        // fecha a pergunta pelo próprio botão Voltar: assim ela solta o Esc e a promessa (esconder à mão deixava o Esc preso)
+        const back = $('#modal:not([hidden]) [data-r="0"]');
+        if (back) back.click();
         await act(() => api.game_refresh_set(dev, +was));
         toast(`Voltei para ${was} Hz.`);
       } else toast("" + r.msg);
@@ -136,14 +147,23 @@ Pages.game = (() => {
 
   on("game:stage", (k) => W.step(k));
   on("game:scan", (d) => {
+    if (!d || typeof d !== "object") return;
     const first = !S.d;
-    S.d = d; S.loading = false; busy(-1); W.stop(); paint();
+    if (S.loading) busy(-1);
+    S.d = { gpus: [], displays: [], game_names: [], ...d }; S.loading = false; S.failed = false; W.stop(); paint();
     if (first) revealList($("#g-list"));
+  });
+
+  // erro no Python durante a verificação (evento "error"; o core.js já mostra o aviso): game:scan não vem mais
+  on("error", () => {
+    if (!S.loading) return;
+    S.loading = false; S.failed = true; busy(-1); W.stop();
+    if (current === "game") paint();
   });
 
   function load() {
     if (S.loading) return;
-    S.loading = true; busy(1);
+    S.loading = true; S.failed = false; busy(1);
     if (!S.d) W.start();
     paint();
     api.game_scan();

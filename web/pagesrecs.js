@@ -24,11 +24,16 @@ async function rcConsent() {
     box.className = "tw-grp";
     box.id = "rc-box";
     wrap.appendChild(box);
-    let S = null, openTop = false;
+    let S = null, openTop = false, saving = false;
 
     const days = (n) => (n < 1 ? "menos de 1 dia" : n < 1.5 ? "1 dia" : `${Math.floor(n)} dias`);
     const paint = () => {
-      if (!S) return;
+      if (!S) {
+        box.innerHTML = `<div class="tw-lab"><b>Recomendações</b></div><div class="panel tw-list"><div class="tw-row"><div>
+          <div class="nm">Não consegui ler esta parte agora</div><div class="ds">Feche e abra esta tela de novo.</div></div></div></div>`;
+        return;
+      }
+      const f = document.activeElement && box.contains(document.activeElement) ? document.activeElement.id : "";
       const on = S.on === true;
       const need = !on ? "" : S.running ? "" : " (parada)";
       const bgNote = on && !S.background
@@ -54,17 +59,28 @@ async function rcConsent() {
           ${never}
         </div>`;
       $("#rc-sw", box).onclick = toggle;
+      $("#rc-sw", box).onkeydown = (e) => { if (e.key === " " || e.key === "Enter") { e.preventDefault(); toggle(); } };   // role=switch: teclado também
       if (on) {
         $("#rc-top", box).onclick = () => { openTop = !openTop; paint(); };
         $("#rc-clear", box).onclick = clear;
         $("#rc-days", box).onchange = $("#rc-min", box).onchange = saveCfg;
       }
       $$("[data-un]", box).forEach((b) => (b.onclick = async () => { await api.rec_act("heavy:" + b.dataset.un, "unnever"); S = await api.usage_state(); paint(); }));
+      // redesenhar troca os campos: as setinhas do número perdiam o foco a cada clique
+      const back = f && document.getElementById(f);
+      if (back && box.contains(back)) back.focus();
     };
     const toggle = async () => {
+      if (saving) return;                         // clique duplo ligava e desligava de novo
       if (S.on !== true && !await rcConsent()) return;
-      S = await api.usage_set(S.on !== true);
-      toast(S.on ? "Observação ligada. As dicas aparecem depois de alguns dias de uso." : "Observação desligada.");
+      saving = true;
+      try {
+        const r = await api.usage_set(S.on !== true);
+        if (!r) throw new Error("vazio");
+        S = r;
+        toast(S.on ? "Observação ligada. As dicas aparecem depois de alguns dias de uso." : "Observação desligada.");
+      } catch (e) { toast("Não consegui mudar agora. Tente de novo."); }
+      finally { saving = false; }
       paint();
     };
     const clear = async () => {

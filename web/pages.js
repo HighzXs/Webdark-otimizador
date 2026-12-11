@@ -80,8 +80,9 @@ Pages.home = (() => {
     const sc = scores(), valid = sc.filter((s) => s.score !== null);
     const total = valid.length ? Math.round(valid.reduce((a, s) => a + s.score, 0) / valid.length) : 0;
     const weak = [...valid].sort((a, b) => a.score - b.score)[0];
-    box.textContent = total;
-    $("#h-weak").innerHTML = weak && weak.score < 100
+    box.textContent = valid.length ? total : "–";
+    $("#h-weak").innerHTML = !valid.length ? "Não achei ajustes para medir neste PC."
+      : weak && weak.score < 100
       ? `Ponto mais fraco: <button class="link" data-go="${weak.to.join("/")}">${esc(weak.name)}</button>, com ${weak.score}.`
       : "Todos os ajustes recomendados estão ligados.";
     $("#h-areas").innerHTML = sc.map((s) => `<button class="area-row ${s === weak && s.score < 100 ? "weak" : ""}" data-go="${s.to.join("/")}">
@@ -149,8 +150,16 @@ Pages.home = (() => {
       Dá para desfazer cada um no botão dele, na tela de cada ajuste.</p>`.replace(/\s*\n\s*/g, " ");
     if (!await confirmBox({ title: "Otimizar tudo", bodyHtml: body, ok: "Otimizar" })) return;
     st.optRes = null; st.opt = { i: 0, n: list.length, name: "Começando…" }; busy(1); paintOpt();
-    if (!await api.optimize_all()) { st.opt = null; busy(-1); toast("Já tem uma otimização rodando."); paintOpt(); }
+    let started = false;
+    try { started = await api.optimize_all(); } catch (e) { started = null; }      // null: o Python deu erro ao começar
+    if (!started) { st.opt = null; busy(-1); toast(started === null ? "Não consegui começar. Tente de novo." : "Já tem uma otimização rodando."); paintOpt(); }
   }
+  // erro no Python no meio do trabalho (evento "error", o core.js já mostra o aviso): opt:done e clean:done não vêm mais,
+  // então solta os botões em vez de deixar "Otimizando…" ou a faxina presos para sempre
+  on("error", () => {
+    if (st.opt) { st.opt = null; busy(-1); TW.load(true); paintOpt(); }
+    if (st.cleaning) { st.cleaning = false; busy(-1); st.text = "A faxina parou no meio. Tente de novo."; st.loadedAt = 0; paintQuick(); }
+  });
   on("opt:progress", (d) => { st.opt = d; paintOpt(); });
   on("opt:done", (d) => {
     st.opt = null; st.optRes = d; busy(-1);
@@ -164,9 +173,11 @@ Pages.home = (() => {
     const s = st.sum || {};
     const c = $("#q-clean");
     if (!c) return;
+    const done = !!st.loadedAt;                         // o resumo terminou: o que não veio não vem mais (não fica "Medindo…" para sempre)
     c.textContent = st.cleaning || st.text ? st.text
-      : s.junk !== undefined ? `Temporários, cache e lixeira. Dá para limpar ${fmt(s.junk)}.` : "Temporários, cache e lixeira. Medindo…";
-    $("#q-start").textContent = s.startup !== undefined ? `${s.startup} ${s.startup === 1 ? "programa abre" : "programas abrem"} junto com o PC.` : "Lendo…";
+      : s.junk != null ? `Temporários, cache e lixeira. Dá para limpar ${fmt(s.junk)}.` : `Temporários, cache e lixeira.${done ? "" : " Medindo…"}`;
+    $("#q-start").textContent = s.startup != null ? `${s.startup} ${s.startup === 1 ? "programa abre" : "programas abrem"} junto com o PC.`
+      : done ? "Veja e escolha o que liga com o Windows." : "Lendo…";
     $("#go").disabled = st.cleaning;
     $("#q-bar").hidden = !st.cleaning;
     paintProgress($("#q-bar"), st.pct);
@@ -228,10 +239,10 @@ Pages.home = (() => {
   async function pullLive() {
     if (document.hidden) return;                       // janela minimizada ou coberta: não gasta CPU desenhando o que ninguém vê
     const mount = $("#l-cpu");
-    const d = await api.live();
+    const d = await api.live().catch(() => null);      // um erro do Python não pode virar erro solto a cada 2 s
     if (!d || !mount || $("#l-cpu") !== mount) return;
     sampleSpark("cpu", d.cpu); sampleSpark("ram", d.ram_pct);
-    const c = d.drives.find((x) => /^C/i.test(x.root)) || d.drives[0];
+    const c = (d.drives || []).find((x) => /^C/i.test(x.root)) || (d.drives || [])[0];
     let rate = null;
     if (d.disk_io !== null && d.disk_io !== undefined) {
       if (st.lastIo) rate = Math.max(0, (d.disk_io - st.lastIo.io) / Math.max(0.5, d.t - st.lastIo.t));
@@ -241,7 +252,7 @@ Pages.home = (() => {
     $("#l-cpu").textContent = Math.round(d.cpu) + "%";
     $("#l-ram").textContent = Math.round(d.ram_pct) + "%";
     $("#l-ram-s").textContent = `${fmt(d.ram_used)} de ${fmt(d.ram_total)}`;
-    if (c) {
+    if (c && c.total) {
       const pct = (c.used / c.total) * 100;
       $("#l-disk").textContent = Math.round(pct) + "%";
       $("#l-disk").classList.toggle("hot", pct > 90);
@@ -363,7 +374,7 @@ Pages.home = (() => {
 
 // ============================================================ ESPAÇO / ARQUIVOS GRANDES
 SpaceTabs.files = (() => {
-  const F = { rows: [], level: "", query: "", checked: new Set(), scanning: false, progress: "", min: 100, root: "C:\\", sel: -1 };
+  const F = { rows: [], level: "", query: "", checked: new Set(), scanning: false, progress: "", min: 100, root: "C:\\", sel: -1, done: "" };
   const TABS = [["dirs", "Pastas"], ["files", "Arquivos grandes"], ["dups", "Duplicados"], ["dl", "Downloads antigos"]];
   const W = workWait({ id: "bfwait", title: "Procurando arquivos grandes", rows: 7,
     sub: "Percorro o disco inteiro e guardo só os maiores. Só listo: nada é apagado agora.",
@@ -380,8 +391,9 @@ SpaceTabs.files = (() => {
     if (!box) return;
     const rows = visible();
     if (F.scanning) W.put(box);
-    else if (!F.rows.length) box.innerHTML = '<div class="empty">Escolha o disco e o tamanho mínimo e clique em “Procurar”.</div>';
-    else if (!rows.length) box.innerHTML = '<div class="empty">Nada aqui. </div>';
+    else if (!F.rows.length) box.innerHTML = F.done ? `<div class="empty">Nenhum arquivo ${esc(F.done)}. Tente um tamanho mínimo menor.</div>`
+      : '<div class="empty">Escolha o disco e o tamanho mínimo e clique em “Procurar”.</div>';
+    else if (!rows.length) box.innerHTML = '<div class="empty">Nenhum arquivo com esse filtro.</div>';
     else box.innerHTML = rows.map((r) => {
       const name = r.path.split("\\").pop(), folder = r.path.slice(0, r.path.lastIndexOf("\\"));
       const lock = r.level === "danger";
@@ -396,11 +408,11 @@ SpaceTabs.files = (() => {
     const safe = safeRows(), total = safe.reduce((a, r) => a + r.size, 0);
     const sb = $("#delsafe");
     sb.disabled = !safe.length || F.scanning;
-    sb.textContent = safe.length ? `Apagar todos os seguros (${fmt(total)})` : "Apagar todos os seguros";
+    sb.textContent = safe.length ? `Mandar os seguros pra lixeira (${fmt(total)})` : "Mandar os seguros pra lixeira";
     const chk = [...F.checked].map((id) => F.rows.find((r) => r.id === id)).filter(Boolean);
     const cb = $("#delchk");
     cb.hidden = !chk.length;
-    cb.textContent = `Lixeira nos ${chk.length} marcados (${fmt(chk.reduce((a, r) => a + r.size, 0))})`;
+    cb.textContent = `${chk.length === 1 ? "Lixeira no 1 marcado" : `Lixeira nos ${chk.length} marcados`} (${fmt(chk.reduce((a, r) => a + r.size, 0))})`;
     $("#count").textContent = F.scanning ? "" : `${rows.length} de ${F.rows.length} arquivos • ${chk.length} marcados`;
     $("#scan").disabled = F.scanning;
     $("#scan").textContent = F.scanning ? "Procurando…" : "Procurar";
@@ -415,8 +427,10 @@ SpaceTabs.files = (() => {
       body: detail + "\n\nDá pra recuperar da lixeira do Windows." });
     if (!ok) return;
     busy(1);
-    const res = await api.trash(rows.map((r) => r.path));
-    busy(-1);
+    let res = null;
+    try { res = await api.trash(rows.map((r) => r.path)); } catch (e) { res = null; } finally { busy(-1); }
+    if (!res || !Array.isArray(res.done)) { toast("Não consegui mandar para a lixeira. Tente de novo."); return; }
+    res.failed = res.failed || [];
     const gone = new Set(res.done);
     F.rows = F.rows.filter((r) => !gone.has(r.path));
     F.checked = new Set([...F.checked].filter((id) => F.rows.some((r) => r.id === id)));
@@ -429,7 +443,12 @@ SpaceTabs.files = (() => {
     if (d.n < 0) W.step("risk");
     else W.set({ note: d.dir ? pathTail(d.dir) : "", count: `${nBR(d.n)} arquivos vistos` });
   });
-  on("scan:done", (rows) => { F.rows = rows; F.checked.clear(); F.scanning = false; F.sel = -1; busy(-1); W.stop(); renderList(); revealList($("#list")); });
+  on("scan:done", (rows) => {
+    F.rows = Array.isArray(rows) ? rows : []; F.checked.clear(); F.scanning = false; F.sel = -1; busy(-1); W.stop(); renderList(); revealList($("#list"));
+  });
+  // erro no Python durante a busca: scan:done não vem mais; para a espera em vez de girar para sempre
+  // ("error" não tem dono no OWNER: só desenha com esta aba aberta, senão pegava o #list de outra aba)
+  on("error", () => { if (!F.scanning) return; F.scanning = false; F.done = ""; busy(-1); W.stop(); if (current === "files") renderList(); });
 
   return {
     mount(el) {
@@ -444,10 +463,10 @@ SpaceTabs.files = (() => {
             <input class="search" id="q" placeholder="Nome ou pasta…" value="${esc(F.query)}"></div>
         </div>
         <div class="filters">
-          ${[["", "Todos"], ["ok", "Seguros"], ["care", "Cuidado"], ["danger", "Perigo"]].map(([l, t]) => `<button class="chip ${F.level === l ? "on" : ""}" data-l="${l}">${t}</button>`).join("")}
+          ${[["", "Todos"], ["ok", "Seguros"], ["care", "Cuidado"], ["danger", "Não apague"]].map(([l, t]) => `<button class="chip ${F.level === l ? "on" : ""}" data-l="${l}">${t}</button>`).join("")}
           <span style="flex:1"></span>
           <button class="btn red" id="delchk" hidden></button>
-          <button class="btn" id="delsafe" disabled>Apagar todos os seguros</button>
+          <button class="btn" id="delsafe" disabled>Mandar os seguros pra lixeira</button>
         </div>
         <div class="muted legend">SEGURO = o programa recria • CUIDADO = só você sabe • NÃO APAGUE = pode quebrar o Windows</div>
         <div class="card" style="flex:1;min-height:0;display:flex;flex-direction:column;overflow:hidden">
@@ -458,12 +477,13 @@ SpaceTabs.files = (() => {
       $("#scan").onclick = () => {
         F.scanning = true; F.progress = "Procurando…"; F.rows = []; F.checked.clear(); W.start();
         F.root = $("#root").value; F.min = +$("#min").value;
+        F.done = `maior que ${F.min >= 1024 ? "1 GB" : F.min + " MB"} em ${F.root}`;
         busy(1); renderList();
         api.scan_files(F.root, F.min);
       };
       $("#q").oninput = (e) => { F.query = e.target.value; renderList(); };
       $$("[data-l]", el).forEach((c) => c.onclick = () => { F.level = c.dataset.l; $$("[data-l]", el).forEach((x) => x.classList.toggle("on", x === c)); renderList(); });
-      $("#delsafe").onclick = () => trash(safeRows(), "Apagar todos os seguros");
+      $("#delsafe").onclick = () => trash(safeRows(), "Mandar os seguros pra lixeira");
       $("#delchk").onclick = () => trash([...F.checked].map((id) => F.rows.find((r) => r.id === id)).filter(Boolean), "Mandar marcados para a lixeira");
       $("#list").onclick = (e) => {
         const row = e.target.closest(".row");
@@ -476,7 +496,7 @@ SpaceTabs.files = (() => {
       };
       renderList();
     },
-    info() { const s = $("#root"); if (s && window.INFO) s.innerHTML = window.INFO.drives.map((d) => `<option ${d === F.root ? "selected" : ""}>${esc(d)}</option>`).join(""); },
+    info() { const s = $("#root"); if (s && window.INFO && Array.isArray(window.INFO.drives)) s.innerHTML = window.INFO.drives.map((d) => `<option ${d === F.root ? "selected" : ""}>${esc(d)}</option>`).join(""); },
   };
 })();
 
@@ -487,7 +507,7 @@ Pages.settings = {
     el.innerHTML = `
       <div><h1>Configurações</h1><div class="muted">Atualizações, proteção, aparência e segundo plano. Tudo muda na hora e fica salvo.</div></div>
       <div class="scroll"><div class="tw-wrap">
-        <section class="tw-grp"><div class="tw-lab"><b>Atualizações</b><div class="cnt">Você está na <strong>v${esc((window.INFO || {}).version || "")}</strong></div>
+        <section class="tw-grp"><div class="tw-lab"><b>Atualizações</b><div class="cnt">Você está na <strong id="setver">v${esc((window.INFO || {}).version || "")}</strong></div>
           <div class="sum">O WebDark confere sozinho a cada 6 horas.</div></div>
           <div class="panel tw-list"><div class="tw-row"><div><div class="nm">Procurar versão nova</div>
             <div class="ds">Quando tem versão nova, aparece uma faixa no topo e um botão na lateral.</div></div>
@@ -520,16 +540,23 @@ Pages.settings = {
     $("#restore").onclick = async () => {
       if (needAdmin()) return;
       const b = $("#restore"); b.disabled = true; b.textContent = "Criando…"; busy(1);
-      const r = await api.restore_point();
-      busy(-1); b.disabled = false; b.textContent = "Criar agora"; toast(r.msg);
+      toast("Criando o ponto de restauração. Pode levar alguns minutos.");
+      let r = null;
+      try { r = await api.restore_point(); } catch (e) { r = null; }
+      finally { busy(-1); b.disabled = false; b.textContent = "Criar agora"; }       // o botão volta mesmo se o Python der erro
+      toast((r && r.msg) || (r && r.ok ? "Ponto de restauração criado." : "Não consegui criar o ponto de restauração."));
     };
     $("#updcheck").onclick = async () => {
       const b = $("#updcheck"); b.disabled = true; b.textContent = "Procurando…";
-      const r = await api.update_check_now();
-      b.disabled = false; b.textContent = "Procurar agora";
+      let r = null;
+      try { r = await api.update_check_now(); } catch (e) { r = null; }
+      finally { b.disabled = false; b.textContent = "Procurar agora"; }
+      if (!r) return toast("Não consegui procurar agora. Confira a internet e tente de novo.");
       toast(r.found ? `Versão ${r.version} disponível! Veja a faixa no topo.` : "Você já está na versão mais nova.");
       if (r.found) UPD_HIDDEN = false, updBanner();
     };
     sync();
   },
+  // a versão chega com o info() do Python; se a tela abriu antes, atualiza aqui
+  info() { const v = $("#setver"); if (v && window.INFO) v.textContent = "v" + (window.INFO.version || ""); },
 };

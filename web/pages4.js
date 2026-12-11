@@ -33,9 +33,9 @@ Pages.health = (() => {
       else if (!u.updates.length) rows.push(["ok", "Nenhuma atualização pendente."]);
       else { rows.push(["care", `${u.updates.length} atualização(ões) pendente(s). Instale pelo Windows Update:`]);
         u.updates.forEach((x) => rows.push(["care", `   ${x.Title}  (${x.Driver ? "driver" : "Windows"}, ${fmt(x.Size || 0)}${x.Reboot ? " • pede reinicialização" : ""})`])); }
-      if (u.drivers.length) { rows.push(["care", `${u.drivers.length} driver(s) com mais de 3 anos (estimativa pela data; procure no site do fabricante):`]);
+      if (u.drivers.length) { rows.push(["care", `${plural(u.drivers.length, "driver", "drivers")} com mais de 3 anos (estimativa pela data; procure no site do fabricante):`]);
         u.drivers.forEach((d) => rows.push(["care", `   ${d.DeviceName} — ${d.Manufacturer}, versão ${d.DriverVersion}, de ${d.Date}`])); }
-      else rows.push(["ok", "Nenhum driver de vídeo, rede, áudio ou bluetooth com mais de 3 anos."]);
+      else if (!u.error) rows.push(["ok", "Nenhum driver de vídeo, rede, áudio ou bluetooth com mais de 3 anos."]);
       return rows.map(([lv, t]) => `<div class="diag" style="white-space:pre-wrap"><i class="gc-dot" style="background:${LV[lv][1]}"></i><span>${esc(t)}</span></div>`).join("");
     })();
     $("#updbtn").disabled = S.updBusy;
@@ -50,8 +50,16 @@ Pages.health = (() => {
   on("health:ustage", (k) => WU.step(k));
   const startScan = () => { WD.start(); WD.set({ note: "Na fila: começa quando a leitura dos discos terminar" }); if (S.disks === null) WH.start(); };
   on("health:disks", (d) => { const first = S.disks === null; S.disks = d; WH.stop(); paint(); if (first) revealList($("#hd")); });
-  on("health:diag", (d) => { S.diag = d; busy(-1); WD.stop(); paint(); revealList($("#dg")); });
-  on("health:upd", (u) => { S.upd = u; S.updBusy = false; busy(-1); WU.stop(); paint(); revealList($("#upd")); });
+  // erro no meio (webapi._thread manda só "error"): a seção que esperava mostra o erro em vez de girar para sempre
+  on("error", (msg) => {
+    if (!S.started) return;
+    const line = [["care", "Não consegui terminar: " + msg]];
+    if (S.diag === null) { S.diag = line; busy(-1); WD.stop(); if (S.disks === null) { S.disks = []; WH.stop(); } }
+    if (S.updBusy) { S.updBusy = false; busy(-1); WU.stop(); S.upd = { error: msg, updates: [], drivers: [] }; }
+    if (current === "health") paint();                // "error" não tem dono: só desenha com a aba aberta
+  });
+  on("health:diag", (d) => { if (S.diag === null) busy(-1); S.diag = d; WD.stop(); paint(); revealList($("#dg")); });
+  on("health:upd", (u) => { if (S.updBusy) busy(-1); S.upd = u; S.updBusy = false; WU.stop(); paint(); revealList($("#upd")); });
   on("health:log", (l) => { S.log += l + "\n"; paint(); });
   on("health:repair_done", () => { S.repairing = false; busy(-1); S.log += "Terminou.\n\n"; paint(); });
 
@@ -70,7 +78,8 @@ Pages.health = (() => {
       $$("[data-r]").forEach((b) => (b.onclick = async () => {
         const [k, title, , adm] = REPAIRS.find((r) => r[0] === b.dataset.r);
         if (adm && needAdmin()) return;
-        S.repairing = true; S.log += `${title}… não feche o programa.\n`; busy(1); paint(); api.repair(k);
+        S.repairing = true; S.log += `${title}… não feche o programa.\n`; busy(1); paint();
+        if (!await api.repair(k)) { S.repairing = false; busy(-1); S.log += "Não consegui começar. Tente como administrador.\n\n"; paint(); }
       }));
       $("#upd").hidden = !S.upd && !S.updBusy;
       paint();
@@ -89,7 +98,8 @@ Pages.power = (() => {
   function paintPower() {
     const box = $("#plans");
     if (!box) return;
-    box.innerHTML = !S.plans ? "" : S.plans.map((p) => `<div class="card set" style="padding:10px 16px"><b class="t">${esc(p.name)}</b>
+    box.innerHTML = !S.plans ? '<div class="muted">Lendo os planos de energia…</div>'
+      : !S.plans.length ? '<div class="muted">Não consegui ler os planos de energia do Windows.</div>' : S.plans.map((p) => `<div class="card set" style="padding:10px 16px"><b class="t">${esc(p.name)}</b>
       ${p.active ? '<span class="pill ok">Ativo</span>' : `<button class="mini" data-guid="${esc(p.guid)}">Ativar</button>`}</div>`).join("");
     $("#phint").textContent = S.battery ? "Notebook: use Equilibrado na bateria. Alto desempenho gasta bateria rápido." : "PC de mesa: Alto desempenho não gasta bateria e deixa o PC mais ágil.";
   }
@@ -99,14 +109,16 @@ Pages.power = (() => {
     $("#clk").hidden = !c;
     if (!c) return;
     $("#cpuname").textContent = `${c.name}  •  clock base ${c.base} MHz  •  ${c.threads} threads`;
-    $("#livetxt").textContent = S.live ? `${(S.live.mhz / 1000).toFixed(2)} GHz   •   CPU em uso ${Math.round(S.live.util)}%` : "—";
+    $("#livetxt").textContent = S.live ? `${(S.live.mhz / 1000).toFixed(2).replace(".", ",")} GHz   •   CPU em uso ${Math.round(S.live.util)}%` : "—";
     $("#mxl").textContent = `Clock máximo: ${$("#mx").value}%`;
     $("#mnl").textContent = `Clock mínimo: ${$("#mn").value}%`;
   }
-  const loadAll = () => {
-    api.power_info().then((r) => { S.plans = r.plans; S.battery = r.battery; paintPower(); });
-    api.clock_info();
-  };
+  // power_info pode voltar vazio (powercfg falhou): mostra o aviso em vez de quebrar
+  const plans = () => api.power_info().then((r) => { S.plans = r ? r.plans : []; if (r) S.battery = r.battery; paintPower(); });
+  const loadAll = () => { plans(); api.clock_info(); };
+  const presetsHtml = () => Object.keys(S.clock.presets).map((n) => `<button class="ghost" data-p="${esc(n)}">${esc(n)}</button>`).join("");
+  // o nome do preset vem do Python com emoji ("⚖ Normal"): acha pelo texto
+  const presetKey = (word) => Object.keys(S.clock.presets).find((n) => n.includes(word));
   on("perf:clock", (c) => {
     S.clock = c; paintClock();
     if (!$("#mx")) return;                          // perf também é de Armazenamento: lá só guarda o estado
@@ -119,6 +131,7 @@ Pages.power = (() => {
     $("#frq").value = !s.freq ? "0" : String(s.freq);
     if (s.freq && ![...$("#frq").options].some((o) => o.value === String(s.freq))) $("#frq").add(new Option(s.freq + " MHz", String(s.freq)), null), $("#frq").value = String(s.freq);
     $("#frqrow").hidden = s.freq === null;
+    if (!$("#presets").children.length) $("#presets").innerHTML = presetsHtml();
     paintClock();
   });
 
@@ -153,9 +166,19 @@ Pages.power = (() => {
 
 </div>`;
 
-      $$("[data-q]").forEach((b) => (b.onclick = async () => { busy(1); const ok = await api.power_quick(b.dataset.q); busy(-1);
-        if (!ok) toast("Seu PC não aceita esse plano de energia."); api.power_info().then((r) => { S.plans = r.plans; paintPower(); }); }));
-      $("#plans").onclick = async (e) => { const g = e.target.dataset.guid; if (!g) return; await api.power_set(g); api.power_info().then((r) => { S.plans = r.plans; paintPower(); }); };
+      // um plano por vez: dois cliques seguidos criavam/ativavam planos ao mesmo tempo
+      $$("[data-q]").forEach((b) => (b.onclick = async () => {
+        if (S.switching) return;
+        S.switching = true; $$("[data-q]").forEach((x) => (x.disabled = true)); busy(1);
+        try { const ok = await api.power_quick(b.dataset.q); toast(ok ? `Plano ${b.textContent} ativado.` : "Seu PC não aceita esse plano de energia."); await plans(); }
+        finally { S.switching = false; busy(-1); $$("[data-q]").forEach((x) => (x.disabled = false)); }
+      }));
+      $("#plans").onclick = async (e) => {
+        const g = e.target.dataset.guid;
+        if (!g || S.switching) return;
+        S.switching = true; e.target.disabled = true; busy(1);
+        try { await api.power_set(g); await plans(); } finally { S.switching = false; busy(-1); }
+      };
       $("#tapply").onclick = async () => { await api.power_timeouts(MIN[$("#tmon").value], MIN[$("#tslp").value]); toast("Tempos aplicados no plano ativo."); };
 
 
@@ -166,18 +189,15 @@ Pages.power = (() => {
       $("#capply").onclick = apply;
       const preset = (name) => { const [mn, mx, boost, mhz] = S.clock.presets[name]; $("#mn").value = mn; $("#mx").value = mx;
         $("#bst").value = Object.entries(S.clock.boost_modes).find(([, v]) => v === boost)[0]; $("#frq").value = String(mhz); paintClock(); clockApply(mn, mx, boost, mhz); };
-      $("#creset").onclick = () => S.clock && preset("Normal");
+      $("#creset").onclick = () => { const k = S.clock && presetKey("Normal"); if (k) preset(k); };
       $("#clk").addEventListener("click", (e) => { if (e.target.dataset.p) preset(e.target.dataset.p); });
       paintPower();
-      if (S.clock) { $("#clk").hidden = false; $("#presets").innerHTML = Object.keys(S.clock.presets).map((n) => `<button class="ghost" data-p="${esc(n)}">${esc(n)}</button>`).join(""); paintClock(); }
+      if (S.clock) { $("#clk").hidden = false; $("#presets").innerHTML = presetsHtml(); paintClock(); }
     },
     show() {
       loadAll();
       const tickLive = () => { if (S.clock) api.clock_live().then((r) => { S.live = r; paintClock(); }); };
       S.timer = setInterval(tickLive, 3000);
-      const waitPresets = setInterval(() => { if (S.clock && $("#presets") && !$("#presets").children.length) {
-        $("#presets").innerHTML = Object.keys(S.clock.presets).map((n) => `<button class="ghost" data-p="${esc(n)}">${esc(n)}</button>`).join(""); clearInterval(waitPresets); } }, 500);
-      setTimeout(() => clearInterval(waitPresets), 20000);
     },
     unmount() { clearInterval(S.timer); },
   };

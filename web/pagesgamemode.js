@@ -8,7 +8,7 @@ Pages.gamemode = (() => {
   // st: último gm_state. prev: último gm_preview (prevAt = quando). open: apps com detalhes abertos. gen: sobe a cada
   // resposta nova; uma leitura que saiu antes dela chega velha e é descartada.
   const S = { st: null, err: false, prev: null, prevAt: 0, plan: false, planBusy: false, open: new Set(), fresh: null, closed: false,
-    timer: null, inflight: false, gen: 0, html: {} };
+    timer: null, inflight: false, gen: 0, html: {}, fails: 0, sw: "" };
   const alive = () => current === "gamemode";
 
   const BROWSERS = new Set(["chrome", "msedge", "opera", "brave", "firefox"]);
@@ -76,7 +76,7 @@ Pages.gamemode = (() => {
   // ---- ler e guardar o estado
   function set(d) {
     if (!d || !Array.isArray(d.apps)) return;
-    S.st = d; S.err = false; S.gen++;
+    S.st = d; S.err = false; S.fails = 0; S.gen++;
     if (alive()) paint();
   }
   async function refresh() {
@@ -86,11 +86,17 @@ Pages.gamemode = (() => {
     try {
       const d = await api.gm_state();
       if (gen !== S.gen) return;                         // chegou estado mais novo enquanto esta leitura andava
-      if (d) set(d); else if (!S.st) { S.err = true; if (alive()) paint(); }
+      if (d) set(d); else fail();
     } catch (e) {
       console.error("gm_state", e);
-      if (!S.st) { S.err = true; if (alive()) paint(); }
+      fail();
     } finally { S.inflight = false; }
+  }
+  // leitura que falhou: sem estado ainda, mostra o erro; com estado, avisa depois de 3 seguidas que a tela está parada
+  function fail() {
+    S.fails++;
+    if (!S.st) S.err = true;
+    if (alive() && (!S.st || S.fails === 3)) paint();
   }
   on("gm:state", set);
   on("gm:toast", (d) => d && d.msg && toast("" + d.msg));
@@ -123,7 +129,7 @@ Pages.gamemode = (() => {
   // ---- topo: situação, interruptor, RAM liberada
   function status(st) {
     if (!st.on) return { cls: "off", t: "Desligado", s: "" };
-    if (st.active && st.game) return { cls: "game", t: `Jogo detectado: ${esc(st.game.name)}`, s: ago(st.game.since) };
+    if (st.active && st.game) return { cls: "game", t: `Jogo detectado: ${esc(st.game.name)}`, s: ago(st.game.since), tip: st.game.name };
     return { cls: "wait", t: "Esperando um jogo", s: "" };
   }
   function paintHero() {
@@ -147,11 +153,12 @@ Pages.gamemode = (() => {
     run.filter((a) => a.audio === "playing").forEach((a) => meta.push(`${esc(a.label)} tocando`));
     if (st.power) meta.push(`Energia: ${esc(st.power)}`);
     if (st.lean) meta.push("WebDark em repouso");
+    if (S.fails >= 3) meta.push("Não consegui atualizar agora: mostrando a última leitura");
     const live = st.active && st.game;
     const sub = live ? (st.freed_mb > 0 ? "Os apps voltam ao normal quando o jogo fecha." : "Esperando uns segundos antes de mexer, para o jogo terminar de abrir.")
       : est > 0 ? `Se um jogo abrisse agora: cerca de ${mb(est)}.` : "Nada mexido agora.";
     put(box, `<div class="gm-hinfo">
-        <div class="gm-st ${s.cls}"><i></i><b>${s.t}</b>${s.s ? `<span>${s.s}</span>` : ""}</div>
+        <div class="gm-st ${s.cls}"${s.tip ? ` title="${esc(s.tip)}"` : ""}><i></i><b>${s.t}</b>${s.s ? `<span>${s.s}</span>` : ""}</div>
         <div class="gm-k">RAM liberada agora</div>
         <div class="gm-n ${st.freed_mb > 0 ? "on" : ""}"><strong>${num}</strong><span>${unit}</span></div>
         <div class="gm-nsub">${sub}</div>
@@ -163,7 +170,7 @@ Pages.gamemode = (() => {
       <div class="gm-hact">
         <div class="gm-auto">
           <div class="t" id="gmautolbl"><b>Ligar sozinho quando um jogo abrir</b><span>${st.on ? "Ligado. Confere a cada 4 segundos se um jogo abriu." : "Desligado. Nada é mexido sozinho."}</span></div>
-          <button class="sw gm-sw ${st.on ? "on" : ""}" id="gmsw" data-f="sw" role="switch" aria-checked="${st.on}" aria-labelledby="gmautolbl"></button>
+          <button class="sw gm-sw ${st.on ? "on" : ""}" id="gmsw" data-f="sw" role="switch" aria-checked="${st.on}" aria-labelledby="gmautolbl"${S.sw === "auto" ? " disabled" : ""}></button>
         </div>
         <button class="ghost" id="gmprev" data-f="prev" ${S.planBusy ? "disabled" : ""}>${S.planBusy ? "Simulando…" : "Ver o que aconteceria agora"}</button>
       </div>`);
@@ -184,22 +191,24 @@ Pages.gamemode = (() => {
       const v = o[k] !== false, n = now(st);
       return `<div class="gm-auto gm-x">
         <div class="t" id="gmx-${k}"><b>${t}</b><span>${d}${n ? `<em>${n}</em>` : ""}</span></div>
-        <button class="sw gm-sw ${v ? "on" : ""}" data-x="${k}" data-f="x-${k}" role="switch" aria-checked="${v}" aria-labelledby="gmx-${k}"></button>
+        <button class="sw gm-sw ${v ? "on" : ""}" data-x="${k}" data-f="x-${k}" role="switch" aria-checked="${v}" aria-labelledby="gmx-${k}"${S.sw === k ? " disabled" : ""}></button>
       </div>`;
     }).join(""));
   }
   async function toggleExtra(k) {
     const st = S.st;
-    if (!st) return;
+    if (!st || S.sw) return;                             // um clique por vez: cliques rápidos mandavam o mesmo pedido várias vezes
     const want = (st.opts || {})[k] === false;
+    S.sw = k; paint();
     const d = await act(() => api.gm_opt(k, want));
-    if (!d) return toast("Não consegui mudar essa opção.");
+    S.sw = "";
+    if (!d || !Array.isArray(d.apps)) { paint(); return toast("Não consegui mudar essa opção."); }
     set(d);
   }
 
   async function toggleAuto() {
     const st = S.st;
-    if (!st) return;
+    if (!st || S.sw) return;                             // um clique por vez (antes 5 cliques rápidos = 5 pedidos "ligar")
     const want = !st.on;
     if (want) {
       const fr = running().filter((a) => a.rule === "freeze");
@@ -207,8 +216,10 @@ Pages.gamemode = (() => {
         body: `Estes apps estão em Congelar tudo e vão parar inteiros durante os jogos:\n\n${fr.map((a) => `${a.label}: ${warnOf(a)}.`).join("\n")}\n\nSe não quiser perder a chamada ou a música, deixe eles no Automático.` })) return;
     }
     const was = st.active;
+    S.sw = "auto"; paint();
     const d = await act(() => api.gm_set(want));
-    if (!d) return toast("Não consegui mudar o Modo game.");
+    S.sw = "";
+    if (!d || !Array.isArray(d.apps)) { paint(); return toast("Não consegui mudar o Modo game."); }
     set(d);
     toast(want ? "Modo game ligado. Ele age sozinho quando um jogo abrir." : was ? "Modo game desligado. Devolvi tudo o que ele tinha mudado." : "Modo game desligado.");
   }
@@ -388,7 +399,7 @@ Pages.gamemode = (() => {
   function paintLog() {
     const box = $("#gmlog");
     if (!box || !S.st) return;
-    const log = (S.st.log || []).slice(-20).reverse();
+    const log = (S.st.log || []).slice(0, 20);           // o Python já manda o mais novo primeiro (deque com appendleft)
     put(box, log.length ? `<ol>${log.map((e) => `<li><time>${hhmm(e.t)}</time><span>${esc(e.msg)}</span></li>`).join("")}</ol>`
       : '<div class="gm-none">Nada ainda. Quando um jogo abrir, o que o Modo game fizer aparece aqui.</div>');
   }
@@ -421,7 +432,7 @@ Pages.gamemode = (() => {
 
   return {
     mount(el) {
-      S.html = {};
+      S.html = {}; S.plan = false;                       // a simulação de outra visita ficava aberta com a hora antiga
       el.innerHTML = head("Modo game", "Mais RAM livre para o jogo, sem fechar nada e sem cortar a chamada nem a música.") + `
         <div class="gm" id="gm">
           <section class="gm-hero" id="gmhero"></section>

@@ -38,8 +38,8 @@ const TIPS = {
     ["Subir uma pasta", "Volta uma pasta acima. Clique no nome de uma pasta pra entrar nela.", "#dup"]]],
   files: ["Arquivos grandes", "Acha os arquivos que mais pesam e avisa o risco de apagar cada um.", [
     ["Procurar", "Varre o disco atrás de arquivos maiores que o tamanho escolhido. Continua em segundo plano se você sair da tela.", "#scan"],
-    ["Risco: Seguro, Cuidado, Perigo", "SEGURO: o programa recria sozinho. CUIDADO: só você sabe se precisa. NÃO APAGUE: pode quebrar o Windows (fica trancado).", ".legend"],
-    ["Apagar todos os seguros", "Manda pra lixeira só o que está marcado como seguro. Dá pra recuperar da lixeira do Windows.", "#delsafe"]]],
+    ["Risco: Seguro, Cuidado, Não apague", "SEGURO: o programa recria sozinho. CUIDADO: só você sabe se precisa. NÃO APAGUE: pode quebrar o Windows (fica trancado).", ".legend"],
+    ["Mandar os seguros pra lixeira", "Manda pra lixeira só o que está marcado como seguro. Dá pra recuperar da lixeira do Windows.", "#delsafe"]]],
   dups: ["Duplicados", "Acha arquivos idênticos espalhados e deixa uma cópia de cada.", [
     ["Procurar", "Compara o conteúdo dos arquivos, não só o nome. Pode levar alguns minutos.", "#dupgo"],
     ["Mandar marcados pra lixeira", "Em cada grupo, uma cópia sempre fica sem marca. O app nunca deixa apagar todas as cópias.", "#dupdel"]]],
@@ -62,6 +62,7 @@ const TIPS = {
     ["Desligar os recomendados", "Desliga o que quase ninguém precisa abrindo sozinho. O Windows liga mais rápido. Dá pra religar depois.", "#rec"],
     ["Detalhes", "Clique num item da lista pra ler o que ele é e se vale desligar.", "#detail"]]],
   net: ["Rede", "Internet mais rápida e estável.", [
+    ["Uso da rede agora", "Download e upload do último minuto e os apps que mais usam a rede. Passe o mouse no gráfico para ver cada segundo.", "#n-live"],
     ["Wi-Fi e adaptadores", "Mostra a velocidade de cada placa de rede e o sinal do Wi-Fi.", "#n-wifi"],
     ["Melhor DNS", "Testa vários servidores de DNS de verdade e mostra qual responde mais rápido. Ajuda os sites a começarem a abrir, não muda o ping dos jogos. Trocar não é obrigatório e dá pra voltar ao automático.", "#n-dnstest"],
     ["Otimização de Entrega", "Impede o Windows de usar sua internet pra repassar atualizações a outros PCs.", "#n-do"],
@@ -79,6 +80,7 @@ const TIPS = {
     ["Quem mais usa", "Os programas que mais ocupam a RAM agora, somando todos os processos de cada um.", "#m-top"],
     ["Quando a RAM apertou", "O WebDark anota quando a RAM aperta, com o jogo e quem mais usava, e avisa programas que só crescem (vazamento).", "#m-hist"],
     ["Modo game", "Congelar e aliviar os apps que ficam abertos enquanto você joga agora fica no Modo game.", "#m-apps"],
+    ["Versões mais leves", "Programas seus que têm uma opção que gasta menos RAM. O WebDark só abre o site oficial, nunca baixa nada.", "#m-alt"],
     ["Arquivo de paginação", "Mostra se está no automático (o melhor). Se estiver fixo, dá pra voltar ao automático.", "#m-pf"],
     ["Compressão de memória", "Mostra se a compressão está ligada (padrão do Windows) e religa se algum otimizador desligou.", "#m-mma"]]],
   game: ["Verificação de jogos", "O que costuma estar errado e tira FPS sem você saber.", [
@@ -122,6 +124,8 @@ const PLAN = [
     d: "Saúde do disco e diagnóstico do Windows.", why: "Descobre problema antes de virar perda de dados.", care: "Se o disco der alerta, faça backup antes de tudo." },
   { k: "net", icon: "", t: "Melhore a internet", where: ["net", "net"], sel: "#n-dnstest", level: "Seguro", time: "3 min",
     d: "Teste o melhor DNS e confira o Wi-Fi e os drivers.", why: "Sites começam a abrir mais rápido (o ping dos jogos não muda).", care: "Trocar DNS é opcional e dá pra voltar ao automático." },
+  { k: "gamemode", icon: "", t: "Ligue o Modo game", where: ["gamemode"], sel: "#gmsw", level: "Seguro", time: "1 min",
+    d: "Quando um jogo abre, os apps fora da tela soltam a RAM sem fechar nada.", why: "Mais RAM livre para o jogo, sem cortar a chamada nem a música.", care: "Desligar devolve tudo na hora." },
   { k: "sec", icon: "", t: "Ligue o vigia de temperatura (opcional)", where: ["protect", "security"], sel: "#sw-on", level: "Opcional", time: "2 min",
     d: "Baixa o clock sozinho se o PC esquentar demais.", why: "Protege notebooks e PCs que esquentam.", care: "Vem desligado: só funciona se você ligar." },
 ];
@@ -135,7 +139,8 @@ const TUTOR = {
   space: ["Acha os arquivos que mais pesam, com aviso de risco. Tudo vai pra lixeira, então dá pra voltar atrás.", "Clique em Procurar e apague os marcados como seguros."],
   power: ["O plano de energia decide se o PC economiza ou rende o máximo.", "Em PC de mesa, escolha Alto desempenho."],
   health: ["Confere se o disco está bom e se o Windows tem algum problema.", "Rode o diagnóstico e leia o resultado."],
-  net: ["O DNS é a agenda da internet. Um mais rápido faz os sites abrirem antes.", "Clique em Testar DNS e veja qual responde melhor."],
+  net: ["O DNS é a agenda da internet. Um mais rápido faz os sites abrirem antes.", "Clique em Testar e achar o melhor e veja qual responde mais rápido."],
+  gamemode: ["Quando um jogo abre, os apps que não estão na tela (navegador, Discord) ficam só com o que você usa e o resto sai da RAM.", "Ligue o interruptor Ligar sozinho quando um jogo abrir."],
   sec: ["Vigia a temperatura e baixa o clock sozinho se o PC esquentar demais. É opcional.", "Ligue o interruptor se o seu PC esquenta."],
 };
 
@@ -191,7 +196,7 @@ const Tutor = (() => {
 const TOPICS = [
   ["O que é bloatware?", "São programas que já vêm instalados no Windows ou no PC novo (jogos de fábrica, propagandas, testes de antivírus) e quase ninguém usa. Ocupam espaço e às vezes rodam em segundo plano."],
   ["O que é DNS?", "É a “agenda telefônica” da internet: transforma o nome do site (google.com) no endereço dele. Se o DNS é lento, todo site demora um pouco mais pra começar a abrir."],
-  ["Por que o app pede administrador?", "Mexer em serviços, no registro e em pastas do Windows exige permissão especial. O WebDark funciona sem administrador, mas algumas limpezas, reparos e ajustes ficam travados e aparecem com a etiqueta PRECISA DE ADMIN."],
+  ["Por que o app pede administrador?", "Mexer em serviços, no registro e em pastas do Windows exige permissão especial. O WebDark funciona sem administrador, mas algumas limpezas, reparos e ajustes ficam travados e aparecem com a etiqueta Precisa de admin."],
   ["Posso desfazer o que o WebDark faz?", "Quase tudo. Apps removidos reinstalam pela Microsoft Store. Arquivos apagados vão pra lixeira do Windows. Cada ajuste tem o botão Desfazer pra voltar ao padrão, e o app cria um ponto de restauração antes de mexer no sistema (como administrador)."],
   ["O que é o ponto de restauração?", "Uma “foto” das configurações do Windows num momento. Se algo der errado, você volta pra essa foto pela Restauração do Sistema do Windows."],
   ["Posso desligar a hibernação?", "Pode. O arquivo dela ocupa vários GB. Você perde o Iniciar Rápido e a hibernação, mas desligar e suspender continuam normais."],
@@ -271,7 +276,7 @@ Pages.help = (() => {
   }
   return {
     mount(el) {
-      el.innerHTML = `<div><h1>Ajuda e dicas</h1><div class="muted">Sem pressa e sem obrigação. Use o plano abaixo no seu ritmo, ou clique no de qualquer tela pra entender cada botão dela.</div></div>
+      el.innerHTML = `<div><h1>Ajuda e dicas</h1><div class="muted">Sem pressa e sem obrigação. Use o plano abaixo no seu ritmo, ou clique em Dicas, no topo de qualquer tela, pra entender cada botão dela.</div></div>
         <div class="scroll">
           <div class="card tutorcta"><div style="flex:1"><b>Otimização guiada</b><div class="muted">Eu levo você a cada ferramenta, explico em uma frase o que ela faz e você otimiza o PC enquanto aprende.</div></div>
             <button class="btn" id="tutgo">Me guie</button></div>
