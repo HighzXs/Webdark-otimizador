@@ -164,7 +164,7 @@ SpaceTabs.dups = (() => {
     const box = $("#dupl");
     if (!box) return;
     if (S.scanning) W.put(box);
-    else if (!S.groups.length) box.innerHTML = S.done ? '<div class="empty">Nenhum duplicado desse tamanho por aqui. <br>Tente “maiores que 1 MB” ou outra pasta.</div>'
+    else if (!S.groups.length) box.innerHTML = S.failed ? '<div class="empty">A busca falhou. Tente de novo.</div>' : S.done ? '<div class="empty">Nenhum duplicado desse tamanho por aqui. <br>Tente “maiores que 1 MB” ou outra pasta.</div>'
       : '<div class="empty">Escolha onde procurar e clique em “Procurar”.<br>A busca continua sozinha se você trocar de tela.</div>';
     else box.innerHTML = S.groups.map((g) => `<div class="grp" style="padding-top:16px">${g.files.length} cópias de ${fmt(g.size)} • desperdício de ${fmt(g.size * (g.files.length - 1))}</div>` +
       g.files.map((f) => `<div class="row slim" data-p="${esc(f.path)}" style="--cols:44px 1fr 100px">
@@ -186,7 +186,7 @@ SpaceTabs.dups = (() => {
     else if (lst) W.set({ count: `${nBR(+lst[1])} arquivos do tamanho pedido` });
   });
   on("dups:done", (d) => {
-    S.groups = d.groups; S.total = d.total; S.scanning = false; S.done = true; busy(-1); W.stop();
+    S.groups = d.groups; S.total = d.total; S.failed = !!d.error; S.scanning = false; S.done = true; busy(-1); W.stop();
     S.marks = new Set(d.groups.flatMap((g) => g.files.slice(1).map((f) => f.path)));
     paint();
     revealList($("#dupl"));

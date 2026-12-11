@@ -100,7 +100,7 @@ def summarize(events, n=5):
                 continue
             d = e["data"]
             name = d.get("FriendlyName") or d.get("Name") or d.get("AppName") or d.get("FileName") or "?"
-            extra = _int(d.get("DegradationTime")) or _int(d.get("TotalTime")) or 0
+            extra = _int(d.get("DegradationTime")) or 0     # só o atraso; TotalTime inclui o tempo normal de abrir
             key = name.lower()
             if extra > seen.get(key, {}).get("ms", -1):
                 seen[key] = {"name": name, "kind": KIND.get(e["id"], "app"), "ms": extra}
@@ -116,10 +116,12 @@ def _decode(raw):
     try:
         return raw.decode("utf-8")
     except UnicodeDecodeError:
-        try:
-            return raw.decode("mbcs", "replace")         # só existe no Windows
-        except LookupError:
-            return raw.decode("latin-1", "replace")
+        for enc in ("oem", "mbcs"):                     # página do console, depois a do Windows (só existem no Windows)
+            try:
+                return raw.decode(enc, "replace")
+            except LookupError:
+                pass
+        return raw.decode("latin-1", "replace")
 
 
 def read(n=5):

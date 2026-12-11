@@ -65,6 +65,16 @@ const ready = new Promise((res) => {
   else window.addEventListener("pywebviewready", () => res());
 });
 const api = new Proxy({}, { get: (_, name) => async (...a) => { await ready; return window.pywebview.api[name](...a); } });
+// Um método da Api que levantou erro no Python e ninguém tratou: avisa (no máximo a cada 10 s) em vez de sumir calado.
+addEventListener("unhandledrejection", (e) => {
+  e.preventDefault();
+  console.warn("Api sem tratamento:", e.reason);
+  const now = Date.now();
+  if (now - (window.__rejAt || 0) < 10000) return;
+  window.__rejAt = now;
+  const msg = String((e.reason && e.reason.message) || e.reason || "").slice(0, 120);
+  if (typeof toast === "function") toast("Algo deu errado" + (msg ? ": " + msg : "."));
+});
 on("error", (msg) => toast("" + msg));
 // Modo game: o WebDark em repouso enquanto o jogo roda (selflean.py). Sem o foco, intervalos e animações param
 // (html.gm-quiet, theme.css); ao voltar para a janela, tudo segue de onde estava.

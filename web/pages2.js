@@ -225,12 +225,13 @@ Pages.idleapps = (() => {
     const box = $("#ia-list"), note = $("#ia-note");
     if (!box) return;
     const I = S.info;
-    if (note) note.innerHTML = !I ? "" : `Entra aqui o que você não abre há mais de ${I.limit} dias (ou nunca vi abrir).`
+    if (note) note.innerHTML = !I || I.error ? "" : `Entra aqui o que você não abre há mais de ${I.limit} dias (ou nunca vi abrir).`
       + (I.prefetch ? "" : " <b>Como administrador a lista fica mais precisa</b>: o Windows só mostra o registro completo de execução para o administrador.")
       + (I.observing ? "" : " Ligar a observação (Configurações) também ajuda.");
     refreshing(box.parentElement, S.loading && S.loaded);
     if (S.loading && !S.loaded) W.put(box);
-    else box.innerHTML = !S.items.length ? '<div class="empty">Nada parado há muito tempo. Você usa o que tem instalado.</div>' :
+    else box.innerHTML = I && I.error ? '<div class="empty">A leitura falhou. Clique em Atualizar para tentar de novo.</div>'
+      : !S.items.length ? '<div class="empty">Nada parado há muito tempo. Você usa o que tem instalado.</div>' :
       S.items.map((p) => `<div class="row slim" data-id="${esc(p.id)}" style="--cols:${COLS}">
         <div style="min-width:0"><div class="name">${esc(p.name)}</div></div>
         <div class="why">${esc(p.publisher || "—")}</div>

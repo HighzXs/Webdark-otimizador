@@ -106,10 +106,15 @@ def undo(rec):
         return True
     try:
         if rec.get("kind") == "plan":
-            return active() != rec.get("new") or _set(rec["old"])
+            cur = active()
+            if cur is None:
+                return False                                # não deu para ler: guarda e tenta depois
+            return cur != rec.get("new") or _set(rec["old"])
         if rec.get("kind") == "overlay":
             cur = overlay()
-            return cur is None or cur != rec.get("new") or _set_overlay(rec["old"])
+            if cur is None:
+                return False
+            return cur != rec.get("new") or _set_overlay(rec["old"])
     except (OSError, ValueError, KeyError, TypeError):
         return False
     return True

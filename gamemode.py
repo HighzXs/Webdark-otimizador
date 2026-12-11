@@ -497,9 +497,10 @@ class GameMode:
     def __init__(self, freezer, prefs, save, emit, lean=None):
         self._fz, self._prefs, self._save_prefs, self._emit = freezer, prefs, save, emit
         self._lean = lean                  # selflean.SelfLean: o próprio WebDark em repouso durante o jogo (ou None)
+        self._pfail = False                       # a volta do plano já falhou (aviso dado uma vez)
         self._power, self._ptried = None, False   # energia de jogo: registro do gamepower.apply (gravado no gamemode.json)
         self._wifi, self._wtried = None, False    # netopt.WifiGame: Wi-Fi sem varredura de fundo (nada gravado)
-        self._calm = bgcalm.BgCalm(save=lambda held: self._write())   # apps pesados de fundo: registro em gamemode.json "calm"
+        self._calm = bgcalm.BgCalm(save=lambda held: self._locked_write())   # apps pesados de fundo: registro em gamemode.json "calm"
         self._sound_pids = set()
         self._peak = 0                     # maior RAM liberada nesta partida (para o resumo no fim)
         self._lock = threading.RLock()
@@ -549,6 +550,10 @@ class GameMode:
             pass
 
     # ---- registro
+    def _locked_write(self):
+        with self._lock:
+            self._write()
+
     def _write(self):
         path = _records_file()
         try:
@@ -807,8 +812,8 @@ class GameMode:
                     self._write()
             if rec:
                 self._note(f"Energia de jogo: {gamepower.name(rec)} até o jogo fechar.")
-        elif not opts["power"] and self._power:
-            self._power_off()
+        elif not opts["power"] and self._power and not self._pfail:
+            self._power_off()                             # se falhar, tenta de novo só no fim do jogo
         if opts["wifi"] and not self._wtried:
             self._wtried = True
             n = self._wifi_on()
@@ -837,9 +842,12 @@ class GameMode:
             if ok and self._power is rec:
                 self._power = None
             self._write()
-        if not ok:
+        if not ok and not self._pfail:
+            self._pfail = True                            # avisa uma vez, não a cada volta de 4 s
             self._note("Não consegui voltar o plano de energia de antes. Tento de novo ao fechar o WebDark.")
-        return True
+        if ok:
+            self._pfail = False
+        return ok
 
     def _wifi_on(self):
         with self._lock:
@@ -860,28 +868,31 @@ class GameMode:
                     pass
 
     def _calm_tick(self, opts):
-        """Apps pesados de fundo (extra "calm"): uma leitura por volta do laço, só com o jogo confirmado."""
+        """Apps pesados de fundo (extra "calm"): uma leitura por volta do laço, só com o jogo confirmado.
+        Com o lock: o shutdown (outra thread) não devolve as prioridades no meio de uma leitura."""
         g = self._game
-        if not opts["calm"] or not g:
-            if self._calm.held:
-                self._calm.restore()
-            return
-        if self._sound_pids is None:
-            return
-        skip = set(self._pid_gid) | self._sound_pids          # o que o Modo game já cuida e quem está com som
-        try:
-            names = self._calm.tick(g["pid"], g.get("path") or "", skip)
-        except Exception:
-            return
+        with self._lock:
+            if self._stop.is_set():
+                return
+            if not opts["calm"] or not g:
+                if self._calm.held:
+                    self._calm.restore()
+                return
+            skip = set(self._pid_gid) | self._sound_pids          # o que o Modo game já cuida e quem está com som
+            try:
+                names = self._calm.tick(g["pid"], g.get("path") or "", skip)
+            except Exception:
+                return
         if names:
             self._note("Segurei em segundo plano (prioridade abaixo do normal até o jogo fechar): " + ", ".join(sorted(set(names))[:4]) + ".")
 
     def _extras_off(self):
-        if self._calm.held:
-            try:
-                self._calm.restore()
-            except Exception:
-                pass
+        with self._lock:
+            if self._calm.held:
+                try:
+                    self._calm.restore()
+                except Exception:
+                    pass
         self._wifi_off()
         if self._lean is not None and self._lean.active:
             try:

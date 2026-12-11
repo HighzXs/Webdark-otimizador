@@ -50,7 +50,13 @@ def pick(rows, hits, game_dir, skip_pids, protected, held):
     return new_hits, out
 
 
+RECORDERS = ("obs64", "obs32", "obs.exe", "streamlabs", "medal", "outplayed", "xsplit", "nvcontainer", "shadowplay",
+             "amdow", "radeonsoftware", "gamebar", "bdcam", "action_x64", "twitchstudio")   # gravar/transmitir
+
+
 def _default_protected(name, exe):
+    if any(r in name for r in RECORDERS):
+        return True                                    # gravando o jogo: abaixo do normal derruba quadros
     try:
         import usage
         if name in usage.PROTECTED or any(p in name or p in exe for p in usage.PROTECTED_PARTS):
@@ -73,7 +79,8 @@ class BgCalm:
 
     def _sample(self):
         now, rows, seen = time.monotonic(), [], {}
-        for p in psutil.process_iter(["name", "exe", "create_time", "cpu_times", "nice"]):
+        # só o barato para todos (nome, hora de criação, tempo de CPU); caminho e prioridade só de quem passou do limite
+        for p in psutil.process_iter(["name", "create_time", "cpu_times"]):
             info = p.info
             ct, cpu = info.get("create_time"), info.get("cpu_times")
             if ct is None or cpu is None:
@@ -84,8 +91,14 @@ class BgCalm:
             last = self._prev.get(key)
             if last is None or now - last[1] <= 0:
                 continue
-            rows.append({"key": key, "pid": p.pid, "name": info.get("name") or "", "exe": info.get("exe") or "",
-                         "nice": info.get("nice"), "pct": (used - last[0]) / (now - last[1]) * 100.0})
+            pct = (used - last[0]) / (now - last[1]) * 100.0
+            if pct < HOG_PCT:
+                continue
+            try:
+                exe, nice = p.exe() or "", p.nice()
+            except (psutil.Error, OSError):
+                continue
+            rows.append({"key": key, "pid": p.pid, "name": info.get("name") or "", "exe": exe, "nice": nice, "pct": pct})
         self._prev = seen
         return rows
 

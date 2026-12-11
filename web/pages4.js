@@ -181,14 +181,15 @@ Pages.power = (() => {
     show() {
       loadAll();
       const tickLive = () => { if (S.clock) api.clock_live().then((r) => { S.live = r; paintClock(); }); };
+      clearInterval(S.timer);
       S.timer = setInterval(tickLive, 3000);
       // espera a leitura do clock só quando ela ainda não veio; o intervalo para ao achar, em 20 s ou ao sair da tela
-      clearInterval(S.wp);
+      clearInterval(S.wp); clearTimeout(S.wpT);
       if (!S.clock) {
         S.wp = setInterval(() => { if (S.clock && $("#presets")) {
           if (!$("#presets").children.length) $("#presets").innerHTML = Object.keys(S.clock.presets).map((n) => `<button class="ghost" data-p="${esc(n)}">${esc(n)}</button>`).join("");
           clearInterval(S.wp); } }, 500);
-        setTimeout(() => clearInterval(S.wp), 20000);
+        S.wpT = setTimeout(() => clearInterval(S.wp), 20000);
       }
     },
     unmount() { clearInterval(S.timer); clearInterval(S.wp); },
