@@ -26,7 +26,7 @@ Pages.memuse = (() => {
     if (!r) { box.innerHTML = `<div class="muted">${S.err ? "Não consegui ler a memória agora. Tento de novo em alguns segundos." : "Lendo a memória…"}</div>`; return; }
     if (!d || !d.pdh) {                     // sem os contadores do Windows: só o uso, como antes
       const col = r.percent >= 90 ? "var(--danger)" : r.percent >= 75 ? "var(--care)" : "var(--ok)";
-      box.innerHTML = `<b>${fmt(r.total - r.avail)} em uso de ${fmt(r.total)}</b> <span class="muted">• ${fmt(r.avail)} disponíveis • ${r.percent}%</span>
+      box.innerHTML = `<b>${fmt(r.total - r.avail)} em uso de ${fmt(r.total)}</b> <span class="muted">• ${fmt(r.avail)} disponíveis • ${Math.round(r.percent)}%</span>
         <div class="meter" style="margin:8px 0"><i style="width:${r.percent}%;background:${col}"></i></div>`;
       return;
     }
@@ -37,12 +37,12 @@ Pages.memuse = (() => {
     const seg = [["Em uso", used, col], ["Comprimida", comp, "#9cc3ff"], ["Cache", standby, "color-mix(in oklab, var(--accent) 45%, #3a3d44)"], ["Livre", free, "var(--raised)"]]
       .filter((x) => x[1] > 0);
     const commit = d.commit && d.commit_limit
-      ? `<div><b>${fmt(d.commit)} de ${fmt(d.commit_limit)}</b> confirmados <span class="muted">(${d.commit_pct}%)</span>
+      ? `<div><b>${fmt(d.commit)} de ${fmt(d.commit_limit)}</b> confirmados <span class="muted">(${Math.round(d.commit_pct)}%)</span>
           <div class="muted">O quanto os programas pediram, somando a RAM e o arquivo de paginação. Perto de 100%, programas fecham com “sem memória”.</div></div>` : "";
     const faults = d.hard_faults >= 300
       ? `<div><b>${d.hard_faults} leituras/s</b> do disco por falta de RAM<div class="muted">Valores altos por muito tempo causam engasgos. Um pico ao abrir um programa é normal.</div></div>`
       : `<div><b>Quase nenhuma leitura</b> do disco por falta de RAM<div class="muted">Bom sinal: o que os programas usam está na memória.</div></div>`;
-    box.innerHTML = `<b>${fmt(d.used)} em uso de ${fmt(T)}</b> <span class="muted">• ${fmt(d.avail)} disponíveis • ${d.percent}%</span>
+    box.innerHTML = `<b>${fmt(d.used)} em uso de ${fmt(T)}</b> <span class="muted">• ${fmt(d.avail)} disponíveis • ${Math.round(d.percent)}%</span>
       <div class="mb-bar" role="img" aria-label="Divisão da memória">${seg.map(([n, v, c]) => `<i title="${n}: ${fmt(v)}" style="width:${pct(v)}%;background:${c}"></i>`).join("")}</div>
       <div class="mb-leg">${seg.map(([n, v, c]) => `<span style="--c:${c}">${n} <b>${fmt(v)}</b></span>`).join("")}</div>
       <div class="mb-stat" style="--c:${col}">${msg}</div>
@@ -149,7 +149,7 @@ Pages.memuse = (() => {
     const lv = e.level === "critica" ? "Faltou RAM" : "RAM apertada";
     return `<div class="mh-ev"><b>${live ? "Agora: " : ""}${lv}${e.game ? ` jogando ${esc(e.game)}` : ""}</b>
       <span class="when">• ${when(e.start)} • ${live ? "há" : "por"} ${dur(e.start, e.end)}</span>
-      <div class="muted">Sobrou só ${fmt(e.min_avail)} livre (${e.min_avail_pct}%)${e.max_commit_pct >= 90 ? `, memória confirmada em ${e.max_commit_pct}%` : ""}.</div>
+      <div class="muted">Sobrou só ${fmt(e.min_avail)} livre (${Math.round(e.min_avail_pct)}%)${e.max_commit_pct >= 90 ? `, memória confirmada em ${Math.round(e.max_commit_pct)}%` : ""}.</div>
       ${who ? `<div class="who">Quem mais usava: ${who}</div>` : ""}</div>`;
   }
 

@@ -107,7 +107,7 @@ Pages.security = (() => {
     if (!tk || !$("#cpuBig")) return;
     $("#cpuBig").textContent = tk.cpu != null ? `CPU ${Math.round(tk.cpu)}°C` : "CPU —"; $("#cpuBig").style.color = tcolor(tk.cpu);
     $("#gpuBig").textContent = tk.gpu != null ? `GPU ${Math.round(tk.gpu)}°C` : "GPU —"; $("#gpuBig").style.color = tcolor(tk.gpu);
-    $("#clk").textContent = tk.mhz != null && tk.util != null ? `Clock ${(tk.mhz / 1000).toFixed(2)} GHz • Uso ${Math.round(tk.util)}%` : "";
+    $("#clk").textContent = tk.mhz != null && tk.util != null ? `Clock ${(tk.mhz / 1000).toFixed(2).replace(".", ",")} GHz • Uso ${Math.round(tk.util)}%` : "";
     const [txt, col] = STATE[tk.state] || STATE.nosensor;
     $("#stt").textContent = txt + (tk.throttled && tk.cur_max ? `  (clock em ${tk.cur_max}%)` : "") + (tk.enabled ? "" : "  — proteção DESLIGADA"); $("#stt").style.color = col;
     drawHist(); drawCurve();
@@ -117,7 +117,7 @@ Pages.security = (() => {
     const ev = S.events;
     $("#evl").textContent = ev && ev.events.length ? ev.events.map(([t, k, x]) => `${t.slice(5, 16)}  ${KIND[k] || "•"} ${x}`).join("\n") : "Nada ainda. Quando o PC esquentar, aparece aqui.";
     $("#evtip").textContent = ev && ev.hot7 >= 3 ? `O PC passou do limite ${ev.hot7} vezes nos últimos 7 dias. Limpe a poeira dos coolers, use o notebook em superfície dura e, se for antigo, troque a pasta térmica.` : "";
-    $("#prc").textContent = S.procs ? (S.procs.map((p) => `${p.name.slice(0, 34).padEnd(36)}${p.cpu.toFixed(1).padStart(5)}% da CPU`).join("\n") || "Nada pesado agora. ") : "Lendo…";
+    $("#prc").textContent = S.procs ? (S.procs.map((p) => `${p.name.slice(0, 34).padEnd(36)}${dec1(p.cpu).padStart(5)}% da CPU`).join("\n") || "Nada pesado agora. ") : "Lendo…";
   }
   const patch = async (p) => { const r = await api.sec_save(p); S.cfg = { ...S.cfg, ...r }; info(); drawCurve(); };
   on("sec:tick", (t) => { S.tick = t; live(); });
@@ -137,7 +137,7 @@ Pages.security = (() => {
           <div style="display:flex;align-items:baseline;gap:30px"><span style="font-size:34px;font-weight:800" id="cpuBig">CPU —</span><span style="font-size:34px;font-weight:800" id="gpuBig">GPU —</span><span style="flex:1"></span><span class="muted" id="clk"></span></div>
           <div style="font-weight:700;margin:2px 0 8px" id="stt">${S.tick ? "" : '<span class="muted">Ligando o sensor de temperatura…</span>'}</div><canvas id="hist" style="width:100%;height:150px"></canvas></div>
         <h2>Proteção térmica</h2><div class="card" style="padding:16px 18px;display:flex;flex-direction:column;gap:14px">
-          <div class="set" style="padding:0"><div class="sw" id="sw-on"></div><div class="t"><b>Ligada: segue a curva abaixo e baixa o clock sozinha</b><div class="muted" id="pc"></div></div></div>
+          <div class="set" style="padding:0"><div class="sw" id="sw-on"></div><div class="t"><b>Ligar a proteção: segue a curva abaixo e baixa o clock sozinha</b><div class="muted" id="pc"></div></div></div>
           <div class="tools"><button class="ghost" data-m="gamer">Gamer</button><button class="ghost" data-m="careful">Cuidadoso</button><button class="ghost" data-m="very">Bem cuidadoso</button><button class="ghost" id="sug">Sugerir pro meu PC</button></div>
           <canvas id="curve" style="width:100%;height:300px;touch-action:none"></canvas>
           <div class="muted" id="curvel"></div>

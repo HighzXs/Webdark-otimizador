@@ -33,7 +33,7 @@ Pages.health = (() => {
       else if (!u.updates.length) rows.push(["ok", "Nenhuma atualização pendente."]);
       else { rows.push(["care", `${u.updates.length} atualização(ões) pendente(s). Instale pelo Windows Update:`]);
         u.updates.forEach((x) => rows.push(["care", `   ${x.Title}  (${x.Driver ? "driver" : "Windows"}, ${fmt(x.Size || 0)}${x.Reboot ? " • pede reinicialização" : ""})`])); }
-      if (u.drivers.length) { rows.push(["care", `${u.drivers.length} driver(s) com mais de 3 anos (estimativa pela data; procure no site do fabricante):`]);
+      if (u.drivers.length) { rows.push(["care", `${plural(u.drivers.length, "driver", "drivers")} com mais de 3 anos (estimativa pela data; procure no site do fabricante):`]);
         u.drivers.forEach((d) => rows.push(["care", `   ${d.DeviceName} — ${d.Manufacturer}, versão ${d.DriverVersion}, de ${d.Date}`])); }
       else if (!u.error) rows.push(["ok", "Nenhum driver de vídeo, rede, áudio ou bluetooth com mais de 3 anos."]);
       return rows.map(([lv, t]) => `<div class="diag" style="white-space:pre-wrap"><i class="gc-dot" style="background:${LV[lv][1]}"></i><span>${esc(t)}</span></div>`).join("");
@@ -109,7 +109,7 @@ Pages.power = (() => {
     $("#clk").hidden = !c;
     if (!c) return;
     $("#cpuname").textContent = `${c.name}  •  clock base ${c.base} MHz  •  ${c.threads} threads`;
-    $("#livetxt").textContent = S.live ? `${(S.live.mhz / 1000).toFixed(2)} GHz   •   CPU em uso ${Math.round(S.live.util)}%` : "—";
+    $("#livetxt").textContent = S.live ? `${(S.live.mhz / 1000).toFixed(2).replace(".", ",")} GHz   •   CPU em uso ${Math.round(S.live.util)}%` : "—";
     $("#mxl").textContent = `Clock máximo: ${$("#mx").value}%`;
     $("#mnl").textContent = `Clock mínimo: ${$("#mn").value}%`;
   }

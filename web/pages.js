@@ -408,7 +408,7 @@ SpaceTabs.files = (() => {
     const safe = safeRows(), total = safe.reduce((a, r) => a + r.size, 0);
     const sb = $("#delsafe");
     sb.disabled = !safe.length || F.scanning;
-    sb.textContent = safe.length ? `Apagar todos os seguros (${fmt(total)})` : "Apagar todos os seguros";
+    sb.textContent = safe.length ? `Mandar os seguros pra lixeira (${fmt(total)})` : "Mandar os seguros pra lixeira";
     const chk = [...F.checked].map((id) => F.rows.find((r) => r.id === id)).filter(Boolean);
     const cb = $("#delchk");
     cb.hidden = !chk.length;
@@ -463,10 +463,10 @@ SpaceTabs.files = (() => {
             <input class="search" id="q" placeholder="Nome ou pasta…" value="${esc(F.query)}"></div>
         </div>
         <div class="filters">
-          ${[["", "Todos"], ["ok", "Seguros"], ["care", "Cuidado"], ["danger", "Perigo"]].map(([l, t]) => `<button class="chip ${F.level === l ? "on" : ""}" data-l="${l}">${t}</button>`).join("")}
+          ${[["", "Todos"], ["ok", "Seguros"], ["care", "Cuidado"], ["danger", "Não apague"]].map(([l, t]) => `<button class="chip ${F.level === l ? "on" : ""}" data-l="${l}">${t}</button>`).join("")}
           <span style="flex:1"></span>
           <button class="btn red" id="delchk" hidden></button>
-          <button class="btn" id="delsafe" disabled>Apagar todos os seguros</button>
+          <button class="btn" id="delsafe" disabled>Mandar os seguros pra lixeira</button>
         </div>
         <div class="muted legend">SEGURO = o programa recria • CUIDADO = só você sabe • NÃO APAGUE = pode quebrar o Windows</div>
         <div class="card" style="flex:1;min-height:0;display:flex;flex-direction:column;overflow:hidden">
@@ -483,7 +483,7 @@ SpaceTabs.files = (() => {
       };
       $("#q").oninput = (e) => { F.query = e.target.value; renderList(); };
       $$("[data-l]", el).forEach((c) => c.onclick = () => { F.level = c.dataset.l; $$("[data-l]", el).forEach((x) => x.classList.toggle("on", x === c)); renderList(); });
-      $("#delsafe").onclick = () => trash(safeRows(), "Apagar todos os seguros");
+      $("#delsafe").onclick = () => trash(safeRows(), "Mandar os seguros pra lixeira");
       $("#delchk").onclick = () => trash([...F.checked].map((id) => F.rows.find((r) => r.id === id)).filter(Boolean), "Mandar marcados para a lixeira");
       $("#list").onclick = (e) => {
         const row = e.target.closest(".row");

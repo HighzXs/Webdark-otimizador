@@ -393,7 +393,7 @@ Pages.netconn = (() => {
       return;
     }
     let html = (d.adapters || []).map((a) => `<div class="drv"><span style="flex:1;min-width:0"><b>${esc(a.Name)}</b>
-      <span class="muted">${esc(a.InterfaceDescription)}</span></span><span class="muted">${esc(a.LinkSpeed)}</span>
+      <span class="muted">${esc(a.InterfaceDescription)}</span></span><span class="muted">${esc(String(a.LinkSpeed || "").replace(/(\d)\.(\d)/, "$1,$2"))}</span>
       <span class="pill ${a.Status === "Up" ? "ok" : "care"}">${a.Status === "Up" ? "Ligado" : "Desconectado"}</span></div>`).join("") || '<div class="muted">Nenhum adaptador de rede encontrado.</div>';
     const w = d.wifi;
     if (w && w.status === "ok") {

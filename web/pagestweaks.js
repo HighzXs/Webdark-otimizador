@@ -162,9 +162,9 @@ const TW = (() => {
     else if (admBtn) st = '<button class="ghost" id="twadmbtn">Reabrir como administrador</button>';
     else if (n) st = `<span class="pill ok tw2-ok">${GI("check")}Tudo em ordem</span>`;
     const notes = [];
-    if (needAdm) notes.push(doable.length ? `${needAdm === 1 ? "1 de sistema fica" : `${needAdm} de sistema ficam`} de fora: ${needAdm === 1 ? "precisa" : "precisam"} de administrador.`
+    if (needAdm) notes.push(doable.length ? `${needAdm === 1 ? "1 ajuste de sistema fica" : `${needAdm} ajustes de sistema ficam`} de fora: ${needAdm === 1 ? "precisa" : "precisam"} de administrador.`
       : `${needAdm === 1 ? "Falta 1 sem risco que precisa" : `Faltam ${needAdm} sem risco que precisam`} de administrador.`);
-    if (risky) notes.push(doable.length || running ? `${risky === 1 ? "O com risco fica" : `Os ${risky} com risco ficam`} de fora: aplique um por um.`
+    if (risky) notes.push(doable.length || running ? `${risky === 1 ? "O ajuste com risco fica" : `Os ${risky} ajustes com risco ficam`} de fora: ${risky === 1 ? "aplique-o sozinho, se quiser" : "aplique um por um"}.`
       : `${risky === 1 ? "Falta 1 com risco" : `Faltam ${risky} com risco`}: aplique só se quiser, um por um.`);
     const note = notes.join(" ");
     act.innerHTML = `<div class="tw2-lg"><span><i class="a"></i>Aplicados <b>${on}</b></span><span><i></i>Disponíveis <b>${n - on}</b></span></div>

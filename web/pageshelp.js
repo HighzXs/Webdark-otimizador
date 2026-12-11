@@ -38,8 +38,8 @@ const TIPS = {
     ["Subir uma pasta", "Volta uma pasta acima. Clique no nome de uma pasta pra entrar nela.", "#dup"]]],
   files: ["Arquivos grandes", "Acha os arquivos que mais pesam e avisa o risco de apagar cada um.", [
     ["Procurar", "Varre o disco atrás de arquivos maiores que o tamanho escolhido. Continua em segundo plano se você sair da tela.", "#scan"],
-    ["Risco: Seguro, Cuidado, Perigo", "SEGURO: o programa recria sozinho. CUIDADO: só você sabe se precisa. NÃO APAGUE: pode quebrar o Windows (fica trancado).", ".legend"],
-    ["Apagar todos os seguros", "Manda pra lixeira só o que está marcado como seguro. Dá pra recuperar da lixeira do Windows.", "#delsafe"]]],
+    ["Risco: Seguro, Cuidado, Não apague", "SEGURO: o programa recria sozinho. CUIDADO: só você sabe se precisa. NÃO APAGUE: pode quebrar o Windows (fica trancado).", ".legend"],
+    ["Mandar os seguros pra lixeira", "Manda pra lixeira só o que está marcado como seguro. Dá pra recuperar da lixeira do Windows.", "#delsafe"]]],
   dups: ["Duplicados", "Acha arquivos idênticos espalhados e deixa uma cópia de cada.", [
     ["Procurar", "Compara o conteúdo dos arquivos, não só o nome. Pode levar alguns minutos.", "#dupgo"],
     ["Mandar marcados pra lixeira", "Em cada grupo, uma cópia sempre fica sem marca. O app nunca deixa apagar todas as cópias.", "#dupdel"]]],

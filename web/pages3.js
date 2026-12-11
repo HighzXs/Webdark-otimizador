@@ -115,7 +115,7 @@ SpaceTabs.dirs = (() => {
     if (S.loading) {
       if (!$("#dirwait")) wait.innerHTML = W.html("Medindo o tamanho de cada pasta", "Só leio o tamanho: nada é apagado. O disco inteiro pode levar 1 a 2 minutos.");
       W.paint({ name: S.path });
-    } else if (!S.items.length) box.innerHTML = '<div class="empty">Vazio (ou sem permissão).</div>';
+    } else if (!S.items.length) box.innerHTML = '<div class="empty">Esta pasta está vazia, ou o Windows não deixou ler o que tem dentro.</div>';
     else {
       const big = Math.max(...S.items.map((i) => i.size), 1);
       box.innerHTML = S.items.map((it, n) => `<div class="row slim" data-n="${n}" style="--cols:1fr 220px 100px 90px">
@@ -175,10 +175,11 @@ SpaceTabs.dups = (() => {
     const total = [...S.marks].reduce((a, p) => a + sizeOf(p), 0);
     const b = $("#dupdel");
     b.disabled = !S.marks.size || S.scanning || S.trashing;
-    b.textContent = S.marks.size ? `Mandar ${S.marks.size} marcados pra lixeira (${fmt(total)})` : "Mandar marcados pra lixeira";
+    b.hidden = !S.groups.length;                    // antes da busca o botão vermelho apagado ficava sozinho numa linha
+    b.textContent = S.marks.size ? `Mandar ${plural(S.marks.size, "marcado", "marcados")} pra lixeira (${fmt(total)})` : "Mandar marcados pra lixeira";
     // curto: em janela pequena o texto longo virava 4 linhas espremidas ao lado do botão
     const inf = $("#dupinfo");
-    inf.textContent = S.groups.length ? `${S.groups.length}${S.total > S.groups.length ? " de " + S.total : ""} grupo(s) • a cópia sem marca fica` : "";
+    inf.textContent = S.groups.length ? `${S.groups.length}${S.total > S.groups.length ? " de " + S.total : ""} ${S.groups.length === 1 && S.total <= 1 ? "grupo" : "grupos"} • a cópia sem marca fica` : "";
     inf.title = S.groups.length ? "Em cada grupo uma cópia fica sem marca: é a que sugiro manter." : "";
     $("#dupgo").disabled = S.scanning;
   }
@@ -203,7 +204,7 @@ SpaceTabs.dups = (() => {
         <select id="dupwhere"><option value="mine">Minhas pastas (Documentos, Downloads…)</option>${driveOptions("")}</select></div>
         <div class="fld"><label for="dupmin">Tamanho mínimo</label>
         <select id="dupmin"><option value="1">maiores que 1 MB</option><option value="10" selected>maiores que 10 MB</option><option value="100">maiores que 100 MB</option></select></div>
-        <button class="btn" id="dupgo">Procurar</button><span class="muted" id="dupinfo" style="flex:1;align-self:center;min-width:220px"></span>
+        <button class="btn" id="dupgo">Procurar</button><span class="muted" id="dupinfo" style="flex:1;align-self:center;min-width:120px"></span>
         <button class="btn red" id="dupdel" disabled>Mandar marcados pra lixeira</button></div>
         <div class="card" style="flex:1;min-height:0;display:flex;flex-direction:column;overflow:hidden"><div class="list" id="dupl"></div></div>`;
       $("#dupgo").onclick = () => { if (S.scanning) return; S.scanning = true; S.err = ""; S.done = false; S.groups = []; S.marks.clear(); S.progress = ""; W.start(); busy(1); paint(); api.dups_scan($("#dupwhere").value, +$("#dupmin").value); };
@@ -217,7 +218,7 @@ SpaceTabs.dups = (() => {
       };
       $("#dupdel").onclick = async () => {
         const paths = [...S.marks], total = paths.reduce((a, p) => a + sizeOf(p), 0);
-        if (!await confirmBox({ title: `Mandar ${paths.length} cópia(s) para a lixeira?`, body: `Libera ${fmt(total)}. Dá pra recuperar da lixeira do Windows.`, ok: "Mandar para a lixeira", danger: true })) return;
+        if (!await confirmBox({ title: `Mandar ${plural(paths.length, "cópia", "cópias")} para a lixeira?`, body: `Libera ${fmt(total)}. Dá pra recuperar da lixeira do Windows.`, ok: "Mandar para a lixeira", danger: true })) return;
         // um envio por vez: o botão fica desligado até o Python responder (antes dava para mandar duas vezes)
         S.trashing = true; busy(1); paint();
         let r;
@@ -254,18 +255,18 @@ SpaceTabs.dl = (() => {
         <div class="acts"><button class="mini" data-a="show">Mostrar</button><button class="mini red" data-a="trash" ${lock ? "disabled" : ""}>${lock ? "Protegido" : "Lixeira"}</button></div></div>`;
     }).join("");
     $("#dlgo").disabled = S.scanning;
-    $("#dlinfo").textContent = S.done ? `${S.rows.length} arquivo(s) • ${fmt(S.rows.reduce((a, r) => a + r.size, 0))}` : "";
+    $("#dlinfo").textContent = S.done ? `${plural(S.rows.length, "arquivo", "arquivos")} • ${fmt(S.rows.reduce((a, r) => a + r.size, 0))}` : "";
     const chosen = S.rows.filter((r) => S.checked.has(r.id)), safe = S.rows.filter((r) => r.level === "ok");
     const del = $("#dldel");
     del.hidden = !chosen.length || S.scanning;
     del.disabled = S.trashing;
-    del.textContent = `Mandar ${chosen.length} marcado(s) pra lixeira (${fmt(chosen.reduce((a, r) => a + r.size, 0))})`;
+    del.textContent = `Mandar ${plural(chosen.length, "marcado", "marcados")} pra lixeira (${fmt(chosen.reduce((a, r) => a + r.size, 0))})`;
     $("#dlsafe").hidden = !safe.length || S.scanning;
     $("#dlsafe").textContent = safe.every((r) => S.checked.has(r.id)) ? "Desmarcar todos" : `Marcar os ${safe.length} seguros`;
   }
   on("dl:progress", (d) => {
-    if (d.risk != null) { W.step("risk"); W.set({ count: `${nBR(d.risk)} arquivo(s)` }); }
-    else W.set({ note: pathTail(d.dir), count: `${nBR(d.dirs)} pasta(s) • ${nBR(d.found)} antigo(s)` });
+    if (d.risk != null) { W.step("risk"); W.set({ count: `${nBR(d.risk)} ${d.risk === 1 ? "arquivo" : "arquivos"}` }); }
+    else W.set({ note: pathTail(d.dir), count: `${nBR(d.dirs)} ${d.dirs === 1 ? "pasta" : "pastas"} • ${nBR(d.found)} ${d.found === 1 ? "antigo" : "antigos"}` });
   });
   on("error", (msg) => { if (!S.scanning) return; S.scanning = false; S.err = msg; busy(-1); W.stop(); if (current === "dl") paint(); });   // "error" não tem dono: sem isso desenhava em outra aba
   on("dl:done", (rows) => { if (S.scanning) busy(-1); S.rows = rows; S.checked.clear(); S.scanning = false; S.done = true; W.stop(); paint(); revealList($("#dll")); });
@@ -286,7 +287,7 @@ SpaceTabs.dl = (() => {
       $("#dldel").onclick = async () => {
         const chosen = S.rows.filter((r) => S.checked.has(r.id) && r.level !== "danger"), total = chosen.reduce((a, r) => a + r.size, 0);
         const care = chosen.filter((r) => r.level === "care").length;
-        if (!await confirmBox({ title: `Mandar ${chosen.length} arquivo(s) para a lixeira?`, body: `Libera ${fmt(total)}. Dá pra recuperar da lixeira do Windows.` + (care ? `\n\n${care} deles estão como CUIDADO: confira antes.` : ""), ok: "Mandar para a lixeira", danger: care > 0 })) return;
+        if (!await confirmBox({ title: `Mandar ${plural(chosen.length, "arquivo", "arquivos")} para a lixeira?`, body: `Libera ${fmt(total)}. Dá pra recuperar da lixeira do Windows.` + (care ? `\n\n${care} deles estão como CUIDADO: confira antes.` : ""), ok: "Mandar para a lixeira", danger: care > 0 })) return;
         S.trashing = true; busy(1); paint();
         let res;
         try { res = await api.trash(chosen.map((r) => r.path)); } finally { S.trashing = false; busy(-1); }
@@ -357,6 +358,7 @@ Pages.clean = (() => {
     $("#hib").disabled = S.hib;
     $("#clfill").style.width = S.pct + "%";
     $("#cllog").textContent = S.log;
+    $("#cllog").hidden = !S.log;
     $("#cllog").scrollTop = 1e9;
     const ex = S.extras;
     if (ex) $("#hibtxt").textContent = ex.hiber ? `Arquivo de hibernação ocupa ${fmt(ex.hiber)}. Desligar também desativa a inicialização rápida.` : "Hibernação já está desligada.";
@@ -409,7 +411,7 @@ Pages.clean = (() => {
       $("#clre").onclick = load;
       $("#cl").onclick = (e) => {
         const row = e.target.closest("[data-k]");
-        if (!row || e.target.dataset.a !== "check") return;
+        if (!row || S.running) return;                 // a linha toda marca (antes só o quadradinho)
         const c = S.items.find((x) => x.key === row.dataset.k);
         if (c.admin && !isAdmin()) return toast("Esse item precisa de administrador.");
         S.checked.has(c.key) ? S.checked.delete(c.key) : S.checked.add(c.key);
@@ -417,8 +419,9 @@ Pages.clean = (() => {
       };
       $("#clrun").onclick = async () => {
         const chosen = S.items.filter((c) => S.checked.has(c.key)), warns = chosen.filter((c) => c.warn);
-        if (warns.length && !await confirmBox({ title: "Atenção", body: warns.map((c) => `${c.name}\n${c.warn}`).join("\n\n") + "\n\nQuer mesmo limpar isso?", ok: "Limpar mesmo assim", danger: true })) return;
-        if (!await confirmBox({ title: `Limpar ${chosen.length} item(ns)?`, body: "Feche os navegadores antes para limpar mais.", ok: "Limpar" })) return;
+        // uma pergunta só: com aviso, ela já serve de confirmação (antes eram duas janelas seguidas)
+        if (warns.length) { if (!await confirmBox({ title: `Limpar ${plural(chosen.length, "item", "itens")}?`, body: warns.map((c) => `${c.name}\n${c.warn}`).join("\n\n") + "\n\nQuer mesmo limpar isso?", ok: "Limpar mesmo assim", danger: true })) return; }
+        else if (!await confirmBox({ title: `Limpar ${plural(chosen.length, "item", "itens")}?`, body: "Feche os navegadores antes para limpar mais.", ok: "Limpar" })) return;
         S.running = true; S.pct = 0; S.log = ""; busy(1); paint();
         api.clean_run(chosen.map((c) => c.key));
       };

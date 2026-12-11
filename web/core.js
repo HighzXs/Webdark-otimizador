@@ -5,6 +5,7 @@ const $$ = (s, el = document) => (muted && el === document ? [] : [...el.querySe
 const esc = (s) => String(s).replace(/[&<>"']/g, (c) => ({ "&": "&amp;", "<": "&lt;", ">": "&gt;", '"': "&quot;", "'": "&#39;" }[c]));
 const dec1 = (x) => x.toFixed(1).replace(".", ",");      // vírgula decimal, como no resto da interface
 const fmt = (n) => n >= 1073741824 ? dec1(n / 1073741824) + " GB" : n >= 1048576 ? dec1(n / 1048576) + " MB" : n >= 1024 ? (n / 1024).toFixed(0) + " KB" : n + " B";
+const plural = (n, one, many) => `${n} ${n === 1 ? one : many}`;   // "1 programa", "3 programas"
 const reducedMotion = window.matchMedia("(prefers-reduced-motion: reduce)");
 const motionEase = "cubic-bezier(.25, .8, .25, 1)";      // mesma curva do --ease-soft (theme.css)
 
@@ -82,16 +83,24 @@ document.addEventListener("keydown", (e) => {
 // ---- avisos e confirmação
 // Fecha a janela de confirmação com uma saída curta. Quem chama já recebeu a resposta; se outra janela abrir
 // durante a saída, openModal cancela o fechamento.
+// Com a janela aberta o resto do app fica "inert": o Tab não escapa para o menu atrás do fundo escuro
+// (antes dava para trocar de tela pelo teclado com a pergunta ainda aberta). Ao fechar, o foco volta ao botão de origem.
 function openModal(html) {
   const m = $("#modal");
   clearTimeout(openModal.t);
+  if (m.hidden || !openModal.back) openModal.back = document.activeElement;
   m.classList.remove("out");
   m.innerHTML = html;
   m.hidden = false;
+  document.getElementById("app").inert = true;
   return m;
 }
 function closeModal(m) {
   m.onclick = null;
+  document.getElementById("app").inert = false;
+  const back = openModal.back;
+  openModal.back = null;
+  if (back && back.isConnected && !back.disabled) back.focus({ preventScroll: true });
   if (reducedMotion.matches) { m.hidden = true; return; }
   m.classList.add("out");
   clearTimeout(openModal.t);

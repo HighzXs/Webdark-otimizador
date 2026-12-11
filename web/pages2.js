@@ -30,9 +30,10 @@ Pages.bloat = (() => {
       }
       box.innerHTML = html;
     }
-    $("#n").textContent = `${S.checked.size} marcado(s)`;
+    $("#n").textContent = plural(S.checked.size, "marcado", "marcados");
     $("#rm").disabled = !S.checked.size || S.removing;
     $("#log").textContent = S.log;
+    $("#log").hidden = !S.log;                    // caixa vazia no pé da tela parecia um defeito
     $("#log").scrollTop = 1e9;
   }
   const load = () => { if (S.loading) return; S.loading = true; S.err = ""; if (!S.loaded) W.start(); busy(1); paint(); api.bloat_scan(); };
@@ -47,7 +48,7 @@ Pages.bloat = (() => {
     if (first) revealList($("#list"));
   });
   on("bloat:log", (l) => { S.log += l + "\n"; paint(); });
-  on("bloat:done", (n) => { S.removing = false; busy(-1); S.log += `\n${n} app(s) removidos.\n`; toast(`${n} app(s) removidos`); load(); });
+  on("bloat:done", (n) => { S.removing = false; busy(-1); S.log += `\n${plural(n, "app removido", "apps removidos")}.\n`; toast(plural(n, "app removido", "apps removidos")); load(); });
 
   return {
     mount(el) {
@@ -71,7 +72,7 @@ Pages.bloat = (() => {
       $("#rm").onclick = async () => {
         const chosen = S.items.filter((i) => S.checked.has(i.id));
         const names = chosen.slice(0, 15).map((c) => "• " + c.friendly).join("\n") + (chosen.length > 15 ? "\n…" : "");
-        if (!await confirmBox({ title: `Remover ${chosen.length} app(s)?`, body: names + "\n\nDá pra reinstalar depois pela Microsoft Store.", ok: "Remover", danger: true })) return;
+        if (!await confirmBox({ title: `Remover ${plural(chosen.length, "app", "apps")}?`, body: names + "\n\nDá pra reinstalar depois pela Microsoft Store.", ok: "Remover", danger: true })) return;
         S.removing = true; S.log = ""; busy(1); paint();
         api.bloat_remove(chosen.map((c) => c.id));
       };
@@ -101,11 +102,11 @@ Pages.progs = (() => {
     if (!b) return;
     b.hidden = !n;
     b.disabled = !!S.q;
-    b.textContent = `Desinstalar ${n} marcado(s)`;
+    b.textContent = `Desinstalar ${plural(n, "marcado", "marcados")}`;
     const sus = S.items.filter((p) => p.suspect);
     $("#marksus").hidden = !sus.length;
     $("#marksus").textContent = sus.every((p) => S.checked.has(p.id)) ? "Desmarcar suspeitos" : `Marcar os ${sus.length} suspeitos`;
-    $("#cnt").textContent = `${view().length} programa(s)` + (n ? ` • ${n} marcado(s)` : "");
+    $("#cnt").textContent = plural(view().length, "programa", "programas") + (n ? ` • ${plural(n, "marcado", "marcados")}` : "");
   }
   function paintQueue() {
     const box = $("#uq");
@@ -127,7 +128,7 @@ Pages.progs = (() => {
     refreshing(box.parentElement, S.loading && S.loaded);
     if (S.loading && !S.loaded) { W.put(box); bar(); return; }
     box.innerHTML = S.err && !S.loaded ? failBox("ler os programas instalados", S.err)
-      : !rows.length ? `<div class="empty">${S.query ? "Nenhum programa com esse nome." : "Nada aqui."}</div>` :
+      : !rows.length ? `<div class="empty">${S.query ? "Nenhum programa com esse nome." : "Não achei programas instalados. Clique em “Atualizar” para ler de novo."}</div>` :
       rows.map((p) => `<div class="row slim" data-id="${esc(p.id)}" style="--cols:${COLS}">
         <div class="cb ${S.checked.has(p.id) ? "on" : ""}" data-a="check" title="Marcar para desinstalar vários de uma vez"></div>
         <div style="min-width:0"><div class="name" style="${p.suspect ? "color:#e5a93b" : ""}">${esc(p.name)}</div></div>
@@ -147,10 +148,10 @@ Pages.progs = (() => {
   on("progs:qdone", (r) => {
     S.q = null; busy(-1);
     const parts = [];
-    if (r.removed) parts.push(`${r.removed} removido(s)`);
-    if (r.opened) parts.push(`${r.opened} aberto(s) (confirme nas janelas deles)`);
-    if (r.kept) parts.push(`${r.kept} continua(m) instalado(s)`);
-    if (r.skipped) parts.push(`${r.skipped} pulado(s)`);
+    if (r.removed) parts.push(plural(r.removed, "removido", "removidos"));
+    if (r.opened) parts.push(`${plural(r.opened, "aberto", "abertos")} (confirme ${r.opened === 1 ? "na janela dele" : "nas janelas deles"})`);
+    if (r.kept) parts.push(`${r.kept} ${r.kept === 1 ? "continua instalado" : "continuam instalados"}`);
+    if (r.skipped) parts.push(plural(r.skipped, "pulado", "pulados"));
     if (r.failed) parts.push(`${r.failed} não abriu`);
     toast("" + (parts.join(" • ") || "Fila parada") + (r.opened ? ". Depois clique em Atualizar." : ""));
     paintQueue();
@@ -247,7 +248,7 @@ Pages.idleapps = (() => {
         <div class="size">${p.size ? fmt(p.size) : "—"}</div>
         <div class="acts"><button class="mini red" data-a="un">Desinstalar</button></div></div>`).join("");
     const c = $("#ia-cnt");
-    if (c) c.textContent = S.loading ? "" : `${S.items.length} programa(s)` + (S.items.length ? " • " + fmt(S.items.reduce((s, p) => s + (p.size || 0), 0)) + " no total" : "");
+    if (c) c.textContent = S.loading ? "" : plural(S.items.length, "programa", "programas") + (S.items.length ? " • " + fmt(S.items.reduce((s, p) => s + (p.size || 0), 0)) + " no total" : "");
   }
   const load = () => { if (S.loading) return; S.loading = true; S.err = ""; if (!S.loaded) W.start(); busy(1); paint(); api.progs_idle_scan(); };
   on("error", (msg) => { if (!S.loading) return; S.loading = false; S.err = msg; busy(-1); W.stop(); if (current === "idleapps") paint(); });   // "error" não tem dono: sem isso desenhava em outra aba
@@ -307,10 +308,10 @@ Pages.start = (() => {
           <div class="sw ${it.enabled ? "on" : ""} small" data-a="sw" title="${it.enabled ? "Ligado" : "Desligado"}"></div>
           <div style="min-width:0"><div class="name">${esc(it.name)}</div><div class="why">${esc(it.note)}</div></div><div><span class="tag ${cls}">${label}</span></div></div>`;
       }
-      box.innerHTML = html || '<div class="empty">Nada encontrado.</div>';
+      box.innerHTML = html || '<div class="empty">Não achei nada que liga junto com o Windows. Clique em “Atualizar” para ler de novo.</div>';
     }
     const on = S.items.filter((i) => i.enabled).length;
-    $("#cnt").textContent = S.loaded ? `${on} ligados de ${S.items.length}` : "";     // antes: "0 ligados de 0" na primeira leitura
+    $("#cnt").textContent = S.loaded ? `${on} ${on === 1 ? "ligado" : "ligados"} de ${S.items.length}` : "";     // antes: "0 ligados de 0" na primeira leitura
     $("#rec").disabled = !S.loaded || S.loading;
     const it = S.items.find((i) => i.id === S.sel);
     $("#detail").innerHTML = it ? `<b>${esc(it.name)}</b><br>${esc(it.note)}<br><span class="muted">Onde: ${esc(it.where)}</span><br><span class="muted">Comando: ${esc(it.command)}</span>` : '<span class="muted">Clique numa linha para ver os detalhes.</span>';
@@ -324,7 +325,7 @@ Pages.start = (() => {
     S.items = items; S.loading = false; S.loaded = true; W.stop(); paint();
     if (first) revealList($("#list"));
   });
-  on("start:bulk", (d) => { busy(-1); toast(d.failed.length ? `Não consegui desligar: ${d.failed.slice(0, 3).join(", ")}` : `${d.done} item(ns) desligados`); load(); });
+  on("start:bulk", (d) => { busy(-1); toast(d.failed.length ? `Não consegui desligar: ${d.failed.slice(0, 3).join(", ")}` : `${plural(d.done, "item desligado", "itens desligados")}`); load(); });
 
   async function toggle(it) {
     if (S.busyIds.has(it.id)) return;
@@ -342,7 +343,7 @@ Pages.start = (() => {
       el.innerHTML = head("Inicialização", "Tudo que liga junto com o Windows, inclusive o que o Gerenciador de Tarefas esconde. Menos coisa ligando = PC liga mais rápido.") + `
         <div class="tools"><button class="ghost" id="re">Atualizar</button><span class="muted" id="cnt"></span><span style="flex:1"></span>
           <button class="btn" id="rec">Desligar os recomendados</button></div>
-        ${window.INFO && !window.INFO.admin ? '<div class="muted" style="color:var(--care)">Sem administrador, só dá pra mexer nos itens do seu usuário. Tarefas e serviços precisam de admin.</div>' : ""}
+        ${window.INFO && !window.INFO.admin ? '<div class="muted" style="color:var(--care)">Sem administrador, só dá pra mexer nos itens do seu usuário. Tarefas e serviços precisam do WebDark aberto como administrador.</div>' : ""}
         <div class="card" style="flex:1;min-height:0;display:flex;flex-direction:column;overflow:hidden"><div class="list" id="list"></div></div>
         <div class="card" style="padding:12px 16px;min-height:86px;user-select:text" id="detail"></div>`;
       $("#re").onclick = load;
@@ -350,7 +351,7 @@ Pages.start = (() => {
         const t = S.items.filter((i) => i.advice === "off" && i.enabled && (window.INFO.admin || !i.admin));
         if (!t.length) return toast("Nada recomendado para desligar agora.");
         const names = t.slice(0, 12).map((x) => "• " + x.name).join("\n") + (t.length > 12 ? "\n…" : "");
-        if (await confirmBox({ title: `Desligar ${t.length} item(ns)?`, body: names + "\n\nDá pra religar depois pelo interruptor.", ok: "Desligar" })) { busy(1); api.start_disable_recommended(); }
+        if (await confirmBox({ title: `Desligar ${plural(t.length, "item", "itens")}?`, body: names + "\n\nDá pra religar depois pelo interruptor.", ok: "Desligar" })) { busy(1); api.start_disable_recommended(); }
       };
       $("#list").onclick = (e) => {
         if (e.target.dataset.a === "retry") return load();
@@ -392,12 +393,15 @@ Pages.proc = (() => {
       if (!el) { el = rowEl(r); els.set(r.key, el); }
       const c = el.children;
       c[0].textContent = r.name + (r.count > 1 ? `  ×${r.count}` : "");
-      c[1].textContent = fmt(r.ram); c[2].textContent = r.cpu.toFixed(1) + "%";
+      c[1].textContent = fmt(r.ram); c[2].textContent = dec1(r.cpu) + "%";
       c[3].textContent = r.protected ? "Windows" : "";
       const b = c[4].firstChild; b.disabled = r.protected; b.textContent = r.protected ? "" : "Fechar";
       el.classList.toggle("sel", S.sel === r.key);
       if (list.children[i] !== el) list.insertBefore(el, list.children[i] || null);   // só mexe se mudou de lugar
     });
+    const none = list.querySelector(".empty");      // leitura vazia: antes ficava só o cabeçalho da tabela
+    if (top.length && none) none.remove();
+    else if (!top.length && !none) list.innerHTML = '<div class="empty">Não consegui ler os programas abertos. Clique em “Atualizar”.</div>';
     if (S.vm) $("#sum").textContent = `RAM: ${fmt(S.vm.ram_used)} de ${fmt(S.vm.ram_total)} (${Math.round(S.vm.ram_pct)}%)   •   CPU: ${Math.round(S.vm.cpu_total)}%   •   ${S.rows.reduce((a, r) => a + r.count, 0)} processos`;
   }
   // "#list" também existe em Apps e Limpeza: uma leitura que chega depois de você sair desta aba não pode desenhar lá
