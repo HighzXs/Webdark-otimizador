@@ -29,6 +29,7 @@ from ctypes import byref, sizeof, wintypes
 
 import psutil
 
+import bgcalm
 import gamepower
 import mem
 
@@ -38,8 +39,8 @@ DELAY = 8.0                # espera depois do jogo confirmado antes de mexer (o 
 STAGGER = 0.25             # um processo por vez
 COOLDOWN = 90.0            # depois que você abre um app, ele fica em paz por este tempo
 RECORDS_VERSION = 1
-OPTS = {"power": "Energia de jogo", "lean": "WebDark em repouso", "wifi": "Wi-Fi sem picos"}   # extras (preferências em gamemode.<chave>)
-OPTS_OFF = {"wifi"}          # extras que começam desligados (o resto vem ligado)
+OPTS = {"power": "Energia de jogo", "lean": "WebDark em repouso", "wifi": "Wi-Fi sem picos", "calm": "Segurar apps pesados"}   # extras (preferências em gamemode.<chave>)
+OPTS_OFF = {"wifi", "calm"}          # extras que começam desligados (o resto vem ligado)
 
 _k32 = ctypes.WinDLL("kernel32", use_last_error=True)
 _u32 = ctypes.WinDLL("user32", use_last_error=True)
@@ -498,6 +499,8 @@ class GameMode:
         self._lean = lean                  # selflean.SelfLean: o próprio WebDark em repouso durante o jogo (ou None)
         self._power, self._ptried = None, False   # energia de jogo: registro do gamepower.apply (gravado no gamemode.json)
         self._wifi, self._wtried = None, False    # netopt.WifiGame: Wi-Fi sem varredura de fundo (nada gravado)
+        self._calm = bgcalm.BgCalm(save=lambda held: self._write())   # apps pesados de fundo: registro em gamemode.json "calm"
+        self._sound_pids = set()
         self._peak = 0                     # maior RAM liberada nesta partida (para o resumo no fim)
         self._lock = threading.RLock()
         self._stop, self._wake, self._scanned = threading.Event(), threading.Event(), threading.Event()
@@ -549,11 +552,12 @@ class GameMode:
     def _write(self):
         path = _records_file()
         try:
-            if self._recs or self._power:
+            calm = dict(self._calm.held) if getattr(self, "_calm", None) else {}
+            if self._recs or self._power or calm:
                 tmp = path + ".tmp"
                 with open(tmp, "w", encoding="utf-8") as f:
                     json.dump({"version": RECORDS_VERSION, "procs": {str(k): v for k, v in self._recs.items()},
-                               "power": self._power}, f)
+                               "power": self._power, "calm": calm}, f)
                 os.replace(tmp, path)
             elif os.path.exists(path):
                 os.remove(path)
@@ -581,6 +585,9 @@ class GameMode:
                 self._undo_rec(int(pid), r)
             except Exception:
                 pass
+        for pid, r in (data.get("calm") or {}).items():          # apps pesados que ficaram abaixo do normal
+            if isinstance(r, dict):
+                bgcalm.BgCalm.undo_one(pid, r)
         self._recs = {}
         self._write()
 
@@ -671,6 +678,7 @@ class GameMode:
         if self._audio is None:
             self._audio = _Audio()
         snd = self._audio.read()
+        self._sound_pids = {pid for pid, d in (snd or {}).items() if d.get("out") or d.get("mic")}
         if snd:
             for pid, d in snd.items():
                 if d["out"] and d["peak"] > 0.0005:
@@ -757,7 +765,7 @@ class GameMode:
     def _start(self, c):
         pid, ct, name, exe = c
         nice = os.path.splitext(name)[0]
-        self._game = {"pid": pid, "ct": ct, "name": nice, "exe": name, "since": time.time(), "focus": time.time(), "min": 0}
+        self._game = {"pid": pid, "ct": ct, "name": nice, "exe": name, "path": exe, "since": time.time(), "focus": time.time(), "min": 0}
         self._cool, self._no_susp, self._played = {}, set(), {}
         self._peak, self._ptried, self._wtried = 0, False, False
         try:
@@ -851,7 +859,29 @@ class GameMode:
                 except Exception:
                     pass
 
+    def _calm_tick(self, opts):
+        """Apps pesados de fundo (extra "calm"): uma leitura por volta do laço, só com o jogo confirmado."""
+        g = self._game
+        if not opts["calm"] or not g:
+            if self._calm.held:
+                self._calm.restore()
+            return
+        if self._sound_pids is None:
+            return
+        skip = set(self._pid_gid) | self._sound_pids          # o que o Modo game já cuida e quem está com som
+        try:
+            names = self._calm.tick(g["pid"], g.get("path") or "", skip)
+        except Exception:
+            return
+        if names:
+            self._note("Segurei em segundo plano (prioridade abaixo do normal até o jogo fechar): " + ", ".join(sorted(set(names))[:4]) + ".")
+
     def _extras_off(self):
+        if self._calm.held:
+            try:
+                self._calm.restore()
+            except Exception:
+                pass
         self._wifi_off()
         if self._lean is not None and self._lean.active:
             try:
@@ -912,8 +942,10 @@ class GameMode:
             elif now - g["focus"] > 60 and gpu is not None and gpu < 5:
                 self._end(f"{g['name']} parado em segundo plano.")
         if self._game and now - self._game["since"] >= DELAY:
-            self._extras(self._opts())
+            opts = self._opts()
+            self._extras(opts)
             self._reconcile(scan, rules)
+            self._calm_tick(opts)
         self._publish(scan, rules, on)
 
     def _reconcile(self, scan, rules):
@@ -1014,11 +1046,12 @@ class GameMode:
                 "power": gamepower.name(self._power) if self._power else None,
                 "lean": bool(self._lean is not None and self._lean.active),
                 "wifi": bool(self._wifi is not None and self._wifi.active),
+                "calm": [v.get("name") for v in self._calm.held.values()],
                 "game": {"name": g["name"], "exe": g["exe"], "since": g["since"]} if g else None,
                 "freed_mb": round(freed / MB), "apps": apps, "log": list(self._log)}
         self._snap = dict(snap, _t=now)
         self._scanned.set()
-        sig = json.dumps([on, bool(g), g and g["name"], opts, snap["power"], snap["lean"], snap["wifi"], [(x["id"], x["state"], x["rule"], x["running"], x["on_screen"], x["audio"]) for x in apps],
+        sig = json.dumps([on, bool(g), g and g["name"], opts, snap["power"], snap["lean"], snap["wifi"], snap["calm"], [(x["id"], x["state"], x["rule"], x["running"], x["on_screen"], x["audio"]) for x in apps],
                           len(self._log) and self._log[0]["t"]])
         if sig != self._sig:
             self._sig = sig
@@ -1032,7 +1065,7 @@ class GameMode:
             self._wake.set()
             self._scanned.wait(3)
         return self._snap or {"on": self._cfg()[0], "admin": _is_admin(), "active": False, "game": None,
-                              "opts": self._opts(), "power": None, "lean": False, "wifi": False,
+                              "opts": self._opts(), "power": None, "lean": False, "wifi": False, "calm": [],
                               "freed_mb": 0, "apps": [], "log": list(self._log)}
 
     def current_game(self):

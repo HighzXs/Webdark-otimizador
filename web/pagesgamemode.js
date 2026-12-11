@@ -148,6 +148,7 @@ Pages.gamemode = (() => {
     if (st.power) meta.push(`Energia: ${esc(st.power)}`);
     if (st.lean) meta.push("WebDark em repouso");
     if (st.wifi) meta.push("Wi-Fi sem varredura");
+    if ((st.calm || []).length) meta.push(`${pl(st.calm.length, "app pesado segurado", "apps pesados segurados")}`);
     const live = st.active && st.game;
     const sub = live ? (st.freed_mb > 0 ? "Os apps voltam ao normal quando o jogo fecha." : "Esperando uns segundos antes de mexer, para o jogo terminar de abrir.")
       : est > 0 ? `Se um jogo abrisse agora: cerca de ${mb(est)}.` : "Nada mexido agora.";
@@ -170,7 +171,7 @@ Pages.gamemode = (() => {
       </div>`);
   }
 
-  // ---- extras durante o jogo (gamemode.OPTS): energia de jogo, o WebDark em repouso e o Wi-Fi sem picos
+  // ---- extras durante o jogo (gamemode.OPTS): energia de jogo, WebDark em repouso, Wi-Fi sem picos e segurar apps pesados
   const EXTRAS = [
     ["power", "Energia de jogo", "Plano de desempenho só enquanto o jogo está aberto. No PC de mesa, Alto desempenho; no notebook, o modo Melhor desempenho do Windows. Volta ao seu plano quando o jogo fecha.",
       (st) => st.power ? `Agora: ${esc(st.power)}.` : ""],
@@ -178,6 +179,8 @@ Pages.gamemode = (() => {
       (st) => st.lean ? "Em repouso agora." : ""],
     ["wifi", "Wi-Fi sem picos", "No Wi-Fi, o Windows procura outras redes de tempos em tempos e o ping dá picos nessa hora. Enquanto o jogo está aberto, essa procura para. Volta sozinho quando o jogo fecha ou a rede cai. No cabo não muda nada.",
       (st) => st.wifi ? "Ligado agora." : ""],
+    ["calm", "Segurar apps pesados", "Um programa fora do jogo que fica usando muito processador (acima de 15% de um núcleo por duas leituras) passa para prioridade abaixo do normal até o jogo fechar. Ele continua rodando. Nunca mexe no Windows, antivírus, anti-cheat, quem está tocando som nem nos apps acima.",
+      (st) => (st.calm || []).length ? `Segurando agora: ${(st.calm || []).slice(0, 4).map(esc).join(", ")}.` : ""],
   ];
   function paintExtras() {
     const box = $("#gmext");

@@ -19,6 +19,7 @@ Preferências `gamemode.power` e `gamemode.lean` (ligadas por padrão; `OPTS`, `
 - Energia de jogo: [[gamepower.py]] `apply(laptop)`; o registro vai em `self._power` e no `gamemode.json` (chave `power`) antes de valer; `_recover` desfaz depois de um fechamento à força. `_ptried` evita tentar de novo na mesma partida.
 - WebDark em repouso: o `SelfLean` ([[selflean.py]]) que a Api passa como `lean`.
 - Wi-Fi sem picos (`wifi`, começa DESLIGADO: `OPTS_OFF`): `netopt.WifiGame().on()` desliga a varredura de fundo e liga o modo streaming nas placas Wi-Fi conectadas; `off()` no `_extras_off`. Nada gravado (o pedido some com o handle ou se a rede cair). `_wtried` = uma tentativa por partida. Snapshot ganhou `wifi`.
+- Segurar apps pesados (`calm`, começa DESLIGADO): [[bgcalm.py]] `BgCalm.tick` a cada volta com o jogo confirmado (`_calm_tick`); pula `_pid_gid` (apps dos GROUPS) e `_sound_pids`. `restore()` no `_extras_off`; registro em `gamemode.json` chave `calm`, desfeito no `_recover`. Snapshot ganhou `calm` (nomes). `_game` ganhou `path` (exe completo).
 - Resumo no fim: `_peak` (maior RAM liberada) e a duração entram na mensagem do `_end`.
 - Snapshot ganhou `opts`, `power` (nome do plano ou None) e `lean` (bool).
 
