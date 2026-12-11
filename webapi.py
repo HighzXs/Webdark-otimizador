@@ -23,6 +23,7 @@ import webview
 import backend as bk
 import cache
 import recs
+import boottime
 import selflean
 import regtweaks
 import cpu
@@ -1902,6 +1903,14 @@ class Api:
                                       for i, it in enumerate(items)])
 
         self._thread(work, done=("start:list", []))
+
+    def start_boot_times(self):
+        """Inicialização > "Tempo para ligar": os últimos boots medidos pelo Windows e quem atrasou o último (boottime.py).
+        Só leitura, sob pedido. Responde em start:boot."""
+        def work():
+            self._emit("start:boot", {**boottime.read(), "admin": bk.is_admin()})
+
+        self._thread(work, done=("start:boot", {"ok": False, "boots": [], "slow": [], "msg": "Não consegui ler o tempo de boot."}))
 
     def start_set(self, sid, on):
         it = self._starts.get(sid)

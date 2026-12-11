@@ -6,7 +6,7 @@ arquivo: web/core.js
 
 | Parte | O quê |
 |---|---|
-| Helpers | `$`, `$$` (respeitam `muted`), `esc`, `fmt` |
+| Helpers | `$`, `$$` (respeitam `muted`), `esc`, `fmt` (tamanho com vírgula decimal, pt-BR), `fmtNum` |
 | Eventos | `handlers`, `window.__emit`, `on(evento, fn)`, **`OWNER`** (prefixo → id da tela/aba dona; pode ser lista, ex. `perf: ["power","storage"]`; sem dono = handler sempre roda), `current`, `curPage`, `INTAB` |
 | Python | `ready`, `api` (Proxy → `window.pywebview.api`) |
 | Avisos | `toast`, `adminPrompt`, `openModal`/`closeModal` (saída de 180 ms, ver [[Fluidez da interface]]), `modalBox` (base: uma caixa por vez; a de baixo responde "cancelar" se outra abrir por cima), `confirmBox`, `choiceBox`, `inputBox` (os três aceitam `bodyHtml`: corpo já escapado por quem chama), `busy` |

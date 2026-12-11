@@ -3,7 +3,9 @@ let muted = false;                           // true enquanto um evento chega pr
 const $ = (s, el = document) => (muted && el === document ? null : el.querySelector(s));
 const $$ = (s, el = document) => (muted && el === document ? [] : [...el.querySelectorAll(s)]);
 const esc = (s) => String(s).replace(/[&<>"']/g, (c) => ({ "&": "&amp;", "<": "&lt;", ">": "&gt;", '"': "&quot;", "'": "&#39;" }[c]));
-const fmt = (n) => n >= 1073741824 ? (n / 1073741824).toFixed(1) + " GB" : n >= 1048576 ? (n / 1048576).toFixed(1) + " MB" : n >= 1024 ? (n / 1024).toFixed(0) + " KB" : n + " B";
+// tamanhos em português (vírgula decimal), igual ao Armazenamento: 200,0 GB · 35,4 MB
+const fmtNum = (v, d) => v.toLocaleString("pt-BR", { minimumFractionDigits: d, maximumFractionDigits: d });
+const fmt = (n) => n >= 1073741824 ? fmtNum(n / 1073741824, 1) + " GB" : n >= 1048576 ? fmtNum(n / 1048576, 1) + " MB" : n >= 1024 ? fmtNum(n / 1024, 0) + " KB" : n + " B";
 const reducedMotion = window.matchMedia("(prefers-reduced-motion: reduce)");
 const motionEase = "cubic-bezier(.25, .8, .25, 1)";      // mesma curva do --ease-soft (theme.css)
 

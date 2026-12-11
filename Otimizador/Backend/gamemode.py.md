@@ -18,6 +18,7 @@ Com um jogo aberto, deixa mais leves os apps de [[mem.py]] `GROUPS` que estão f
 Preferências `gamemode.power` e `gamemode.lean` (ligadas por padrão; `OPTS`, `_opts()`, Api `gm_opt` → `set_opt`). Ligam em `_extras()` na mesma hora do `_reconcile` (passado o `DELAY`); desligam em `_extras_off()` no `_end` e no `shutdown`.
 - Energia de jogo: [[gamepower.py]] `apply(laptop)`; o registro vai em `self._power` e no `gamemode.json` (chave `power`) antes de valer; `_recover` desfaz depois de um fechamento à força. `_ptried` evita tentar de novo na mesma partida.
 - WebDark em repouso: o `SelfLean` ([[selflean.py]]) que a Api passa como `lean`.
+- Wi-Fi sem picos (`wifi`, começa DESLIGADO: `OPTS_OFF`): `netopt.WifiGame().on()` desliga a varredura de fundo e liga o modo streaming nas placas Wi-Fi conectadas; `off()` no `_extras_off`. Nada gravado (o pedido some com o handle ou se a rede cair). `_wtried` = uma tentativa por partida. Snapshot ganhou `wifi`.
 - Resumo no fim: `_peak` (maior RAM liberada) e a duração entram na mensagem do `_end`.
 - Snapshot ganhou `opts`, `power` (nome do plano ou None) e `lean` (bool).
 

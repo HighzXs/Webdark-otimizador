@@ -12,5 +12,6 @@ arquivo: netopt.py
 | Limite de banda por programa (QoS) | `QOS_PREFIX` (`"WebDark - "`), `net_apps`, `qos_list`, `qos_limit`, `qos_remove`, `_SKIP` |
 | Drivers | `net_drivers`, `driver_updates` |
 | Reparos | `repair_renew`, `repair_reset`, `repair_all` |
+| Wi-Fi sem picos (usado pelo [[gamemode.py]]) | `WifiGame.on()`/`off()`: `WlanSetInterface` opcodes 2 (background scan = 0) e 3 (media streaming = 1) nas placas conectadas |
 
 Tela: Rede em [[Otimização]] (`web/pagesnet.js`).
