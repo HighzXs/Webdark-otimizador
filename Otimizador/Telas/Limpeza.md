@@ -20,3 +20,7 @@ Grupo montado em `web/pages6.js`. Abas:
 - Apagar só o que o escaneamento achou (`Api._found`), sempre para a lixeira.
 - Helpers JS de pages3.js: `driveOptions`, `riskPill`.
 - Desde 2026-12-10: `steamapps\shadercache` saiu do item "Cache de apps" e virou o item `shaders` (desmarcado: apagar faz os jogos recompilarem e engasgarem). `MEMORY.DMP` e `Minidump` saíram de `wer` e viraram o item `bsod` (desmarcado, admin: é a pista de uma tela azul).
+- Desde 2026-12-11: erro do Python no meio de Duplicados/Downloads antigos (só chega o evento `error`) para a espera e mostra `failBox` (web/wait.js); o resultado atrasado ainda entra. Lixeira em Duplicados/Downloads fica desligada enquanto o Python responde (`S.trashing`). Limpeza: "Analisar de novo" desligado durante a limpeza, o topo diz o item sendo limpo (`cl:step`), DISM e hibernação não rodam duas vezes (`S.dism`, `S.hib`).
+- Teste sem Windows: mocks em `tools/uitest/mocks/sistema.js` (cenários em `window.SIS`: `n`, `empty`, `fail`, `long`, `t`).
+
+**Arquivos grandes (2026-12-11)**: busca sem resultado diz "Nenhum arquivo maior que X em C:\" (`F.done`), filtro sem resultado diz "Nenhum arquivo com esse filtro". `trash` com erro ou resposta vazia vira aviso (antes TypeError). Erro do Python durante a busca (evento `error`) para a espera; só redesenha com a aba `files` aberta (`#list` existe em outras abas).

@@ -46,6 +46,7 @@
 .gm-x em { display: block; margin-top: 4px; font-style: normal; color: var(--text); }
 @container gm (max-width: 760px) { .gm-ext { grid-template-columns: minmax(0, 1fr); } }
 .gm-sw:active { transform: scale(.94); }
+.gm-sw:disabled { opacity: .55; cursor: progress; }   /* esperando o Python responder o clique */
 
 /* ---- simulação */
 .gm-plan { padding: 16px 20px 16px; background: var(--panel); border-radius: var(--radius); animation: gmin .24s var(--ease); }

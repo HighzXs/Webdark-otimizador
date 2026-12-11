@@ -23,7 +23,7 @@ Pages.memuse = (() => {
     const box = $("#m-ram");
     if (!box) return;
     const r = S.ram, d = S.detail;
-    if (!r) { box.innerHTML = '<div class="muted">Lendo a memória…</div>'; return; }
+    if (!r) { box.innerHTML = `<div class="muted">${S.err ? "Não consegui ler a memória agora. Tento de novo em alguns segundos." : "Lendo a memória…"}</div>`; return; }
     if (!d || !d.pdh) {                     // sem os contadores do Windows: só o uso, como antes
       const col = r.percent >= 90 ? "var(--danger)" : r.percent >= 75 ? "var(--care)" : "var(--ok)";
       box.innerHTML = `<b>${fmt(r.total - r.avail)} em uso de ${fmt(r.total)}</b> <span class="muted">• ${fmt(r.avail)} disponíveis • ${r.percent}%</span>
@@ -59,7 +59,7 @@ Pages.memuse = (() => {
     const box = $("#m-free");
     if (!box) return;
     const O = S.freeOpt;
-    if (!O) { box.innerHTML = '<div class="muted">Carregando…</div>'; return; }
+    if (!O) { box.innerHTML = `<div class="muted">${S.freeErr ? "Não consegui ler as opções agora. Abra esta tela de novo para tentar." : "Carregando…"}</div>`; return; }
     const A = O.auto || {}, res = S.freeRes;
     const pick = S.pick || (S.pick = new Set(O.presets.leve));
     const stepTxt = (x) => `<span class="${x.ok ? "" : "muted"}">${esc(x.name)}${x.ok ? ` <b>+${fmt(x.freed)}</b>` : " (não deu)"}</span>`;
@@ -102,16 +102,28 @@ Pages.memuse = (() => {
     const r = await api.mem_free(actions);
     if (!ok(r)) return;
     S.freeing = true; S.freeRes = null; paintFree();
+    clearTimeout(S.freeT);                       // sem resposta em 1 min (erro no Python): destrava os botões
+    S.freeT = setTimeout(() => {
+      if (!S.freeing) return;
+      S.freeing = false; S.freeRes = { ok: false, msg: "O Windows não respondeu. Tente de novo." };
+      if (alive()) paintFree();
+    }, 60000);
   }
 
   on("mem:freed", (r) => {
-    S.freeing = false; S.freeRes = r;
+    clearTimeout(S.freeT);
+    S.freeing = false; S.freeRes = r || { ok: false, msg: "Falhou." };
     if (!alive()) return;
     paintFree(); refreshGroups();
   });
 
   async function loadFree() {
-    try { const o = await api.mem_free_options(); if (alive()) { S.freeOpt = o; paintFree(); } } catch (e) { console.error(e); }
+    let o = null;
+    try { o = await api.mem_free_options(); } catch (e) { console.error(e); }
+    if (!alive()) return;
+    if (o && o.presets && o.actions) S.freeOpt = o;
+    S.freeErr = !S.freeOpt;
+    paintFree();
   }
 
   // ------------------------------------------------------------------- quem mais usa agora
@@ -119,7 +131,7 @@ Pages.memuse = (() => {
     const box = $("#m-top");
     if (!box) return;
     const L = S.top;
-    if (!L) { box.innerHTML = '<div class="muted">Somando a memória de cada programa…</div>'; return; }
+    if (!L) { box.innerHTML = `<div class="muted">${S.err ? "Não consegui ler os programas agora." : "Somando a memória de cada programa…"}</div>`; return; }
     if (!L.length) { box.innerHTML = '<div class="muted">Não consegui ler os programas agora.</div>'; return; }
     const max = Math.max(...L.map((x) => x.rss), 1);
     box.innerHTML = L.map((x) => `<div class="mt-row"><div class="mt-name"><b title="${esc(x.name)}">${esc(x.name)}</b>${x.count > 1 ? `<span class="muted">×${x.count}</span>` : ""}${x.windows ? ' <span class="tag keep">Windows</span>' : ""}</div>
@@ -145,7 +157,7 @@ Pages.memuse = (() => {
     const box = $("#m-hist");
     if (!box) return;
     const H = S.hist;
-    if (!H) { box.innerHTML = '<div class="muted">Lendo o histórico…</div>'; return; }
+    if (!H) { box.innerHTML = `<div class="muted">${S.histErr ? "Não consegui ler o histórico agora." : "Lendo o histórico…"}</div>`; return; }
     const ev = H.events || [], leaks = H.leaks || [];
     const games = ev.filter((e) => e.game).length;
     let html = "";
@@ -164,11 +176,20 @@ Pages.memuse = (() => {
     if (ev.length) html += `<div class="tools" style="margin-top:10px"><button class="ghost sm" id="m-hclear">Apagar histórico</button></div>`;
     box.innerHTML = html;
     const c = $("#m-hclear");
-    if (c) c.onclick = async () => { const r = await api.mem_history_clear(); if (ok(r)) loadHist(); };
+    if (c) c.onclick = async () => {
+      if (!await confirmBox({ title: "Apagar o histórico de apertos?", body: "Some a lista dos últimos 14 dias. O WebDark continua anotando os próximos.", ok: "Apagar" })) return;
+      const r = await act(() => api.mem_history_clear());
+      if (ok(r)) { toast((r && r.msg) || "Histórico apagado."); loadHist(); }
+    };
   }
 
   async function loadHist() {
-    try { const h = await api.mem_history(); if (alive()) { S.hist = h; paintHist(); if (S.freeOpt) paintFree(); } } catch (e) { console.error(e); }
+    let h = null;
+    try { h = await api.mem_history(); } catch (e) { console.error(e); }
+    if (!alive()) return;
+    if (h) S.hist = h;                                   // leitura que falhou mantém a anterior
+    S.histErr = !h;
+    paintHist(); if (S.freeOpt) paintFree();
   }
 
   // ---------------------------------------------------------------- compressão de memória
@@ -209,11 +230,18 @@ Pages.memuse = (() => {
     $("#m-gm").onclick = () => go("gamemode");
   }
 
+  // guarda uma leitura de mem_scan/mem_groups; resposta vazia ou quebrada mantém a anterior na tela
+  function take(d) {
+    if (!d || !d.ram) { S.err = !S.ram; return false; }
+    S.ram = d.ram; S.detail = d.detail || null; S.top = d.top || []; S.groups = d.groups || []; S.err = false;
+    return true;
+  }
+
   async function refreshGroups() {
     try {
       const d = await api.mem_groups();
       if (!alive()) return;
-      S.ram = d.ram; S.detail = d.detail || null; S.top = d.top || []; S.groups = d.groups || []; paintRam(); paintTop(); paintApps();
+      if (take(d)) { paintRam(); paintTop(); paintApps(); }
     } catch (e) { console.error(e); }
   }
 
@@ -238,7 +266,7 @@ Pages.memuse = (() => {
     const box = $("#m-alt");
     if (!box) return;
     const L = S.alts;
-    if (!L) { box.innerHTML = '<div class="muted">Procurando programas que têm versão mais leve…</div>'; return; }
+    if (!L) { box.innerHTML = `<div class="muted">${S.altErr ? "Não consegui procurar agora. Abra esta tela de novo para tentar." : "Procurando programas que têm versão mais leve…"}</div>`; return; }
     if (!L.length) { box.innerHTML = '<div class="muted">Nenhum programa seu tem uma alternativa mais leve no catálogo do WebDark.</div>'; return; }
     box.innerHTML = `<div class="muted" style="margin-bottom:6px">Programas seus que têm opção que gasta menos RAM. O WebDark só abre o site oficial de cada uma, nunca baixa nem instala nada.</div>` +
       L.map((r) => {
@@ -263,7 +291,12 @@ Pages.memuse = (() => {
   }
 
   async function loadAlts() {
-    try { const l = await api.mem_alternatives(); if (alive()) { S.alts = l || []; paintAlts(); } } catch (e) { console.error(e); }
+    let l = null;
+    try { l = await api.mem_alternatives(); } catch (e) { console.error(e); }
+    if (!alive()) return;
+    if (Array.isArray(l)) S.alts = l;
+    S.altErr = !Array.isArray(l);
+    paintAlts();
   }
 
   on("mem:deep", (d) => { S.deep = d; paintPf(); paintMma(); });
@@ -272,10 +305,9 @@ Pages.memuse = (() => {
   async function load() {
     if (S.loading) return;
     S.loading = true; busy(1);
-    try {
-      const d = await api.mem_scan();
-      S.ram = d.ram; S.detail = d.detail || null; S.top = d.top || []; S.groups = d.groups || [];
-    } finally { S.loading = false; busy(-1); }
+    let d = null;
+    try { d = await api.mem_scan(); } catch (e) { console.error("mem_scan", e); } finally { S.loading = false; busy(-1); }
+    take(d);                                              // se falhar, as outras leituras abaixo seguem e o relógio de 10 s tenta de novo
     if (!alive()) return;
     for (const paint of [paintRam, paintTop, paintApps]) {
       try { paint(); } catch (e) { console.error(paint.name, e); }
@@ -311,6 +343,6 @@ Pages.memuse = (() => {
         if (++n % 6 === 0) loadHist();
       }, 10000);
     },
-    unmount() { clearInterval(S.timer); S.timer = null; },
+    unmount() { clearInterval(S.timer); S.timer = null; if (!S.freeing) S.freeRes = null; },   // o resultado do Liberar não fica velho na volta
   };
 })();

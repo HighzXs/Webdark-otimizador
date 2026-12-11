@@ -21,3 +21,5 @@ Grupo em `web/pages6.js` (abas: Programas instalados, Sem uso, Bloatware, Inicia
 ## Inicialização (`start`) — `Pages.start` em pages2.js (aba de Apps desde 2026-12-04)
 Api: `start_scan`, `start_set`, `start_disable_recommended`. Python: [[startup.py]] (`list_startup`, `set_enabled`, `ADVICE`). Eventos: `start:list`, `start:bulk`.
 
+## Erros (2026-12-11)
+As quatro abas escutam `error` (sem dono no `OWNER`): se estavam lendo, param a espera e mostram `failBox` com "Tentar de novo" (`data-a="retry"` chama `load`). Só desenham com a própria aba aberta (`current`), porque `#list` é repetido. O `busy(-1)` do resultado só sai se ainda estava lendo. Inicialização: contador vazio e "Desligar os recomendados" desligado até a 1ª lista.

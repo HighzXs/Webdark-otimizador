@@ -26,7 +26,8 @@ const TW = (() => {
   const find = (key) => (S.sys || []).find((t) => t.key === key) || (S.user || []).find((t) => t.key === key);
 
   function load(force) {                               // force: depois de aplicar algo, lê de novo (senão o Python reaproveita a leitura de até 2 min)
-    api.tweaks_list().then((t) => { S.user = t; changed(); });
+    // resposta vazia ou erro do Python: conta como "nenhum ajuste do usuário", senão a tela ficava em "Lendo este PC…" para sempre
+    api.tweaks_list().then((t) => { S.user = Array.isArray(t) ? t : S.user || []; changed(); }, () => { S.user = S.user || []; changed(); });
     api.systweaks_scan(!!force);
   }
 
@@ -133,7 +134,7 @@ const TW = (() => {
     if (ready && !active.ring) { arc.getBoundingClientRect(); active.ring = true; }   // anel sai do zero na primeira vez
     arc.style.strokeDashoffset = String(100 - pct);
     arc.classList.toggle("zero", !pct);
-    $(".pc", box).innerHTML = ready ? `<span><b>${pct}</b><small>%</small></span>` : "";
+    $(".pc", box).innerHTML = !ready ? "" : n ? `<span><b>${pct}</b><small>%</small></span>` : "<span><b>–</b></span>";
     box.setAttribute("aria-label", ready ? `${on} de ${n} ajustes aplicados (${pct}%)` : "Lendo este PC");
     const info = $(".tw2-info", box), act = $(".tw2-act", box);
     if (!ready) {
@@ -143,7 +144,7 @@ const TW = (() => {
     }
     const adm = isAdminNow();
     const sysN = avail.filter((t) => t.kind === "sys").length, boot = avail.filter((t) => t.reboot).length, na = list.length - n;
-    const meta = [pl(gs.length, "subtema", "subtemas"),
+    const meta = [gs.length && pl(gs.length, "subtema", "subtemas"),
       boot && `${boot} ${boot > 1 ? "pedem" : "pede"} reiniciar`,
       sysN && (adm ? `${sysN} ${sysN > 1 ? "precisam" : "precisa"} de administrador` : `<b class="care">${sysN} ${sysN > 1 ? "precisam" : "precisa"} de administrador</b>`),
       na && `${na} não ${na > 1 ? "existem" : "existe"} neste PC`].filter(Boolean);
@@ -371,7 +372,7 @@ const TW = (() => {
     }
   }
 
-  on("sys:state", (d) => { S.sys = d.items; S.kind = d.kind; S.trim = d.trim; changed(); });
+  on("sys:state", (d) => { d = d || {}; S.sys = Array.isArray(d.items) ? d.items : []; S.kind = d.kind; S.trim = d.trim ?? null; changed(); });
   on("sys:applied", (d) => {
     const t = (S.sys || []).find((x) => x.key === d.key), w = waiters[d.key];
     if (S.busy[d.key]) { S.busy[d.key] = false; busy(-1); }
@@ -390,6 +391,7 @@ const TW = (() => {
       S.trim ? `Disco do sistema: ${k}. O TRIM está ligado, como deve ser.` : `Disco do sistema: ${k}. O TRIM está desligado; em SSD isso deixa o disco mais lento com o tempo.`;
     $("#trimon").hidden = S.trim !== false;
     $("#opt").disabled = S.opt;
+    $("#opt").textContent = S.opt ? "Otimizando o C:…" : "Otimizar o C: agora";
     $("#plog").hidden = !S.log;
     $("#plog").textContent = S.log;
   }
@@ -405,7 +407,7 @@ const TW = (() => {
     $("#trimon").onclick = async () => {
       if (needAdmin()) return;
       if (!await confirmBox({ title: "Ligar o TRIM?", body: "O TRIM avisa o SSD quais blocos não são mais usados. Só faz sentido em SSD e normalmente já vem ligado.\n\nPara desligar de novo: fsutil behavior set DisableDeleteNotify 1", ok: "Ligar" })) return;
-      toast((await api.trim_enable()) ? "TRIM ligado." : "Não consegui ligar o TRIM."); api.systweaks_scan(true);
+      toast((await api.trim_enable().catch(() => false)) ? "TRIM ligado." : "Não consegui ligar o TRIM."); api.systweaks_scan(true);
     };
     $("#opt").onclick = async () => {
       if (needAdmin()) return;
@@ -413,7 +415,9 @@ const TW = (() => {
         S.kind === "HDD" ? "Seu disco é um HD, então vou DESFRAGMENTAR o C:.\n\nDemora de minutos a horas, o PC fica lento nesse tempo e você não deve desligar nem fechar o programa até terminar." :
         "Não sei se é SSD ou HD, então só vou ANALISAR o C: (não muda nada).";
       if (!await confirmBox({ title: "Otimizar o C:", body, ok: "Continuar", danger: S.kind === "HDD" })) return;
-      S.opt = true; S.log += "Otimizando o C:… não feche o programa.\n"; busy(1); paintDisk(); api.optimize_disk();
+      S.opt = true; S.log += "Otimizando o C:… não feche o programa.\n"; busy(1); paintDisk();
+      // o Python recusou (sem administrador) ou deu erro: solta o botão, senão ficava "Otimizando" para sempre
+      if (!await api.optimize_disk().catch(() => false)) { S.opt = false; busy(-1); S.log += "Não consegui começar. Tente de novo.\n"; paintDisk(); }
     };
   }
 

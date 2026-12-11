@@ -96,3 +96,10 @@ function refreshing(card, on) { if (card) card.classList.toggle("ww-refresh", !!
 // Fim de um caminho para a linha "Agora:" (as duas últimas pastas), sem o começo que muda pouco.
 const pathTail = (p) => { const parts = (p || "").split("\\").filter(Boolean); return (parts.length > 2 ? "…\\" : "") + parts.slice(-2).join("\\"); };
 const nBR = (n) => Math.round(n || 0).toLocaleString("pt-BR");
+
+// Erro numa leitura longa: o Python só manda o evento "error" (sem dizer de qual tela; webapi._thread), e a resposta
+// da leitura nunca chega. Quem está esperando para de esperar e mostra isto, com "Tentar de novo" (data-a="retry").
+// Se a resposta chegar depois mesmo assim, ela entra normalmente.
+const failBox = (what, msg, retry = true) => `<div class="empty"><div><b>Não consegui ${esc(what)}.</b>
+  ${msg ? `<div class="muted" style="margin-top:6px;max-width:520px;overflow-wrap:anywhere">${esc(String(msg).slice(0, 300))}</div>` : ""}
+  ${retry ? '<button class="ghost" data-a="retry" style="margin-top:14px">Tentar de novo</button>' : ""}</div></div>`;

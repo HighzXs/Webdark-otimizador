@@ -125,7 +125,7 @@ nav .navend { flex: none; height: 1px; background: var(--line-2); margin: 10px 1
 .crumb i { font-style: normal; color: var(--control); }
 .crumb b, .crumb span { animation: fade .22s var(--ease) backwards; }
 .topr { display: flex; align-items: center; gap: 8px; flex: none; }
-.pcname { display: flex; align-items: center; gap: 8px; font-size: 13px; color: var(--muted); padding-right: 6px; }
+.pcname { flex: none; display: flex; align-items: center; gap: 8px; font-size: 13px; color: var(--muted); padding-right: 6px; }
 .pcname::before { content: ""; width: 7px; height: 7px; border-radius: 50%; background: var(--control); }
 .pcname.adm::before { background: var(--ok); }
 

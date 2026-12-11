@@ -7,7 +7,7 @@ Pages.security = (() => {
     crit: ["Perigo: clock no mínimo de segurança", "#ef6b78"], nosensor: ["Sem leitura de temperatura", "#8a8e96"] };
   const OVL = { hot: "Só quando esquentar", always: "Sempre", never: "Nunca" };
   const KIND = { ok: "ok", warn: "aviso", hot: "quente", crit: "crítico", clock: "clock", info: "•" };
-  const TIPS = "• Notebook: use em superfície dura e plana, nunca em cama ou sofá.\n• Limpe a poeira das saídas de ar a cada 6 meses.\n• Limite o FPS do jogo (ex.: 60). Menos FPS = menos calor.\n• Plano de energia Equilibrado + clock máximo em 90% já tira vários graus (aba Desempenho).\n• Fechar navegador e apps pesados enquanto joga ajuda bastante.";
+  const TIPS = "• Notebook: use em superfície dura e plana, nunca em cama ou sofá.\n• Limpe a poeira das saídas de ar a cada 6 meses.\n• Limite o FPS do jogo (ex.: 60). Menos FPS = menos calor.\n• Plano de energia Equilibrado + clock máximo em 90% já tira vários graus (Sistema > Energia e clock).\n• Fechar navegador e apps pesados enquanto joga ajuda bastante.";
   const T_MIN = 50, T_MAX = 105, P_MIN = 20, P_MAX = 100, PL = 50, PR = 20, PT = 22, PB = 34, HIT = 13, MAXP = 8;
   const clamp = (v, lo, hi) => Math.max(lo, Math.min(hi, v));
   const tcolor = (t) => t == null ? "#8a8e96" : t >= S.cfg.limit ? "#ef6b78" : t >= S.cfg.warn ? "#e5a93b" : "#c6f24e";
@@ -135,7 +135,7 @@ Pages.security = (() => {
       el.innerHTML = `<div class="muted tabsub">${"Vigia a temperatura do PC. Se chegar perto do perigo, avisa num cantinho da tela e baixa o clock sozinho até esfriar. Tudo começa desligado."}</div>` + `<div class="scroll">
         <h2>Temperatura agora</h2><div class="card" style="padding:14px 18px">
           <div style="display:flex;align-items:baseline;gap:30px"><span style="font-size:34px;font-weight:800" id="cpuBig">CPU —</span><span style="font-size:34px;font-weight:800" id="gpuBig">GPU —</span><span style="flex:1"></span><span class="muted" id="clk"></span></div>
-          <div style="font-weight:700;margin:2px 0 8px" id="stt"></div><canvas id="hist" style="width:100%;height:150px"></canvas></div>
+          <div style="font-weight:700;margin:2px 0 8px" id="stt">${S.tick ? "" : '<span class="muted">Ligando o sensor de temperatura…</span>'}</div><canvas id="hist" style="width:100%;height:150px"></canvas></div>
         <h2>Proteção térmica</h2><div class="card" style="padding:16px 18px;display:flex;flex-direction:column;gap:14px">
           <div class="set" style="padding:0"><div class="sw" id="sw-on"></div><div class="t"><b>Ligada: segue a curva abaixo e baixa o clock sozinha</b><div class="muted" id="pc"></div></div></div>
           <div class="tools"><button class="ghost" data-m="gamer">Gamer</button><button class="ghost" data-m="careful">Cuidadoso</button><button class="ghost" data-m="very">Bem cuidadoso</button><button class="ghost" id="sug">Sugerir pro meu PC</button></div>

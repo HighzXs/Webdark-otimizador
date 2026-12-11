@@ -27,4 +27,7 @@ Tecla para entrar na BIOS e caminho de cada opção por fabricante (`maker()`: A
 | Salvar relatório | `hw_save_report(checks)` | `hwcheck.report_text` | — |
 | Reiniciar na BIOS | `bios_reboot` | `shutdown /r /fw /t 5` | — |
 
+- Espera: `workWait` (`W`). Sem `hw:state` em 90 s (`watch()`), sai da espera com aviso e deixa "Ler de novo". `hw:state` sem o formato de `hwcheck.read()` é ignorado. Leitura toda vazia (nenhuma conferência OK/Ajustar) mostra "Sem leitura" em vez de "Nada pendente".
+- Teste sem Windows: `tools/uitest/mocks/hardware.js` (`HWS.hw`: desk, laptop, empty, never).
+
 Ver [[Otimização]], [[Eventos]].

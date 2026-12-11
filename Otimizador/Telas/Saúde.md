@@ -15,3 +15,5 @@ Api (seção "segurança"): `sec_state`, `sec_open`, `sec_save`, `sec_preset`, `
 
 ## Processos (`proc`) — `Pages.proc` em pages2.js
 Api: `proc_list`, `proc_close`. `refresh` só desenha com `current === "proc"`: `#list` existe também em Apps e Limpeza. Python: [[system.py]] `process_groups`, `close_group`, `PROTECTED_NAMES`.
+
+Desde 2026-12-11: `Pages.health` escuta `error` e troca a espera do diagnóstico/atualizações pela mensagem de erro (antes girava para sempre); `repair` recusado pelo Python destrava os botões. Temperatura mostra "Ligando o sensor de temperatura…" até o 1º `sec:tick`. Processos: cabeçalho RAM/CPU.

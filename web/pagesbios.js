@@ -256,7 +256,7 @@ const HW = (() => {
     refreshing(box, S.again);
     if (!S.data) {
       if (S.loading) W.put(box);
-      else box.innerHTML = '<div class="panel tw-empty">Não consegui ler o hardware.</div>';
+      else box.innerHTML = '<div class="panel tw-empty">Não consegui ler o hardware. Tente “Ler de novo”.</div>';
       return;
     }
     const d = S.data, cs = checks(), graded = cs.filter((c) => c.status === "ok" || c.status === "adjust");
@@ -275,11 +275,11 @@ const HW = (() => {
         <section class="panel hw-score">
           <div class="muted">Conferências de BIOS e hardware</div>
           <div class="sc-n"><strong>${ok}</strong><span>de ${graded.length} em ordem</span></div>
-          ${pend.length ? `<span class="pill care">${pend.length} ${pend.length === 1 ? "ajuste pendente" : "ajustes pendentes"}</span>` : '<span class="pill ok">Nada pendente</span>'}
+          ${pend.length ? `<span class="pill care">${pend.length} ${pend.length === 1 ? "ajuste pendente" : "ajustes pendentes"}</span>` : graded.length ? '<span class="pill ok">Nada pendente</span>' : '<span class="pill na">Sem leitura</span>'}
           <div class="hw-segs">${bar.map((c) => `<i class="${c.status}" title="${esc(c.title)}"></i>`).join("")}</div>
           <div class="hw-legend"><span><i class="ok"></i>Em ordem</span><span><i class="adjust"></i>Ajustar</span><span><i class="unknown"></i>Sem leitura</span></div>
           <div class="hw-pend">${pend.slice(0, 3).map((c) => `<div class="hw-pitem"><b>${esc(c.title)}</b><div class="muted">${esc(c.desc)}</div>
-            <button class="ghost sm" data-steps="${c.key}">Ver passo a passo</button></div>`).join("") || '<div class="muted">Nenhum ajuste de BIOS ou hardware pendente para jogos.</div>'}
+            <button class="ghost sm" data-steps="${c.key}">Ver passo a passo</button></div>`).join("") || `<div class="muted">${graded.length ? "Nenhum ajuste de BIOS ou hardware pendente para jogos." : "O Windows não respondeu às leituras desta vez. Tente “Ler de novo” daqui a pouco."}</div>`}
             ${pend.length > 3 ? `<div class="muted">E mais ${pend.length - 3} na lista abaixo.</div>` : ""}</div>
         </section>
       </div>
@@ -359,11 +359,22 @@ const HW = (() => {
 
   on("hw:state", (d) => {
     const first = !S.data;
+    if (!d || !d.board || !d.bios || !d.cpu || !d.ram) return;     // formato de hwcheck.read(); outra coisa não apaga a leitura que já está na tela
+    clearTimeout(S.wd);
     S.data = d; S.loading = false; S.again = false; W.stop(); paintRead(); paintSteps();
     if (first) { revealList($("#hwbox")); revealList($("#hwsteps")); }
   });
   // antes a tela mostrava "Não consegui ler o hardware" enquanto a primeira leitura ainda estava acontecendo
-  function load() { if (S.loading || S.again) return; S.loading = !S.data; if (S.loading) { W.start(); paintRead(); paintSteps(); } api.hw_scan(); }
+  function load() { if (S.loading || S.again) return; S.loading = !S.data; if (S.loading) { W.start(); paintRead(); paintSteps(); } api.hw_scan(); watch(); }
+  // a leitura do WMI tem limite de 30 s no Python; sem resposta em 90 s (erro na leitura), sai da espera e deixa ler de novo
+  function watch() {
+    clearTimeout(S.wd);
+    S.wd = setTimeout(() => {
+      if (!S.loading && !S.again) return;
+      S.loading = false; S.again = false; W.stop(); paintRead(); paintSteps();
+      toast("A leitura do hardware não respondeu. Tente “Ler de novo”.");
+    }, 90000);
+  }
 
   async function save() {
     if (!S.data) return;
@@ -378,7 +389,7 @@ const HW = (() => {
           <div class="tools"><button class="ghost sm" id="hwre">Ler de novo</button><button class="ghost sm" id="hwsave">Salvar relatório</button></div></div>
         <div class="scroll"><div class="hw" id="hwbox"></div></div>`;
       // ler de novo: a leitura atual fica na tela (apagada) até a nova chegar; fresh = sem mandar a guardada antes
-      $("#hwre").onclick = () => { if (S.loading || S.again) return; S.again = true; S.loading = true; paintRead(); api.hw_scan(true); };
+      $("#hwre").onclick = () => { if (S.loading || S.again) return; S.again = true; S.loading = true; paintRead(); api.hw_scan(true); watch(); };
       $("#hwsave").onclick = save;
       $("#hwbox").onclick = (e) => { const b = e.target.closest("[data-steps]"); if (b) { S.focus = b.dataset.steps; go("bios", "biosguide"); } };
       paintRead();

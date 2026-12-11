@@ -15,7 +15,8 @@ Pages.bloat = (() => {
     if (!box) return;
     refreshing(box.parentElement, S.loading && S.loaded);
     if (S.loading && !S.loaded) W.put(box);
-    else if (!S.items.length) box.innerHTML = '<div class="empty">Nenhum bloatware encontrado. </div>';
+    else if (S.err && !S.loaded) box.innerHTML = failBox("ler os apps da Microsoft Store", S.err);
+    else if (!S.items.length) box.innerHTML = '<div class="empty">Nenhum app de fábrica para tirar por aqui.</div>';
     else {
       let html = "", last = null;
       for (const it of S.items) {
@@ -34,11 +35,13 @@ Pages.bloat = (() => {
     $("#log").textContent = S.log;
     $("#log").scrollTop = 1e9;
   }
-  const load = () => { if (S.loading) return; S.loading = true; if (!S.loaded) W.start(); busy(1); paint(); api.bloat_scan(); };
+  const load = () => { if (S.loading) return; S.loading = true; S.err = ""; if (!S.loaded) W.start(); busy(1); paint(); api.bloat_scan(); };
+  on("error", (msg) => { if (!S.loading) return; S.loading = false; S.err = msg; busy(-1); W.stop(); if (current === "bloat") paint(); });   // "error" não tem dono: sem isso desenhava em outra aba
 
   on("bloat:list", (items) => {
     const first = !S.loaded;
-    S.items = items; S.loading = false; S.loaded = true; busy(-1); W.stop();
+    if (S.loading) busy(-1);
+    S.items = items; S.loading = false; S.loaded = true; W.stop();
     S.checked = new Set(items.filter((i) => i.level === "lixo").map((i) => i.id));
     paint();
     if (first) revealList($("#list"));
@@ -57,6 +60,7 @@ Pages.bloat = (() => {
       $("#none").onclick = () => { S.checked.clear(); paint(); };
       $("#list").onclick = (e) => {
         const a = e.target.dataset.a, row = e.target.closest(".row"), grp = e.target.closest(".grp");
+        if (a === "retry") return load();
         if (a === "check" && row) { const id = row.dataset.id; S.checked.has(id) ? S.checked.delete(id) : S.checked.add(id); paint(); }
         else if (a === "group" && grp) {
           const kids = S.items.filter((x) => x.level === grp.dataset.g), all = kids.every((x) => S.checked.has(x.id));
@@ -122,7 +126,8 @@ Pages.progs = (() => {
     const rows = view();
     refreshing(box.parentElement, S.loading && S.loaded);
     if (S.loading && !S.loaded) { W.put(box); bar(); return; }
-    box.innerHTML = !rows.length ? '<div class="empty">Nada aqui.</div>' :
+    box.innerHTML = S.err && !S.loaded ? failBox("ler os programas instalados", S.err)
+      : !rows.length ? `<div class="empty">${S.query ? "Nenhum programa com esse nome." : "Nada aqui."}</div>` :
       rows.map((p) => `<div class="row slim" data-id="${esc(p.id)}" style="--cols:${COLS}">
         <div class="cb ${S.checked.has(p.id) ? "on" : ""}" data-a="check" title="Marcar para desinstalar vários de uma vez"></div>
         <div style="min-width:0"><div class="name" style="${p.suspect ? "color:#e5a93b" : ""}">${esc(p.name)}</div></div>
@@ -130,10 +135,12 @@ Pages.progs = (() => {
         <div class="acts"><button class="mini red" data-a="un">Desinstalar</button></div></div>`).join("");
     bar();
   }
-  const load = () => { if (S.loading) return; S.loading = true; if (!S.loaded) W.start(); S.checked.clear(); busy(1); paint(); api.progs_scan(); };
+  const load = () => { if (S.loading) return; S.loading = true; S.err = ""; if (!S.loaded) W.start(); S.checked.clear(); busy(1); paint(); api.progs_scan(); };
+  on("error", (msg) => { if (!S.loading) return; S.loading = false; S.err = msg; busy(-1); W.stop(); if (current === "progs") paint(); });   // "error" não tem dono: sem isso desenhava em outra aba
   on("progs:list", (items) => {
     const first = !S.loaded;
-    S.items = items; S.loading = false; S.loaded = true; busy(-1); W.stop(); paint();
+    if (S.loading) busy(-1);
+    S.items = items; S.loading = false; S.loaded = true; W.stop(); paint();
     if (first) revealList($("#list"));
   });
   on("progs:q", (q) => { S.q = q; paintQueue(); bar(); });
@@ -168,7 +175,7 @@ Pages.progs = (() => {
 
   return {
     mount(el) {
-      el.innerHTML = head("Programas instalados", "Os suspeitos (testes de antivírus, barras de ferramentas) aparecem primeiro com . Marque vários pra desinstalar de uma vez.") + `
+      el.innerHTML = head("Programas instalados", "Os suspeitos (testes de antivírus, barras de ferramentas) aparecem primeiro, em amarelo. Marque vários pra desinstalar de uma vez.") + `
         <div class="card bar2">
           <div class="fld grow"><label for="q">Buscar</label><input class="search" id="q" placeholder="Programa ou editora…" value="${esc(S.query)}"></div>
           <div class="fld"><label for="sort">Ordem</label><select id="sort"><option value="default">Suspeitos e maiores primeiro</option><option value="size">Maiores primeiro</option><option value="name">Nome (A–Z)</option></select></div>
@@ -192,6 +199,7 @@ Pages.progs = (() => {
       };
       $("#list").onclick = async (e) => {
         const row = e.target.closest(".row"), a = e.target.dataset.a;
+        if (a === "retry") return load();
         if (!row || !a) return;
         const id = row.dataset.id;
         if (a === "check") {
@@ -230,6 +238,7 @@ Pages.idleapps = (() => {
       + (I.observing ? "" : " Ligar a observação (Configurações) também ajuda.");
     refreshing(box.parentElement, S.loading && S.loaded);
     if (S.loading && !S.loaded) W.put(box);
+    else if (S.err && !S.loaded) box.innerHTML = failBox("ver o que você não usa", S.err);
     else box.innerHTML = !S.items.length ? '<div class="empty">Nada parado há muito tempo. Você usa o que tem instalado.</div>' :
       S.items.map((p) => `<div class="row slim" data-id="${esc(p.id)}" style="--cols:${COLS}">
         <div style="min-width:0"><div class="name">${esc(p.name)}</div></div>
@@ -240,11 +249,13 @@ Pages.idleapps = (() => {
     const c = $("#ia-cnt");
     if (c) c.textContent = S.loading ? "" : `${S.items.length} programa(s)` + (S.items.length ? " • " + fmt(S.items.reduce((s, p) => s + (p.size || 0), 0)) + " no total" : "");
   }
-  const load = () => { if (S.loading) return; S.loading = true; if (!S.loaded) W.start(); busy(1); paint(); api.progs_idle_scan(); };
+  const load = () => { if (S.loading) return; S.loading = true; S.err = ""; if (!S.loaded) W.start(); busy(1); paint(); api.progs_idle_scan(); };
+  on("error", (msg) => { if (!S.loading) return; S.loading = false; S.err = msg; busy(-1); W.stop(); if (current === "idleapps") paint(); });   // "error" não tem dono: sem isso desenhava em outra aba
   on("idle:stage", (k) => W.step(k));
   on("idle:list", (d) => {
     const first = !S.loaded;
-    S.items = d.items || []; S.info = d; S.loading = false; S.loaded = true; busy(-1); W.stop(); paint();
+    if (S.loading) busy(-1);
+    S.items = d.items || []; S.info = d; S.loading = false; S.loaded = true; W.stop(); paint();
     if (first) revealList($("#ia-list"));
   });
   return {
@@ -256,6 +267,7 @@ Pages.idleapps = (() => {
           <div class="list" id="ia-list"></div></div><div class="muted" id="ia-cnt"></div>`;
       $("#ia-re").onclick = load;
       $("#ia-list").onclick = async (e) => {
+        if (e.target.dataset.a === "retry") return load();
         const row = e.target.closest(".row");
         if (!row || e.target.dataset.a !== "un") return;
         const p = S.items.find((x) => x.id === row.dataset.id);
@@ -285,11 +297,12 @@ Pages.start = (() => {
     if (!box) return;
     refreshing(box.parentElement, S.loading && S.loaded);
     if (S.loading && !S.loaded) W.put(box);
+    else if (S.err && !S.loaded) box.innerHTML = failBox("ler o que liga com o Windows", S.err);
     else {
       let html = "", last = null;
       for (const it of S.items) {
         if (sec(it.kind) !== last) { last = sec(it.kind); html += `<div class="grp">${SEC[last]}</div>`; }
-        const [cls, label] = BADGE[it.advice];
+        const [cls, label] = BADGE[it.advice] || BADGE["?"];
         html += `<div class="row slim ${S.sel === it.id ? "sel" : ""}" data-id="${esc(it.id)}" style="--cols:60px 1fr 130px">
           <div class="sw ${it.enabled ? "on" : ""} small" data-a="sw" title="${it.enabled ? "Ligado" : "Desligado"}"></div>
           <div style="min-width:0"><div class="name">${esc(it.name)}</div><div class="why">${esc(it.note)}</div></div><div><span class="tag ${cls}">${label}</span></div></div>`;
@@ -297,15 +310,18 @@ Pages.start = (() => {
       box.innerHTML = html || '<div class="empty">Nada encontrado.</div>';
     }
     const on = S.items.filter((i) => i.enabled).length;
-    $("#cnt").textContent = `${on} ligados de ${S.items.length}`;
+    $("#cnt").textContent = S.loaded ? `${on} ligados de ${S.items.length}` : "";     // antes: "0 ligados de 0" na primeira leitura
+    $("#rec").disabled = !S.loaded || S.loading;
     const it = S.items.find((i) => i.id === S.sel);
     $("#detail").innerHTML = it ? `<b>${esc(it.name)}</b><br>${esc(it.note)}<br><span class="muted">Onde: ${esc(it.where)}</span><br><span class="muted">Comando: ${esc(it.command)}</span>` : '<span class="muted">Clique numa linha para ver os detalhes.</span>';
   }
-  const load = () => { if (S.loading) return; S.loading = true; if (!S.loaded) W.start(); busy(1); paint(); api.start_scan(); };
+  const load = () => { if (S.loading) return; S.loading = true; S.err = ""; if (!S.loaded) W.start(); busy(1); paint(); api.start_scan(); };
+  on("error", (msg) => { if (!S.loading) return; S.loading = false; S.err = msg; busy(-1); W.stop(); if (current === "start") paint(); });   // "error" não tem dono: sem isso desenhava em outra aba
   on("start:stage", (k) => W.step(k));
   on("start:list", (items) => {
     const first = !S.loaded;
-    S.items = items; S.loading = false; S.loaded = true; busy(-1); W.stop(); paint();
+    if (S.loading) busy(-1);
+    S.items = items; S.loading = false; S.loaded = true; W.stop(); paint();
     if (first) revealList($("#list"));
   });
   on("start:bulk", (d) => { busy(-1); toast(d.failed.length ? `Não consegui desligar: ${d.failed.slice(0, 3).join(", ")}` : `${d.done} item(ns) desligados`); load(); });
@@ -337,6 +353,7 @@ Pages.start = (() => {
         if (await confirmBox({ title: `Desligar ${t.length} item(ns)?`, body: names + "\n\nDá pra religar depois pelo interruptor.", ok: "Desligar" })) { busy(1); api.start_disable_recommended(); }
       };
       $("#list").onclick = (e) => {
+        if (e.target.dataset.a === "retry") return load();
         const row = e.target.closest(".row");
         if (!row) return;
         const it = S.items.find((x) => x.id === row.dataset.id);
@@ -397,7 +414,7 @@ Pages.proc = (() => {
           <button class="ghost" id="re">Atualizar</button><span class="muted">Atualizar sozinho</span><div class="sw on" id="auto"></div></div>
         <div class="muted" id="sum"></div>
         <div class="card" style="flex:1;min-height:0;display:flex;flex-direction:column;overflow:hidden">
-          <div class="head" style="--cols:1fr 110px 80px 120px 110px"><span>Programa</span><span style="text-align:right">Ram</span><span style="text-align:right">Cpu</span><span>Estado</span><span></span></div>
+          <div class="head" style="--cols:1fr 110px 80px 120px 110px"><span>Programa</span><span style="text-align:right">RAM</span><span style="text-align:right">CPU</span><span>Estado</span><span></span></div>
           <div class="list" id="list"></div></div>`;
       els.clear(); S.ready = false;
       $$("[data-s]").forEach((b) => b.onclick = () => { S.sort = b.dataset.s; $$("[data-s]").forEach((x) => x.classList.toggle("on", x === b)); paint(); });
