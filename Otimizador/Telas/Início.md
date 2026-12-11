@@ -23,7 +23,7 @@ js: web/pages.js
 | Ping | `ping` | conexão TCP com 1.1.1.1:443 | — |
 | Otimizar tudo | `optimize_all` | [[tweaks.py]], [[system.py]], [[regtweaks.py]] | `opt:progress`, `opt:done` |
 | Ficha do PC | `specs` | `system.format_specs` | `specs` |
-| Faxina rápida | `quick_clean` | `backend.make_cleaners` / `run_cleaner` | `clean:step`, `clean:done`, `clean:freed` |
+| Faxina rápida | `quick_clean` | `backend.make_cleaners` / `run_cleaner` | `clean:step`, `clean:done` (com `error: true` se a faxina falhar) |
 
 Ponto de restauração e Procurar atualização ficam em [[Configurações]].
 

@@ -146,7 +146,7 @@ Pages.game = (() => {
     S.loading = true; busy(1);
     if (!S.d) W.start();
     paint();
-    api.game_scan();
+    Promise.resolve(api.game_scan()).catch(() => {});
   }
 
   return {

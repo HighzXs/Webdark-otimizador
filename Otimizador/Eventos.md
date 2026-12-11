@@ -7,7 +7,7 @@ Emitidos em [[webapi.py]] por `self._emit(...)`. Escutados com `on("evento", fn)
 
 | Prefixo | Tela dona | Eventos | JS |
 |---|---|---|---|
-| `summary`, `clean:*`, `specs` | home | `summary`, `clean:step`, `clean:done`, `clean:freed`, `specs` | pages.js ([[Início]]) |
+| `summary`, `clean:*`, `specs` | home | `summary`, `clean:step`, `clean:done`, `specs` | pages.js ([[Início]]) |
 | `hw:*` | (sem dono; a tela confere se `#hwbox`/`#hwsteps` existem) | `hw:state` (dados de `hwcheck.read()`) | pagesbios.js ([[Hardware e BIOS]]) |
 | `opt:*` | (sem dono; o Início confere se a tela existe) | `opt:progress` {i, n, name}, `opt:done` {applied, failed, reboot, admin, note} | pages.js ([[Início]], Otimizar tudo) |
 | `scan:*` | files | `scan:progress` {n, dir} (n = -1: avaliando o risco), `scan:done` | pages.js (Arquivos grandes) |

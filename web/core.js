@@ -76,13 +76,37 @@ on("error", (msg) => toast("" + msg));
 // ---- avisos e confirmação
 // Fecha a janela de confirmação com uma saída curta. Quem chama já recebeu a resposta; se outra janela abrir
 // durante a saída, openModal cancela o fechamento.
-function openModal(html) {
+// Só existe uma janela por vez: se outra abrir por cima (ex.: aviso de administrador no meio de "Apagar?"),
+// a anterior responde "cancelar" na hora, senão a Promise dela ficaria pendurada para sempre.
+function openModal(html, onCancel) {
   const m = $("#modal");
+  const prev = openModal.cancel;
+  openModal.cancel = onCancel || null;
+  if (prev) prev();
   clearTimeout(openModal.t);
   m.classList.remove("out");
   m.innerHTML = html;
   m.hidden = false;
   return m;
+}
+// Base das caixas: abre, liga Esc e devolve uma Promise que sempre termina (resposta, Esc, ou outra caixa por cima).
+function modalBox(html, cancelValue, wire) {
+  return new Promise((resolve) => {
+    let ended = false;
+    const key = (e) => { if (e.key === "Escape") done(cancelValue); };
+    const finish = (v) => {
+      if (ended) return;
+      ended = true;
+      document.removeEventListener("keydown", key);
+      if (openModal.cancel === cancel) openModal.cancel = null;
+      resolve(v);
+    };
+    const cancel = () => finish(cancelValue);
+    const m = openModal(html, cancel);
+    const done = (v) => { if (ended) return; closeModal(m); finish(v); };
+    document.addEventListener("keydown", key);
+    wire(m, done);
+  });
 }
 function closeModal(m) {
   m.onclick = null;
@@ -109,12 +133,8 @@ async function adminPrompt(text) {
 }
 // bodyHtml: corpo já montado em HTML (quem chama escapa o texto). Sem ele, body é texto puro.
 function confirmBox({ title, body = "", bodyHtml = "", ok = "Confirmar", cancel = "Cancelar", danger = false }) {
-  return new Promise((resolve) => {
-    const m = openModal(`<div class="dialog"><h3>${esc(title)}</h3><div class="body ${bodyHtml ? "html" : ""}">${bodyHtml || esc(body)}</div>
-      <div class="btns"><button class="ghost" data-r="0">${esc(cancel)}</button><button class="btn ${danger ? "red" : ""}" data-r="1">${esc(ok)}</button></div></div>`);
-    const done = (v) => { closeModal(m); document.removeEventListener("keydown", key); resolve(v); };
-    const key = (e) => { if (e.key === "Escape") done(false); };
-    document.addEventListener("keydown", key);
+  return modalBox(`<div class="dialog"><h3>${esc(title)}</h3><div class="body ${bodyHtml ? "html" : ""}">${bodyHtml || esc(body)}</div>
+      <div class="btns"><button class="ghost" data-r="0">${esc(cancel)}</button><button class="btn ${danger ? "red" : ""}" data-r="1">${esc(ok)}</button></div></div>`, false, (m, done) => {
     m.onclick = (e) => { const r = e.target.dataset && e.target.dataset.r; if (r !== undefined) done(r === "1"); else if (e.target === m) done(false); };
     $(".btn", m).focus();
   });
@@ -122,13 +142,9 @@ function confirmBox({ title, body = "", bodyHtml = "", ok = "Confirmar", cancel 
 
 // caixa com várias opções grandes. Devolve o id da escolhida, ou null se cancelar.
 function choiceBox({ title, body = "", bodyHtml = "", options, cancel = "Cancelar" }) {
-  return new Promise((resolve) => {
-    const m = openModal(`<div class="dialog"><h3>${esc(title)}</h3><div class="body ${bodyHtml ? "html" : ""}">${bodyHtml || esc(body)}</div>
+  return modalBox(`<div class="dialog"><h3>${esc(title)}</h3><div class="body ${bodyHtml ? "html" : ""}">${bodyHtml || esc(body)}</div>
       <div class="choices">${options.map((o) => `<button class="choice ${o.primary ? "primary" : ""}" data-c="${esc(o.id)}"><b>${esc(o.label)}</b><small>${esc(o.hint || "")}</small></button>`).join("")}</div>
-      <div class="btns"><button class="ghost" data-r="0">${esc(cancel)}</button></div></div>`);
-    const done = (v) => { closeModal(m); document.removeEventListener("keydown", key); resolve(v); };
-    const key = (e) => { if (e.key === "Escape") done(null); };
-    document.addEventListener("keydown", key);
+      <div class="btns"><button class="ghost" data-r="0">${esc(cancel)}</button></div></div>`, null, (m, done) => {
     m.onclick = (e) => {
       const c = e.target.closest("[data-c]");
       if (c) return done(c.dataset.c);
@@ -139,14 +155,10 @@ function choiceBox({ title, body = "", bodyHtml = "", options, cancel = "Cancela
 
 // caixa com texto editável (colar/copiar perfil). Devolve o texto, ou null se cancelar.
 function inputBox({ title, body = "", bodyHtml = "", value = "", readonly = false, ok = "OK" }) {
-  return new Promise((resolve) => {
-    const m = openModal(`<div class="dialog"><h3>${esc(title)}</h3><div class="body ${bodyHtml ? "html" : ""}">${bodyHtml || esc(body)}</div>
+  return modalBox(`<div class="dialog"><h3>${esc(title)}</h3><div class="body ${bodyHtml ? "html" : ""}">${bodyHtml || esc(body)}</div>
       <textarea id="ibox" ${readonly ? "readonly" : ""} style="width:100%;height:110px;margin-top:12px;background:var(--inset);color:var(--text);border:1px solid var(--line);border-radius:10px;padding:10px;font:12px Consolas,monospace;user-select:text">${esc(value)}</textarea>
-      <div class="btns"><button class="ghost" data-r="0">Cancelar</button><button class="btn" data-r="1">${esc(ok)}</button></div></div>`);
+      <div class="btns"><button class="ghost" data-r="0">Cancelar</button><button class="btn" data-r="1">${esc(ok)}</button></div></div>`, null, (m, done) => {
     const t = $("#ibox"); t.focus(); if (readonly) t.select();
-    const done = (v) => { closeModal(m); document.removeEventListener("keydown", key); resolve(v); };
-    const key = (e) => { if (e.key === "Escape") done(null); };          // Esc fecha, como nas outras janelas
-    document.addEventListener("keydown", key);
     m.onclick = (e) => { const r = e.target.dataset && e.target.dataset.r; if (r === undefined) return; done(r === "1" ? t.value : null); };
   });
 }

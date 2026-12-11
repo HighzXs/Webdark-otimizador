@@ -17,7 +17,7 @@ módulos: backend, thermal, netopt, mem, svcopt, system, health, startup, cpu, t
 
 ## Regras que importam
 - **JS → Python**: todo método público de `Api` em [[webapi.py]] vira `api.nome()` no JS. Métodos com `_` no início ficam escondidos do JS.
-- **Tarefa longa**: o método da Api chama `self._thread(fn)` e retorna na hora. O resultado chega por evento `_emit`. Exceção vira o evento `error` (o JS mostra toast).
+- **Tarefa longa**: o método da Api chama `self._thread(fn)` e retorna na hora. O resultado chega por evento `_emit`. Exceção vira o evento `error` (o JS mostra toast). Se a tela espera um evento de fim (`*:list`, `*:done`), passe `done=(evento, dados vazios)`: com exceção ele também sai, senão a tela fica presa em "Procurando…".
 - **Muitos avisos de progresso**: `self._throttled("evento")` (no máximo um a cada 0,25 s).
 - **Dono do evento**: o prefixo antes de `:` (ex.: `dups:done` → `dups`) é ligado a uma tela pelo `OWNER` em [[core.js]]. Se a tela não está aberta, o handler roda "mudo" (`$` devolve null) só para guardar estado. **Prefixo novo precisa entrar no `OWNER`.**
 - **Telas**: cada tela é um objeto `Pages.<id>` (ou `SpaceTabs.<id>`) com `mount(el)` e, se quiser, `show`, `unmount`, `info`. Telas com abas são montadas por `makeGroup()` em `web/pages6.js`.

@@ -367,7 +367,9 @@ Pages.clean = (() => {
   });
   on("cl:step", (d) => { S.pct = Math.round((d.i / d.n) * 100); paint(); });
   on("cl:log", (l) => { S.log += l + "\n"; paint(); });
-  on("cl:done", (d) => { S.running = false; S.pct = 100; busy(-1); S.log += `${fmt(d.freed)} liberados.\n`; toast("" + fmt(d.freed) + " liberados"); paint(); });
+  on("cl:done", (d) => { S.running = false; S.pct = 100; busy(-1);
+    if (d.error) S.log += "A limpeza parou no meio por um erro.\n"; else { S.log += `${fmt(d.freed)} liberados.\n`; toast("" + fmt(d.freed) + " liberados"); }
+    paint(); });
   on("cl:dism_done", () => { busy(-1); S.log += "DISM terminou.\n"; paint(); });
 
   return {

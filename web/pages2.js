@@ -301,7 +301,7 @@ Pages.start = (() => {
     const it = S.items.find((i) => i.id === S.sel);
     $("#detail").innerHTML = it ? `<b>${esc(it.name)}</b><br>${esc(it.note)}<br><span class="muted">Onde: ${esc(it.where)}</span><br><span class="muted">Comando: ${esc(it.command)}</span>` : '<span class="muted">Clique numa linha para ver os detalhes.</span>';
   }
-  const load = () => { if (S.loading) return; S.loading = true; if (!S.loaded) W.start(); busy(1); paint(); api.start_scan(); };
+  const load = () => { if (S.loading) return; S.loading = true; if (!S.loaded) W.start(); busy(1); paint(); Promise.resolve(api.start_scan()).catch(() => {}); };
   on("start:stage", (k) => W.step(k));
   on("start:list", (items) => {
     const first = !S.loaded;

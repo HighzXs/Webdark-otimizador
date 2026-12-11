@@ -222,9 +222,17 @@ def _windows():
 
 
 def coverage(wins, mons, step=24):
-    """Fração de cada monitor que cada PID mostra de verdade (o que está por baixo de outra janela não conta)."""
+    """Fração de cada monitor que cada PID mostra de verdade (o que está por baixo de outra janela não conta).
+    wins vem de cima para baixo (ordem Z). Atalho: se a janela mais alta que toca o monitor cobre ele inteiro
+    (o jogo em tela cheia, o caso comum durante o jogo), ela leva 1.0 e a grade daquele monitor nem é percorrida."""
     seen = collections.Counter()
     for (L, T, R, B) in mons:
+        top = next((w for w in wins if w[1][0] < R and w[1][2] > L and w[1][1] < B and w[1][3] > T), None)
+        if top is not None:
+            l, t, r, b = top[1]
+            if l <= L and t <= T and r >= R and b >= B:
+                seen[top[0]] = max(seen[top[0]], 1.0)
+                continue
         total, hits = 0, collections.Counter()
         for y in range(T + step // 2, B, step):
             for x in range(L + step // 2, R, step):
@@ -855,7 +863,8 @@ class GameMode:
             g["min"] = 0 if g["pid"] in scan["vis"] else g["min"] + 1
             if scan["fg"] == g["pid"]:
                 g["focus"] = now
-            gpu = self._gpu.load(g["pid"])
+            # a GPU só importa depois de 60 s fora de foco: lê a partir de 30 s (a 1ª leitura do contador vem vazia)
+            gpu = self._gpu.load(g["pid"]) if now - g["focus"] > 30 else None
             if g["min"] >= 3:
                 self._end(f"{g['name']} minimizado.")
             elif now - g["focus"] > 60 and gpu is not None and gpu < 5:
