@@ -859,8 +859,10 @@ class GameMode:
             self._quiet.forget()
         elif pref == "always":
             threading.Thread(target=self._reopen_now, daemon=True).start()
-        elif self._ask is not None and self._quiet.closed:
-            self._ask(self._quiet.pending())
+        elif self._ask is not None:
+            apps = self._quiet.pending()
+            if apps:
+                self._ask(apps)
 
     def _reopen_now(self, ids=None):
         done = self._quiet.reopen(ids)

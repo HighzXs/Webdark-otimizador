@@ -181,7 +181,15 @@ class Quiet:
             return did
 
     def pending(self):
-        return [{"id": a["id"], "label": a["label"]} for a in list(self.closed)]
+        """O que ainda falta reabrir. Quem já está aberto (voltou sozinho no login do Windows) sai da lista."""
+        with self._lock:
+            if self.closed:
+                running = {p["name"] for p in self.ops.procs()}
+                left = [a for a in self.closed if not running & set(a.get("exes") or ())]
+                if len(left) != len(self.closed):
+                    self.closed = left
+                    self._save()
+            return [{"id": a["id"], "label": a["label"]} for a in self.closed]
 
     def reopen(self, ids=None):
         """Abre de novo os apps fechados (todos, ou só os de `ids`); os outros são esquecidos. -> nomes abertos"""
@@ -357,7 +365,13 @@ class WinOps:
         if not os.path.isfile(path):
             return False
         args = {"onedrive": ["/background"], "telegram": ["-startintray"]}.get(a["id"], [])
-        return launch_user([path] + args, minimized=True)
+        if launch_user([path] + args, minimized=True):
+            return True
+        # o token do Explorer não serviu (ex.: serviço "Logon secundário" desligado): o explorer.exe entrega o pedido
+        # para o Explorer que já está aberto, então o app também abre sem administrador (sem os argumentos)
+        explorer = os.path.join(os.environ.get("SystemRoot") or r"C:\Windows", "explorer.exe")
+        subprocess.Popen([explorer, path])
+        return True
 
 
 _k32 = ctypes.WinDLL("kernel32", use_last_error=True)
