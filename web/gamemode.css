@@ -228,3 +228,21 @@
 .gm-memcard .apps .care { background: #2b2414; color: var(--care); }
 .gm-memcard .btn { flex: none; }
 @media (max-width: 1100px) { .gm-memcard { flex-direction: column; align-items: flex-start; } }
+
+/* ---- perfis (#gmprof) e a pergunta de reabrir */
+.gm-prof { display: flex; flex-direction: column; gap: 12px; padding: 18px 20px; background: var(--panel); border-radius: var(--radius); }
+.gm-prof:empty { display: none; }
+.gm-prhd { display: flex; flex-wrap: wrap; align-items: center; justify-content: space-between; gap: 10px 20px; }
+.gm-prhd b { display: block; font-size: 15px; font-weight: 600; }
+.gm-prhd span { font-size: 13px; color: var(--muted); }
+.gm-prhd .gm-seg { grid-template-columns: repeat(4, minmax(0, 1fr)); width: min(440px, 100%); }
+.gm-chips { display: flex; flex-wrap: wrap; gap: 6px; }
+.gm-chips span { padding: 4px 11px; border-radius: var(--pill); background: var(--panel-2); font-size: 13px; color: var(--soft); }
+.gm-prof .care { color: var(--care); }
+.gm-sel { display: flex; flex-wrap: wrap; align-items: center; justify-content: space-between; gap: 8px 14px; font-size: 13px; color: var(--soft); }
+.gm-sel span { min-width: 0; overflow: hidden; text-overflow: ellipsis; white-space: nowrap; }
+.gm-sel select { width: 220px; }
+.gm-games { display: flex; flex-direction: column; align-items: stretch; gap: 8px; border-top: 1px solid var(--line-2); padding-top: 12px; }
+.gm-games > .link { align-self: flex-start; }
+.gm-ck { display: flex; align-items: center; gap: 10px; padding: 5px 0; color: var(--text); cursor: pointer; }
+.gm-ck.keep { margin-top: 10px; padding-top: 12px; border-top: 1px solid var(--line-2); color: var(--muted); }

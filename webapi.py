@@ -100,7 +100,7 @@ class Api:
         self._freezer = mem.Freezer()                         # descongela o que um fechamento à força deixou parado
         self._lean = selflean.SelfLean(self._emit)           # o WebDark em repouso enquanto você joga (Modo game)
         self._gm = gamemode.GameMode(self._freezer, lambda: self._prefs, lambda: settings.save(self._prefs), self._emit,
-                                     self._lean)
+                                     self._lean, ask=self._ask_reopen)
         self._usage = usage.Observer(self._gm.current_game,  # observa o uso do PC só se o usuário ligou (usage_on)
                                      thermal.QuickTemp(self._sensor).read)   # e a temperatura junto (CPU e GPU)
         if self._prefs.get("usage_on") is True:
@@ -1384,6 +1384,26 @@ class Api:
 
     def gm_rule(self, gid, rule):
         return self._gm.set_rule(gid, rule)
+
+    def gm_profile(self, name):
+        return self._gm.set_profile(name)
+
+    def gm_game_profile(self, exe, name):
+        return self._gm.set_game_profile(str(exe), name)
+
+    def gm_reopen(self, ids, remember=False):
+        return self._gm.reopen([str(i) for i in ids or []], bool(remember))
+
+    def gm_reopen_pref(self, value):
+        return self._gm.set_reopen(value)
+
+    def gm_reopen_pending(self):
+        return self._gm.reopen_pending()
+
+    def _ask_reopen(self, apps):
+        """O jogo fechou e há apps para reabrir: mostra a janela (mesmo da bandeja) e a pergunta."""
+        self._show_window()
+        self._emit("gm:reopen", {"apps": apps})
 
     def gm_opt(self, key, on):
         """Extras do Modo game: "power" (energia de jogo) e "lean" (WebDark em repouso). Devolve o gm_state novo."""

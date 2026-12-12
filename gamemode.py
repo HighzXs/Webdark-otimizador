@@ -31,6 +31,7 @@ import psutil
 
 import bgcalm
 import gamepower
+import gamequiet
 import mem
 
 MB = 1024 * 1024
@@ -39,8 +40,17 @@ DELAY = 8.0                # espera depois do jogo confirmado antes de mexer (o 
 STAGGER = 0.25             # um processo por vez
 COOLDOWN = 90.0            # depois que você abre um app, ele fica em paz por este tempo
 RECORDS_VERSION = 1
-OPTS = {"power": "Energia de jogo", "lean": "WebDark em repouso", "wifi": "Wi-Fi sem picos", "calm": "Segurar apps pesados"}   # extras (preferências em gamemode.<chave>)
-OPTS_OFF = {"wifi", "calm"}          # extras que começam desligados (o resto vem ligado)
+# o que um perfil pode ligar durante o jogo (os de serviços e apps ficam em gamequiet.py)
+OPTS = {"power": "Energia de jogo", "lean": "WebDark em repouso", "calm": "Segurar apps pesados", "wifi": "Wi-Fi sem picos",
+        "updates": "Pausar o Windows Update", "sync": "Fechar a sincronização", "updaters": "Pausar atualizadores",
+        "indexer": "Pausar a busca do Windows", "spooler": "Pausar a impressora", "phone": "Fechar Vincular ao Celular e Widgets",
+        "chat": "Fechar apps de conversa"}
+_LEVE = {"power", "lean"}
+_NORMAL = _LEVE | {"calm", "updates", "sync", "updaters"}
+PRESETS = {"leve": _LEVE, "normal": _NORMAL, "agressivo": set(OPTS)}
+PROFILES = ("leve", "normal", "agressivo", "custom")
+REOPEN = ("ask", "always", "never")
+_OLD_OPTS = ("power", "lean", "wifi", "calm")          # interruptores soltos de antes dos perfis
 
 _k32 = ctypes.WinDLL("kernel32", use_last_error=True)
 _u32 = ctypes.WinDLL("user32", use_last_error=True)
@@ -494,8 +504,12 @@ class GameMode:
     """Uma thread lê a cada 4 s; outra, leve, olha a janela da frente a cada 0,3 s enquanto algo está mexido,
     para devolver na hora o app que você abriu. Nada aqui levanta erro para a Api."""
 
-    def __init__(self, freezer, prefs, save, emit, lean=None):
+    def __init__(self, freezer, prefs, save, emit, lean=None, ask=None):
         self._fz, self._prefs, self._save_prefs, self._emit = freezer, prefs, save, emit
+        self._ask = ask                    # pergunta na tela se reabre os apps fechados
+        self._quiet = gamequiet.Quiet(save=self._locked_write)   # serviços e apps: registro em gamemode.json "quiet"
+        self._qkey = None                  # (pid, ct) do jogo em que o gamequiet já agiu
+        self._owe = None                   # (pid, ct) do jogo minimizado: a pergunta espera ele fechar
         self._lean = lean                  # selflean.SelfLean: o próprio WebDark em repouso durante o jogo (ou None)
         self._pfail = False                       # a volta do plano já falhou (aviso dado uma vez)
         self._power, self._ptried = None, False   # energia de jogo: registro do gamepower.apply (gravado no gamemode.json)
@@ -529,10 +543,32 @@ class GameMode:
             rules[gid] = "keep"
         return bool(g.get("on")), rules
 
-    def _opts(self):
-        """Extras do Modo game, ligados por padrão: energia de jogo e o WebDark em repouso durante o jogo."""
+    def _profile(self):
+        """Perfil geral. Quem já tinha mexido nos interruptores soltos continua com eles, como Personalizado."""
         g = self._prefs().get("gamemode") or {}
-        return {k: (g.get(k) is True) if k in OPTS_OFF else (g.get(k) is not False) for k in OPTS}
+        if g.get("profile") in PROFILES:
+            return g["profile"]
+        return "custom" if any(k in g for k in _OLD_OPTS) else "leve"
+
+    def _custom(self):
+        g = self._prefs().get("gamemode") or {}
+        base = g.get("custom")
+        if not isinstance(base, dict):
+            base = {k: (g.get(k) is True) if k in ("wifi", "calm") else (g.get(k) is not False) if k in _LEVE else False
+                    for k in _OLD_OPTS}
+        return {k: base.get(k) is True for k in OPTS}
+
+    def _game_profile(self):
+        """O perfil que vale agora: o do jogo aberto, se a pessoa escolheu um para ele; senão o geral."""
+        g = self._game
+        own = (((self._prefs().get("gamemode") or {}).get("games") or {}).get(g["exe"]) or {}).get("profile") if g else None
+        return own if own in PROFILES else self._profile()
+
+    def _items(self, prof):
+        return self._custom() if prof == "custom" else {k: k in PRESETS[prof] for k in OPTS}
+
+    def _opts(self):
+        return self._items(self._game_profile())
 
     def _migrate(self):
         """Versões antigas tinham "congelar sozinho" na Memória: vira o Modo game (Automático nos apps escolhidos)."""
@@ -558,11 +594,12 @@ class GameMode:
         path = _records_file()
         try:
             calm = dict(self._calm.held) if getattr(self, "_calm", None) else {}
-            if self._recs or self._power or calm:
+            quiet = self._quiet.record()
+            if self._recs or self._power or calm or quiet:
                 tmp = path + ".tmp"
                 with open(tmp, "w", encoding="utf-8") as f:
                     json.dump({"version": RECORDS_VERSION, "procs": {str(k): v for k, v in self._recs.items()},
-                               "power": self._power, "calm": calm}, f)
+                               "power": self._power, "calm": calm, "quiet": quiet}, f)
                 os.replace(tmp, path)
             elif os.path.exists(path):
                 os.remove(path)
@@ -594,6 +631,15 @@ class GameMode:
             if isinstance(r, dict):
                 bgcalm.BgCalm.undo_one(pid, r)
         self._recs = {}
+        try:
+            self._quiet.load(data.get("quiet"))
+            self._quiet.restore()                               # serviços e updaters voltam já; os apps esperam a resposta
+            if self._reopen_pref() == "never":
+                self._quiet.forget()
+            elif self._reopen_pref() == "always" and self._quiet.closed:
+                threading.Thread(target=self._quiet.reopen, daemon=True).start()
+        except Exception:
+            pass
         self._write()
 
     @staticmethod
@@ -742,7 +788,9 @@ class GameMode:
                 playing = any((snd.get(p) or {}).get("out") and now - self._last_sound.get(p, 0) < 15 for p in pids)
             apps[gid] = {"procs": ps, "call": call, "playing": playing,
                          "on_screen": fgpid in pids or any(cov.get(p, 0) >= 0.03 for p in pids)}
-        return {"t": now, "apps": apps, "vis": vis, "fg": fgpid}
+        shown = {p for p, c in cov.items() if c >= 0.03} | {fgpid}
+        return {"t": now, "apps": apps, "vis": vis, "fg": fgpid, "shown": shown,
+                "sound": None if snd is None else self._sound_pids}
 
     # ---- jogo
     def _candidate(self):
@@ -773,13 +821,16 @@ class GameMode:
         self._game = {"pid": pid, "ct": ct, "name": nice, "exe": name, "path": exe, "since": time.time(), "focus": time.time(), "min": 0}
         self._cool, self._no_susp, self._played = {}, set(), {}
         self._peak, self._ptried, self._wtried = 0, False, False
+        self._owe = None                                       # jogo aberto de novo: a pergunta fica para o fim
+        self._remember_game(name, nice)
         try:
             self._can_trim = psutil.swap_memory().total >= 2 * 1024 * MB      # sem arquivo de paginação: só a prioridade
         except Exception:
             self._can_trim = False
         self._note(f"Jogo detectado: {nice}.", toast=True)
 
-    def _end(self, why):
+    def _end(self, why, wait=False):
+        """wait=True: o jogo só foi minimizado ou ficou parado; tudo volta, mas a pergunta de reabrir espera ele fechar."""
         n = self._restore()
         p = self._extras_off()
         g, peak = self._game, self._peak
@@ -790,6 +841,118 @@ class GameMode:
             if g and peak >= 50:
                 msg += f" Nesta partida ({_dur(time.time() - g['since'])}) o Modo game liberou até {_mb_txt(peak)}."
             self._note(msg, toast=bool(back))
+        if not self._quiet.closed:
+            return
+        if wait and g and _same(g["pid"], g["ct"]):
+            self._owe = (g["pid"], g["ct"])
+        elif why:
+            self._offer()
+
+    # ---- reabrir o que foi fechado
+    def _reopen_pref(self):
+        v = (self._prefs().get("gamemode") or {}).get("reopen")
+        return v if v in REOPEN else "ask"
+
+    def _offer(self):
+        pref = self._reopen_pref()
+        if pref == "never":
+            self._quiet.forget()
+        elif pref == "always":
+            threading.Thread(target=self._reopen_now, daemon=True).start()
+        elif self._ask is not None and self._quiet.closed:
+            self._ask(self._quiet.pending())
+
+    def _reopen_now(self, ids=None):
+        done = self._quiet.reopen(ids)
+        if done:
+            self._note(f"Reabri: {', '.join(done)}.", toast=True)
+        return done
+
+    def reopen_pending(self):
+        """Para a tela ao abrir: apps que ficaram fechados de uma partida já encerrada e ainda sem resposta."""
+        if self._game or self._owe or self._reopen_pref() != "ask":
+            return []
+        return self._quiet.pending()
+
+    def reopen(self, ids, remember=False):
+        """A resposta da caixa: `ids` = o que reabrir (lista vazia = nada). remember = não perguntar de novo."""
+        if remember:
+            self.set_reopen("always" if ids else "never")
+        done = self._reopen_now(set(ids or []))
+        return {"ok": True, "opened": done}
+
+    def set_reopen(self, value):
+        if value in REOPEN:
+            self._set_cfg(reopen=value)
+        return self.state()
+
+    # ---- perfis
+    def _set_cfg(self, **kv):
+        p = self._prefs()
+        g = dict(p.get("gamemode") or {})
+        g.update(kv)
+        p["gamemode"] = g
+        self._save_prefs()
+
+    def _remember_game(self, exe, name):
+        """Guarda os últimos jogos vistos, para dar para escolher um perfil por jogo."""
+        games = dict((self._prefs().get("gamemode") or {}).get("games") or {})
+        old = games.pop(exe, {})
+        games[exe] = {"name": name, "profile": old.get("profile") or ""}
+        for k in [k for k, v in games.items() if not v.get("profile")][:-12]:      # os sem escolha: só os 12 últimos
+            games.pop(k)
+        self._set_cfg(games=games)
+
+    def _reapply(self):
+        """Mudou o perfil com o jogo aberto: devolve serviços e updaters e aplica de novo na próxima leitura."""
+        self._ptried = self._wtried = False
+        if self._game:
+            self._quiet.restore()
+        self._qkey = None
+        self._wake.set()
+
+    def set_profile(self, name):
+        if name in PROFILES:
+            kv = {"profile": name}
+            prev = self._profile()
+            if name == "custom" and prev != "custom" and not isinstance((self._prefs().get("gamemode") or {}).get("custom"), dict):
+                kv["custom"] = {k: k in PRESETS[prev] for k in OPTS}     # Personalizado começa como o perfil em uso
+            self._set_cfg(**kv)
+            self._reapply()
+        return self.state()
+
+    def set_game_profile(self, exe, name):
+        games = dict((self._prefs().get("gamemode") or {}).get("games") or {})
+        if exe in games and (name in PROFILES or not name):
+            games[exe] = dict(games[exe], profile=name or "")
+            self._set_cfg(games=games)
+            self._reapply()
+        return self.state()
+
+    def _quiet_tick(self, opts, scan):
+        """Serviços, updaters e apps: uma vez por jogo aberto. Fora do lock do Modo game (parar serviço demora)."""
+        g = self._game
+        if not g or self._qkey == (g["pid"], g["ct"]) or self._stop.is_set():
+            return
+        self._qkey = (g["pid"], g["ct"])
+        keys = {k for k, v in opts.items() if v}
+        try:
+            stopped = []
+            if keys & set(gamequiet.SERVICES):
+                if _is_admin():
+                    stopped = self._quiet.stop_services(keys, self._stop)
+                else:
+                    self._note("Sem administrador: não dá para pausar serviços do Windows.")
+            held = self._quiet.suspend(keys, scan["sound"], scan["shown"], self._stop)
+            closed = self._quiet.close_apps(keys, scan["sound"], scan["shown"], self._stop)
+        except Exception:
+            return
+        if stopped:
+            self._note(f"Pausei {len(stopped)} serviço{'s' if len(stopped) != 1 else ''} do Windows até o jogo fechar.")
+        if held:
+            self._note("Atualizadores pausados até o jogo fechar.")
+        if closed:
+            self._note(f"Fechei durante o jogo: {', '.join(closed)}.", toast=True)
 
     # ---- extras durante o jogo: energia de jogo e o WebDark em repouso
     def _extras(self, opts):
@@ -887,6 +1050,17 @@ class GameMode:
             self._note("Segurei em segundo plano (prioridade abaixo do normal até o jogo fechar): " + ", ".join(sorted(set(names))[:4]) + ".")
 
     def _extras_off(self):
+        self._qkey = None
+        lean_on = self._lean is not None and self._lean.active
+        if lean_on:                                            # primeiro acorda a tela: a pergunta de reabrir usa ela
+            try:
+                self._lean.stop()
+            except Exception:
+                pass
+        try:
+            self._quiet.restore()
+        except Exception:
+            pass
         with self._lock:
             if self._calm.held:
                 try:
@@ -894,11 +1068,6 @@ class GameMode:
                 except Exception:
                     pass
         self._wifi_off()
-        if self._lean is not None and self._lean.active:
-            try:
-                self._lean.stop()
-            except Exception:
-                pass
         return self._power_off()
 
     def _note(self, msg, toast=False):
@@ -918,6 +1087,9 @@ class GameMode:
 
     def _tick(self):
         on, rules = self._cfg()
+        if self._owe and not self._game and not _same(*self._owe):     # o jogo minimizado fechou de vez
+            self._owe = None
+            self._offer()
         if not on:
             if self._game or self._recs:
                 self._end("Modo game desligado.")
@@ -949,14 +1121,15 @@ class GameMode:
             # a GPU só importa depois de 60 s fora de foco: lê a partir de 30 s (a 1ª leitura do contador vem vazia)
             gpu = self._gpu.load(g["pid"]) if now - g["focus"] > 30 else None
             if g["min"] >= 3:
-                self._end(f"{g['name']} minimizado.")
+                self._end(f"{g['name']} minimizado.", wait=True)
             elif now - g["focus"] > 60 and gpu is not None and gpu < 5:
-                self._end(f"{g['name']} parado em segundo plano.")
+                self._end(f"{g['name']} parado em segundo plano.", wait=True)
         if self._game and now - self._game["since"] >= DELAY:
             opts = self._opts()
             self._extras(opts)
             self._reconcile(scan, rules)
             self._calm_tick(opts)
+            self._quiet_tick(opts, scan)
         self._publish(scan, rules, on)
 
     def _reconcile(self, scan, rules):
@@ -1052,8 +1225,13 @@ class GameMode:
         g = self._game
         if g:
             self._peak = max(self._peak, round(freed / MB))
-        opts = self._opts()
+        opts = self._items(self._profile())            # a tela mostra e edita o perfil geral
+        cfg = self._prefs().get("gamemode") or {}
         snap = {"on": on, "admin": _is_admin(), "active": bool(g), "opts": opts,
+                "profile": self._profile(), "active_profile": self._game_profile(), "reopen": self._reopen_pref(),
+                "games": [{"exe": k, "name": v.get("name") or k, "profile": v.get("profile") or ""}
+                          for k, v in reversed(list((cfg.get("games") or {}).items()))],
+                "services": list(self._quiet.svc), "closed": [a["label"] for a in list(self._quiet.closed)],
                 "power": gamepower.name(self._power) if self._power else None,
                 "lean": bool(self._lean is not None and self._lean.active),
                 "wifi": bool(self._wifi is not None and self._wifi.active),
@@ -1062,7 +1240,8 @@ class GameMode:
                 "freed_mb": round(freed / MB), "apps": apps, "log": list(self._log)}
         self._snap = dict(snap, _t=now)
         self._scanned.set()
-        sig = json.dumps([on, bool(g), g and g["name"], opts, snap["power"], snap["lean"], snap["wifi"], snap["calm"], [(x["id"], x["state"], x["rule"], x["running"], x["on_screen"], x["audio"]) for x in apps],
+        sig = json.dumps([on, bool(g), g and g["name"], opts, snap["profile"], snap["reopen"], snap["games"], snap["services"],
+                          snap["closed"], snap["power"], snap["lean"], snap["wifi"], snap["calm"], [(x["id"], x["state"], x["rule"], x["running"], x["on_screen"], x["audio"]) for x in apps],
                           len(self._log) and self._log[0]["t"]])
         if sig != self._sig:
             self._sig = sig
@@ -1076,7 +1255,9 @@ class GameMode:
             self._wake.set()
             self._scanned.wait(3)
         return self._snap or {"on": self._cfg()[0], "admin": _is_admin(), "active": False, "game": None,
-                              "opts": self._opts(), "power": None, "lean": False, "wifi": False, "calm": [],
+                              "opts": self._items(self._profile()), "power": None, "lean": False, "wifi": False, "calm": [],
+                              "profile": self._profile(), "active_profile": self._game_profile(), "reopen": self._reopen_pref(),
+                              "games": [], "services": [], "closed": [],
                               "freed_mb": 0, "apps": [], "log": list(self._log)}
 
     def current_game(self):
@@ -1095,19 +1276,14 @@ class GameMode:
         return self.state()
 
     def set_opt(self, key, on):
-        """Liga ou desliga um extra ("power" ou "lean"). Com um jogo aberto, vale na próxima leitura."""
+        """Liga ou desliga um item do Personalizado (mexer num perfil pronto copia ele para o Personalizado)."""
         if key in OPTS:
-            p = self._prefs()
-            g = dict(p.get("gamemode") or {})
-            g[key] = bool(on)
-            p["gamemode"] = g
-            self._save_prefs()
-            if on and key == "power":
-                self._ptried = False
-            if on and key == "wifi":
-                self._wtried = False
+            prof = self._profile()
+            custom = self._items(prof)
+            custom[key] = bool(on)
+            self._set_cfg(custom=custom, profile="custom")
             self._note(f"{OPTS[key]}: {'ligado' if on else 'desligado'}.")
-            self._wake.set()
+            self._reapply()
         return self.state()
 
     def set_rule(self, gid, rule):
@@ -1146,6 +1322,8 @@ class GameMode:
         self._wake.set()
         self._restore()
         self._extras_off()
+        if self._quiet.closed and self._reopen_pref() == "always" and not self._game:
+            self._quiet.reopen()
 
 
 def _dur(s):

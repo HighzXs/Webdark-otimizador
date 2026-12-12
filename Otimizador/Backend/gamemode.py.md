@@ -14,6 +14,12 @@ Com um jogo aberto, deixa mais leves os apps de [[mem.py]] `GROUPS` que estão f
 - Desfazer: fim do jogo, desligar, mudar regra, fechar o WebDark (`shutdown` no `_shutdown`) e na próxima abertura se foi morto (`_recover`). Retoma só o que ele pausou.
 - Spotify parou de tocar com a interface pausada: a interface volta e não pausa mais nesse jogo.
 
+## Perfis (2026-12-12)
+`OPTS` é o que um perfil pode ligar; `PRESETS` = leve (`power`, `lean`), normal, agressivo (tudo); `custom` fica em `gamemode.custom`. Preferências: `profile` (geral), `games[exe] = {name, profile}` (perfil só daquele jogo; "" = geral), `reopen` (ask/always/never). `_profile()`, `_game_profile()`, `_opts()` = itens do perfil que vale agora; o snapshot `opts` mostra o perfil geral. Quem tinha mexido nos interruptores antigos vira Personalizado.
+- Serviços, updaters e apps: [[gamequiet.py]], em `_quiet_tick` (uma vez por jogo aberto, `_qkey`), voltam no `_extras_off`; registro em `gamemode.json` chave `quiet`.
+- `_end(why, wait)`: minimizado ou parado → tudo volta, mas os apps fechados só são oferecidos quando o processo do jogo some (`_owe`). `_offer()` segue `reopen`; `ask` chama o callback `ask` (a [[webapi.py]] mostra a janela e emite `gm:reopen`).
+- Api: `gm_profile`, `gm_game_profile`, `gm_reopen`, `gm_reopen_pref`, `gm_reopen_pending`.
+
 ## Extras durante o jogo (2026-12-10)
 Preferências `gamemode.power` e `gamemode.lean` (ligadas por padrão; `OPTS`, `_opts()`, Api `gm_opt` → `set_opt`). Ligam em `_extras()` na mesma hora do `_reconcile` (passado o `DELAY`); desligam em `_extras_off()` no `_end` e no `shutdown`.
 - Energia de jogo: [[gamepower.py]] `apply(laptop)`; o registro vai em `self._power` e no `gamemode.json` (chave `power`) antes de valer; `_recover` desfaz depois de um fechamento à força. `_ptried` evita tentar de novo na mesma partida.
