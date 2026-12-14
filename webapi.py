@@ -1043,7 +1043,7 @@ class Api:
                     continue
                 items.append({"key": t.key, "name": t.name, "desc": t.desc, "on": bool(on), "available": on is not None,
                               "warning": system.warning_text(t, kind), "group": t.group, "reboot": t.reboot,
-                              "screen": t.screen, "risk": t.risk})
+                              "screen": t.screen, "risk": t.risk, "manual": system.can_manual(t)})
             for t in regtweaks.REG_TWEAKS:
                 if t.only_if is not None:
                     try:
@@ -1059,7 +1059,7 @@ class Api:
                               "screen": t.screen, "risk": t.risk, "auto": self._auto_ok(t, laptop)})
         return {"items": items, "kind": kind, "trim": system.trim_status()}
 
-    def systweak_set(self, key, on):
+    def systweak_set(self, key, on, mode=None):
         t = next((x for x in system.SYS_TWEAKS if x.key == key), None)
         rt = None if t else next((x for x in regtweaks.REG_TWEAKS if x.key == key), None)
         t = t or rt
@@ -1072,7 +1072,7 @@ class Api:
                 if on and not self._restore_done:
                     ok, note = bk.create_restore_point("WebDark - antes de ajustes de sistema")
                     self._restore_done = ok
-                ok, msg = regtweaks.apply(rt, bool(on)) if rt else system.apply_tweak(t, bool(on))
+                ok, msg = regtweaks.apply(rt, bool(on)) if rt else system.apply_tweak(t, bool(on), mode == "Manual")
                 self._scan_last = None                  # a leitura guardada ficou velha: a próxima varredura lê de novo
                 if ok and t.reboot:
                     note = (note + "  " if note else "") + "Reinicie o PC para valer."

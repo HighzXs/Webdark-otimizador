@@ -303,14 +303,22 @@ const TW = (() => {
     }
     if (needAdmin()) return;
     const lead = t.risk === "alto" ? '<p class="lead high">Risco alto.</p>' : t.risk === "medio" ? '<p class="lead med">Risco médio.</p>' : "";
-    if (want && !await confirmBox({ title: t.name, bodyHtml: lead + warnHtml(t) + "<p>Quer mesmo continuar?</p>", ok: "Aplicar", danger: t.risk === "alto" })) {
-      refocus(wantFocus);                                       // cancelou: o foco volta para o botão do ajuste
-      wantFocus = null;
-      return;
+    let mode = null;                                            // serviço: a pessoa escolhe parar ou desativar
+    if (want) {
+      const go_ = t.manual
+        ? (mode = await choiceBox({ title: t.name, bodyHtml: lead + warnHtml(t), options: [
+          { id: "Manual", label: "Só parar (Manual)", hint: "O Windows ainda pode ligar quando algo pedir. Alguns, como a impressora, podem não voltar sozinhos.", primary: true },
+          { id: "Disabled", label: "Desativar", hint: "Fica desligado até você desfazer." }] }))
+        : await confirmBox({ title: t.name, bodyHtml: lead + warnHtml(t) + "<p>Quer mesmo continuar?</p>", ok: "Aplicar", danger: t.risk === "alto" });
+      if (!go_) {
+        refocus(wantFocus);                                     // cancelou: o foco volta para o botão do ajuste
+        wantFocus = null;
+        return;
+      }
     }
     S.busy[key] = want ? "on" : "off"; paint(); busy(1);
     let started = false;
-    try { started = await api.systweak_set(key, want); } catch (e) { started = false; }
+    try { started = await api.systweak_set(key, want, mode); } catch (e) { started = false; }
     if (!started && S.busy[key]) { S.busy[key] = false; busy(-1); toast(want ? "Não consegui aplicar." : "Não consegui desfazer."); paint(); }
   }
 
