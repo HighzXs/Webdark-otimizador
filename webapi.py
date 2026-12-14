@@ -1041,9 +1041,10 @@ class Api:
                 on = system.tweak_state(t, states)
                 if t.legacy and not on:
                     continue
+                manual = system.can_manual(t, states)
                 items.append({"key": t.key, "name": t.name, "desc": t.desc, "on": bool(on), "available": on is not None,
-                              "warning": system.warning_text(t, kind), "group": t.group, "reboot": t.reboot,
-                              "screen": t.screen, "risk": t.risk, "manual": system.can_manual(t)})
+                              "warning": system.warning_text(t, kind, manual), "group": t.group, "reboot": t.reboot,
+                              "screen": t.screen, "risk": t.risk, "manual": manual})
             for t in regtweaks.REG_TWEAKS:
                 if t.only_if is not None:
                     try:

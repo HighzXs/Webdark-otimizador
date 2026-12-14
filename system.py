@@ -187,21 +187,24 @@ def tweak_state(t, states):
     return all(states[n][0] in ok for n in present)
 
 
-def can_manual(t):
-    """O ajuste desativa serviço: dá para a pessoa escolher só parar (Manual)."""
-    return "Disabled" in t.on_modes.values()
+def can_manual(t, states):
+    """Oferecer "só parar (Manual)"? Só onde muda algo: um serviço que o ajuste desativaria e que hoje liga sozinho.
+    Num que já é Manual, a opção não faria nada e ainda apareceria como aplicada."""
+    return any(mode == "Disabled" and states.get(n, ("",))[0] == "Auto" for n, mode in t.on_modes.items())
 
 
 _RISK_LINE = {"alto": "RISCO ALTO.", "medio": "RISCO MÉDIO."}
 
 
-def warning_text(t, disk_kind):
+def warning_text(t, disk_kind, manual=False):
     txt = (f"{t.name}\n\n"
            f"O QUE FAZ:\n{t.what}\n\n"
            f"O QUE PODE DAR ERRADO:\n{t.risks}\n\n"
            "COMO DESFAZER: clique em Desfazer neste mesmo ajuste.")
     if t.hdd_warning and disk_kind == "HDD":
         txt += f"\n\nATENÇÃO: {t.hdd_warning}"
+    if manual:
+        txt += "\n\nVOCÊ ESCOLHE:\nSó parar (o serviço passa para Manual) ou desativar de vez."
     if t.reboot:
         txt += "\n\nPrecisa reiniciar o PC para valer."
     txt += "\n\nQuer mesmo continuar?"
