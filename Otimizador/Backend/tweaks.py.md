@@ -11,4 +11,7 @@ Ajustes de desempenho/privacidade em HKCU (sem admin, reversíveis). `class Twea
 - Explorer: `ext`, `endtask`, `hidden`, `scrollbars` (grupo "Explorer e barra de tarefas").
 
 Para criar um ajuste novo: adicione um `Tweak` em `make_tweaks` com `screen` e `group`. Ajustes que precisam de admin ficam em [[regtweaks.py]] e [[system.py]].
+- Desfazer volta ao valor que o PC tinha antes (`tweakstore`); o "padrão" de `regs` só vale sem nada guardado. `windowed` fica de fora (mexe num pedaço de um texto).
+- `auto=False` (gosto pessoal: aparência, Num Lock, notificações): fora do "Otimizar tudo" e da nota (`pref` em `tweaks_list`).
+- 2026-12-14: `access_keys`, `numlock`, `toasts`, `dark`, `this_pc`, `search_icon`, `taskview` e, só no Windows 11, `classic_menu` e `taskbar_left`.
 - `bg` (apps em segundo plano) passou a `risk="medio"` em 2026-12-10: corta notificações de apps da Store, então saiu do "Otimizar tudo".

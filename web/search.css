@@ -1,0 +1,12 @@
+/* Pesquisa (web/search.js): botão no topo, caixa com o campo e a lista, e o realce do lugar encontrado. */
+.dialog.sb { padding: 14px; align-self: start; margin-top: 10vh; }
+.sb .search { display: block; width: 100%; box-sizing: border-box; }
+.sb-list { display: flex; flex-direction: column; gap: 2px; margin-top: 10px; max-height: 52vh; overflow-y: auto; }
+.sb-row { display: flex; align-items: baseline; justify-content: space-between; gap: 14px; flex: none; padding: 10px 12px; border: 0; border-radius: var(--r-sm);
+  background: transparent; color: var(--text); font: inherit; text-align: left; cursor: pointer; }
+.sb-row b { font-size: 14px; font-weight: 500; }
+.sb-row span { flex: none; font-size: 12px; color: var(--muted); }
+.sb-row:hover, .sb-row.on { background: var(--panel-2); }
+.sb-none { padding: 12px; font-size: 13px; color: var(--muted); }
+.sb-hit { animation: sbhit 2s var(--ease) 1; border-radius: var(--r-sm); }
+@keyframes sbhit { 0%, 60% { box-shadow: 0 0 0 2px var(--accent); } 100% { box-shadow: 0 0 0 2px transparent; } }

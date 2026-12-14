@@ -46,4 +46,4 @@ Decisões da UI nova e das fases: ver `PRODUCT.md` na raiz.
 [[webapi.py]] · [[webapp.py]] · [[backend.py]] · [[thermal.py]] · [[netopt.py]] · [[mem.py]] · [[memwatch.py]] · [[svcopt.py]] · [[system.py]] · [[health.py]] · [[startup.py]] · [[cpu.py]] · [[tweaks.py]] · [[regtweaks.py]] · [[risk.py]] · [[updater.py]] · [[installer.py]] · [[gamecheck.py]] · [[hwcheck.py]] · [[winframe.py]] · [[gamemode.py]] · [[usage.py]] · [[recs.py]] · [[lastuse.py]] · [[Utilitários]] (settings, cache, memtrim, single, tray, overlay, version)
 
 ## Frontend (web/)
-[[core.js]] · [[CSS]] · [[index.html]] · telas de ajustes em `web/pagestweaks.js` ([[Otimização]])
+[[core.js]] · [[search.js]] (pesquisa) · [[CSS]] · [[index.html]] · telas de ajustes em `web/pagestweaks.js` ([[Otimização]])

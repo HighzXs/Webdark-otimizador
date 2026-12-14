@@ -32,7 +32,7 @@ Moldura própria: `attach(window, frame)`; `win_min()`, `win_max()` (alterna; de
 | Modo game | `gm_state`, `gm_set`, `gm_rule`, `gm_preview`, `gm_opt(key, on)` (extras `power`/`lean`) ([[gamemode.py]]; `_lean` = [[selflean.py]] criado antes do `_gm`; `_emit` pergunta `_lean.held` antes de mandar; `_playing()`: a varredura da bandeja espera o jogo fechar) | [[Modo game]] |
 | uso e recomendações | `usage_state`, `usage_set`, `usage_clear`, `usage_cfg_set`, `rec_state`, `rec_act`, `rec_open_alt` ([[usage.py]] observa, [[recs.py]] decide; `_usage` no `__init__`, `stop()` em `_shutdown`; prefs `usage_on`, `rec_cfg`, `rec_never`, `rec_dismiss`, `rec_notified`, `rec_notify_ts`) | [[Configurações]] (e o cartão no Início, fase 3) |
 | saúde | `health_scan`, `updates_check`, `repair` | [[Saúde]] |
-| desempenho | `power_*`, `tweaks_list`, `tweak_set`, `systweaks_scan`, `systweak_set`, `trim_enable`, `optimize_disk`, `clock_*` | [[Otimização]] |
+| desempenho | `power_*`, `search_index`, `tweaks_list`, `tweak_set`, `systweaks_scan`, `systweak_set`, `trim_enable`, `optimize_disk`, `clock_*` | [[Otimização]] |
 | limpeza | `clean_list`, `clean_run`, `extras_info`, `hibernate_off`, `open_cleanmgr`, `dism_cleanup`, `restore_point` | [[Limpeza]] |
 | pastas / duplicados / downloads | `dirs_scan`, `dups_scan`, `dups_trash`, `dl_scan` | [[Limpeza]] |
 | bloatware | `bloat_scan`, `bloat_remove` | [[Apps]] |

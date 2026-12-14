@@ -43,6 +43,7 @@ import netopt
 import system
 import thermal
 import tweaks
+import tweakstore
 import updater
 import usage
 from tray import Tray
@@ -964,6 +965,12 @@ class Api:
         health.set_timeouts(int(monitor_min), int(sleep_min))
         return True
 
+    def search_index(self):
+        """Nome, texto e tela de cada ajuste para a pesquisa. Não lê o estado (rápido)."""
+        all_ = list(tweaks.make_tweaks())
+        all_ += [t for t in list(system.SYS_TWEAKS) + list(regtweaks.REG_TWEAKS) if not t.legacy]
+        return [{"key": t.key, "name": t.name, "desc": t.desc, "screen": t.screen} for t in all_]
+
     def tweaks_list(self):
         self._tweaks = {t.key: t for t in tweaks.make_tweaks()}
         out = []
@@ -973,7 +980,7 @@ class Api:
             except Exception:
                 on = False
             out.append({"key": t.key, "name": t.name, "desc": t.desc, "on": on, "privacy": t.privacy,
-                        "screen": t.screen, "group": t.group, "risk": t.risk})
+                        "screen": t.screen, "group": t.group, "risk": t.risk, "auto": t.auto, "pref": not t.auto})
         return out
 
     def tweak_set(self, key, on):
@@ -1112,7 +1119,7 @@ class Api:
             try:
                 todo = []                                     # (tipo, ajuste)
                 for t in tweaks.make_tweaks():
-                    if t.risk:
+                    if t.risk or not t.auto:
                         continue
                     try:
                         if not t.is_on():
@@ -1776,6 +1783,10 @@ class Api:
 
     def bloat_remove(self, ids):
         chosen = [self._appx[i] for i in ids if i in self._appx]
+        # guarda o que foi pedido para remover: sem isso não há como saber o que trazer de volta
+        old = tweakstore.get("removed_apps") or []
+        new = [{"name": a.name, "full": a.full, "at": int(time.time())} for a in chosen]
+        tweakstore.set_value("removed_apps", (old + new)[-200:])
 
         def work():
             admin = bk.is_admin()

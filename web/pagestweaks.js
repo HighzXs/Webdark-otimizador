@@ -255,6 +255,9 @@ const TW = (() => {
       box.innerHTML = ready ? '<div class="tw2-empty">Nenhum ajuste para esta tela neste PC.</div>' : '<div class="tw2-sk row"></div>'.repeat(4);
       return;
     }
+    // a pesquisa pediu um ajuste: abre o subtema dele
+    const wanted = S.want && gs.find((x) => x.items.some((t) => t.key === S.want));
+    if (wanted) active.sel = wanted.name;
     const sel = pickSel(gs), g = gs.find((x) => x.name === sel);
     body.classList.toggle("one", gs.length < 2);          // um subtema só (Memória, Rede): o painel ocupa a largura toda
     paintSide(side, gs, sel);
@@ -266,7 +269,19 @@ const TW = (() => {
       [ph, box].forEach((e) => { e.classList.remove("in"); void e.offsetWidth; e.classList.add("in"); });
     }
     refocus(f);
+    if (wanted) showWanted();
   }
+  function showWanted() {
+    const key = S.want;
+    S.want = null;
+    setTimeout(() => {                                   // depois da animação de entrada
+      const r = $(`#twlist [data-k="${CSS.escape(key)}"]`);
+      if (!r) return;
+      r.scrollIntoView({ block: "nearest" });
+      r.classList.add("sb-hit");
+    }, 450);
+  }
+  function want(key) { S.want = key; paint(); }
 
   // ---- ligar/desligar um ajuste
   async function toggle(key) {
@@ -473,11 +488,11 @@ const TW = (() => {
       show() { load(); },
       unmount() {
         if (id === "storage" && window.DISKVIZ) window.DISKVIZ.unmount();
-        active = null; wantFocus = null;
+        active = null; wantFocus = null; S.want = null;
       },
     };
   }
-  return { screen, load, items, state: S, watch: (f) => subs.push(f) };
+  return { screen, load, items, want, state: S, watch: (f) => subs.push(f) };
 })();
 
 Pages.fpsadj = TW.screen("fps", "FPS", "Ajustes do Windows que mexem no FPS e na fluidez dos jogos.");

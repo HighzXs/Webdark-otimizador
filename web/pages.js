@@ -26,7 +26,7 @@ Pages.home = (() => {
   function scores() {
     return AREAS.map(([id, name, to]) => {
       let w = 0, g = 0;
-      TW.items(id).filter((t) => t.available).forEach((t) => { const k = W[t.risk || ""] ?? 0; w += k; if (t.on) g += k; });
+      TW.items(id).filter((t) => t.available && !t.pref).forEach((t) => { const k = W[t.risk || ""] ?? 0; w += k; if (t.on) g += k; });
       return { id, name, to, score: w ? Math.round((g / w) * 100) : null };
     });
   }
