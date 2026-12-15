@@ -234,7 +234,7 @@ Pages.gamemode = (() => {
     if (a.audio === "call") return "Em chamada: a parte da voz continua igual. A janela e a GPU ficam mais leves.";
     if (a.audio === "playing") return BROWSERS.has(a.id) ? "Tocando som: as abas só ficam mais leves, nada pausa."
       : "Tocando: a música continua. A interface pausa e o resto fica mais leve.";
-    if (BROWSERS.has(a.id)) return "Sem som e sem janela à vista: as abas e extensões pausam. Downloads continuam.";
+    if (BROWSERS.has(a.id)) return "Nenhuma aba pausa, para não derrubar chamada nem transmissão: só ficam mais leves.";
     return "Fora da tela: a interface pausa e o que fica rodando por trás fica mais leve.";
   }
   const PILL = { light: ["ok", "Aliviado"], partial: ["ok", "Parte pausada"], frozen: ["care", "Congelado"] };

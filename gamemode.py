@@ -449,10 +449,10 @@ def plan(gid, procs, call, playing, rule, no_suspend=False):
         susp = {"renderer"}
         light = {"gpu"} if playing else {"main", "gpu", "cdm"}
     elif gid in BROWSERS:
-        if playing:
-            light = {"renderer", "extension"}            # não dá para saber qual aba toca: nenhuma pausa
-        else:
-            susp, light = {"renderer", "extension"}, {"gpu"}
+        # nenhuma aba pausa sozinha: pausada, ela para de transmitir (Meet, Discord na web) e quem assiste vê tela preta.
+        # Com o microfone em uso, nem alivia.
+        if not call:
+            light = {"renderer", "extension"} | (set() if playing else {"gpu"})
     else:
         light = {"main"}
     if no_suspend:
@@ -980,7 +980,7 @@ def _why(gid, rule, call, playing, a):
     if gid == "spotify":
         return ("Tocando: a música continua; a interface pausa." if playing else "Pausado: a interface pausa e o resto fica mais leve.") + tail
     if gid in BROWSERS:
-        return ("Tocando som: nenhuma aba pausa, só ficam mais leves." if playing else "Sem som: as abas pausam e voltam quando você abrir o navegador.") + tail
+        return ("Nenhuma aba pausa, para não derrubar chamada nem transmissão: só ficam mais leves.") + tail
     return "Fica mais leve." + tail
 
 

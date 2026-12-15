@@ -146,7 +146,7 @@ def make_tweaks():
                (r"Software\Microsoft\Windows\CurrentVersion\GameDVR", "AppCaptureEnabled", 0, 1)],
               screen="fps", group="Jogos"),
         Tweak("fso_off", "Desligar as otimizações de tela cheia do Windows",
-              "Jogos em tela cheia passam a ser tela cheia de verdade, sem a camada do Windows no meio. Pode reduzir o atraso.",
+              "Jogos em tela cheia passam a ser tela cheia de verdade, sem a camada do Windows no meio. Pode reduzir o atraso. Atenção: com isto ligado, transmitir ou gravar o jogo (Meet, Discord, OBS) pode mostrar tela preta.",
               getter=_fso_get, setter=_fso_set, screen="fps", group="Jogos", risk="medio"),
         Tweak("transp", "Desligar efeitos de transparência",
               "Menos trabalho para a placa de vídeo. Ajuda em PC fraco.",
