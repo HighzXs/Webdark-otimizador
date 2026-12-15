@@ -1,7 +1,7 @@
 ---
 tags: [mapa, indice]
 atualizado: 2026-12-06
-versao: 1.4.6
+versao: 1.4.7
 ---
 # Mapa do WebDark Otimizador
 
