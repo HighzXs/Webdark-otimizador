@@ -62,7 +62,7 @@ nav.navfix { flex: none; overflow: visible; margin-bottom: 8px; padding-top: 8px
 .dock.open .navsec::before, .pinned .dock .navsec::before { opacity: 0; }
 nav button, .dock .pin {
   position: relative; flex: none; width: 100%; text-align: left; border: 0; background: transparent; color: var(--muted); font: inherit; font-size: 14px;
-  height: 36px; padding: 0 12px; border-radius: 11px; cursor: pointer; display: flex; gap: 12px; align-items: center;
+  height: 34px; padding: 0 12px; border-radius: 11px; cursor: pointer; display: flex; gap: 12px; align-items: center;
   transition: color .15s, background .15s, transform .12s var(--ease);
 }
 nav button .ico, .dock .pin .ico { width: 18px; height: 18px; flex: none; color: var(--faint); transition: color .15s, transform .22s var(--ease); }
@@ -89,12 +89,12 @@ nav .navend { flex: none; height: 1px; background: var(--line-2); margin: 10px 1
 .dock:not(.open) .updside::after { content: ""; position: absolute; left: 50%; top: 50%; width: 8px; height: 8px; margin: -4px; border-radius: 50%; background: var(--accent); }
 .pinned .dock .updside::after { display: none; }
 /* Janela baixa: itens mais justos, para o menu inteiro caber sem rolar (a barra de rolagem do menu fica escondida,
-   então um item cortado parecia fora do lugar). Este bloco precisa vir DEPOIS das regras normais do dock: antes ele
+   então um item cortado parecia fora do lugar). Com a tela Dock (14 itens), os botões ficaram em 34, 29 e 27px. Este bloco precisa vir DEPOIS das regras normais do dock: antes ele
    ficava em cima e as regras de baixo (nav button 36px, .navsec 22px, .foot) ganhavam, então quase nada encolhia.
    Medido com o menu completo e com o botão de atualização: o normal cabe de 860px para cima, o 1º degrau de 770 a 860 e o
    2º do mínimo da janela (640) até 770. Conferir de novo se entrar item no menu. */
 @media (max-height: 860px) {
-  nav button { height: 32px; }
+  nav button { height: 29px; }
   .navsec { height: 18px; margin-top: 4px; }
   .logo { margin-bottom: 6px; }
   .foot { gap: 6px; }
@@ -103,8 +103,8 @@ nav .navend { flex: none; height: 1px; background: var(--line-2); margin: 10px 1
   .dock { padding-top: 8px; padding-bottom: 8px; }
   .dock .updside { height: 30px; margin-bottom: 4px; }
   .dock:has(.updside:not([hidden])) .ver { display: none; }   /* o botão de atualizar já mostra a versão */
-  nav button, .dock .pin { height: 29px; }
-  nav button::before { top: 7px; bottom: 7px; }
+  nav button, .dock .pin { height: 27px; }
+  nav button::before { top: 6px; bottom: 6px; }
   .navsec { height: 9px; margin-top: 2px; }
   .navsec .lbl { display: none; }                 /* sobra só o fio que separa as seções, aberto ou fechado */
   .dock.open .navsec::before, .pinned .dock .navsec::before { opacity: 1; }
