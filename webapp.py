@@ -48,7 +48,7 @@ def selftest(out_path):
         import gamepower
         res["power_plan"] = gamepower.active() is not None       # lê o plano ativo pela powrprof (energia de jogo)
         res["gm_opts"] = api.gm_state().get("opts")
-        res["dock"] = api.dock_state()["available"]               # o arcdockwin.exe veio dentro do pacote (pasta dock/)
+        res["dock"] = api.dock_state()["available"]               # o lumina.exe veio dentro do pacote (pasta dock/)
         cache.put("selftest", 1)
         res["cache"] = cache.get("selftest") == 1
         res["ok"] = True
@@ -92,6 +92,8 @@ def main():
         if not autostart:
             single.focus_existing(TITLE)
         return
+    import bugreport
+    bugreport.install_hooks()                  # erro solto em qualquer thread vai para o erros.log (relatório de bug)
     winframe.set_app_id()                      # barra de tarefas com o ícone do WebDark, mesmo rodando pelo python.exe
     api = Api()
     second = "second" in sys.argv

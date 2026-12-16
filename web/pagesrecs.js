@@ -125,8 +125,8 @@ async function rcConsent() {
     const adopt = S.dock.mode === "adopt";
     const title = adopt ? "Você já usa a dock: deixe o WebDark cuidar dela" : "Dock e barra do topo estilo macOS";
     const text = adopt
-      ? "O WebDark achou um ArcDockWin neste PC. Ele pode trocar pelo que vem junto, com os seus ajustes e apps fixados, e passar a ligar, desligar e mudar as opções na tela Dock. Ainda é beta."
-      : "O ArcDockWin vem dentro do WebDark: uma dock com animações fluidas ao abrir e minimizar janelas e uma barra no alto com relógio, CPU e RAM. Ainda está em teste e só liga se você pedir.";
+      ? "O WebDark achou uma dock neste PC. Ele pode trocar pelo que vem junto, com os seus ajustes e apps fixados, e passar a ligar, desligar e mudar as opções na tela Dock. Ainda é beta."
+      : "A Lumina vem dentro do WebDark: uma dock com animações fluidas ao abrir e minimizar janelas e uma barra no alto com relógio, CPU e RAM. Ainda está em teste e só liga se você pedir.";
     return `<div class="rc-row" data-dock="1"><div class="rc-main"><div class="rc-t"><b>${title}</b><span class="tag q">Beta</span></div>
       <div class="muted">${text}</div></div>
       <div class="rc-act"><button class="btn sm" data-a="dock_go">${adopt ? "Ver" : "Conhecer"}</button><button class="ghost sm" data-a="dock_dismiss">Dispensar</button>
@@ -185,7 +185,7 @@ async function rcConsent() {
     }
     if (a === "dock_go") return go("dock");
     if (a === "dock_dismiss" || a === "dock_never") {
-      await api.rec_act("dock:arcdock", a === "dock_dismiss" ? "dismiss" : "never");
+      await api.rec_act("dock:lumina", a === "dock_dismiss" ? "dismiss" : "never");
       toast(a === "dock_dismiss" ? "Dica escondida por 14 dias." : "A dica da dock não aparece mais. Dá para voltar em Configurações.");
       return refresh();
     }

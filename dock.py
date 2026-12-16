@@ -1,36 +1,59 @@
-"""Dock e barra do topo estilo macOS (ArcDockWin, beta) que viajam dentro do WebDark.
+"""Lumina: dock e barra do topo estilo macOS (beta) que viajam dentro do WebDark.
 
-O ArcDockWin é um programa à parte, escrito em Rust (MIT, ver dock/LICENSE-ArcDockWin.txt). O WebDark leva o
-`arcdockwin.exe` dentro do próprio .exe (pasta `dock/` no build) e cuida de tudo: instala, liga, desliga, atualiza,
-remove e muda as opções. Nada disso roda sozinho: o usuário liga na tela Dock.
+A Lumina é um programa à parte, escrito em Rust: fork do ArcDockWin de claudsondouglas (MIT, ver
+dock/LICENSE-Lumina.txt), em https://github.com/HighzXs/Lumina. O WebDark leva o `lumina.exe` dentro do próprio .exe
+(pasta `dock/` no build) e cuida de tudo: instala, liga, desliga, atualiza, remove e muda as opções. Nada liga sozinho:
+o usuário liga na tela Dock. Depois de instalada, ela se atualiza sozinha (maintain), separada da versão do WebDark.
 
-Onde as coisas ficam (as mesmas do Instalar.bat do pacote original, então os dois convivem):
-  programa   %LOCALAPPDATA%\\Programs\\ArcDockWin\\arcdockwin.exe
-  opções     %APPDATA%\\ArcDockWin\\settings.txt, animation.txt, anim_custom.txt  (linhas chave=valor)
-O dock guarda as opções na memória e grava o arquivo inteiro a cada mudança dele. Por isso este módulo só mexe nos
-arquivos com o dock fechado (apply() fecha, grava e abre de novo).
+Onde as coisas ficam:
+  programa   %LOCALAPPDATA%\\Programs\\Lumina\\lumina.exe  (e versao.txt ao lado)
+  opções     %APPDATA%\\Lumina\\settings.txt, animation.txt, anim_custom.txt  (linhas chave=valor)
+A dock guarda as opções na memória e grava o arquivo inteiro a cada mudança dela. Por isso este módulo só mexe nos
+arquivos com ela fechada (apply() fecha, grava e abre de novo).
 
-Fechar: WM_CLOSE na janela dele, que é o "Sair" do menu. O processo vigia (o mesmo exe com --guard) devolve a barra
-de tarefas do Windows. Matar o dock à força faz o vigia reabrir ele quando ele tinha mais de 1 minuto de vida, então
+Fechar: WM_CLOSE na janela dela, que é o "Sair" do menu. O processo vigia (o mesmo exe com --guard) devolve a barra
+de tarefas do Windows. Matar à força faz o vigia reabrir a dock quando ela tinha mais de 1 minuto de vida, então
 a força só entra se o pedido educado falhar, e depois disso pedimos de novo para fechar o que o vigia reabriu.
+
+Quem tinha o ArcDockWin (o nome antigo) é migrado: migrate() na pasta padrão, adopt() em outra pasta.
 """
 import ctypes
-import hashlib
+import functools
 import os
 import shutil
 import subprocess
 import sys
+import threading
 import time
 import winreg
 from ctypes import wintypes
 
 import psutil
 
-NAME = "arcdockwin.exe"
-WINDOW_CLASS = "ArcDockWin"
+import updater
+
+NAME = "lumina.exe"
+WINDOW_CLASS = "Lumina"
 RUN_KEY = r"Software\Microsoft\Windows\CurrentVersion\Run"
-RUN_NAME = "ArcDockWin"
+RUN_NAME = "Lumina"
+FOLDER = "Lumina"
+REPO = "HighzXs/Lumina"
 WM_CLOSE = 0x0010
+
+# o nome antigo, para migrar quem já usa
+OLD_NAME = "arcdockwin.exe"
+OLD_CLASS = "ArcDockWin"
+OLD_RUN = OLD_FOLDER = "ArcDockWin"
+
+_LOCK = threading.RLock()          # a tela e a atualização sozinha não mexem na dock ao mesmo tempo
+
+
+def _locked(fn):
+    @functools.wraps(fn)
+    def run(*a, **k):
+        with _LOCK:
+            return fn(*a, **k)
+    return run
 
 # Opções que a tela mostra. mode "on": ligado se a chave não existe (como o dock lê). mode "1": só liga com "1".
 OPTIONS = [
@@ -62,16 +85,28 @@ def bundled_exe():
     return os.path.join(bundled_dir(), NAME)
 
 
+def _programs(folder):
+    return os.path.join(os.environ.get("LOCALAPPDATA") or os.path.expanduser(r"~\AppData\Local"), "Programs", folder)
+
+
+def _roaming(folder):
+    return os.path.join(os.environ.get("APPDATA") or os.path.expanduser(r"~\AppData\Roaming"), folder)
+
+
 def install_dir():
-    return os.path.join(os.environ.get("LOCALAPPDATA") or os.path.expanduser(r"~\AppData\Local"), "Programs", "ArcDockWin")
+    return _programs(FOLDER)
 
 
 def installed_exe():
     return os.path.join(install_dir(), NAME)
 
 
+def old_exe():
+    return os.path.join(_programs(OLD_FOLDER), OLD_NAME)
+
+
 def cfg_dir():
-    return os.path.join(os.environ.get("APPDATA") or os.path.expanduser(r"~\AppData\Roaming"), "ArcDockWin")
+    return _roaming(FOLDER)
 
 
 def available():
@@ -83,42 +118,33 @@ def installed():
     return os.path.isfile(installed_exe())
 
 
-_SHA = {}
-
-
-def _sha(path):
-    """SHA-256 do arquivo; refeito só se o tamanho ou a data mudou (a tela chama isto a cada poucos segundos)."""
+def _read(path):
     try:
-        st = os.stat(path)
+        with open(path, encoding="utf-8-sig") as f:
+            return f.read().strip()
     except OSError:
         return ""
-    key = (path, st.st_size, st.st_mtime_ns)
-    if key in _SHA:
-        return _SHA[key]
-    h = hashlib.sha256()
-    try:
-        with open(path, "rb") as f:
-            for chunk in iter(lambda: f.read(1 << 20), b""):
-                h.update(chunk)
-    except OSError:
-        return ""
-    _SHA.clear()
-    _SHA[key] = h.hexdigest()
-    return _SHA[key]
+
+
+def bundled_version():
+    return _read(os.path.join(bundled_dir(), "version.txt"))
+
+
+def installed_version():
+    return _read(os.path.join(install_dir(), "versao.txt"))
 
 
 def outdated():
-    """Instalado, mas diferente do que veio no WebDark. Só dá para dizer "diferente": quem compilou o dock por conta
-    própria também cai aqui, por isso a tela pergunta antes de trocar."""
-    return available() and installed() and _sha(bundled_exe()) != _sha(installed_exe())
+    """Instalada e mais velha que a que veio no WebDark. Uma versão baixada depois (maintain) nunca volta atrás."""
+    return available() and installed() and updater._ver(installed_version()) < updater._ver(bundled_version())
 
 
 # ---------------------------------------------------------------------------------------- processos
-def _procs(main_only=False):
+def _procs(main_only=False, names=(NAME, OLD_NAME)):
     out = []
     for p in psutil.process_iter(["name"]):
         try:
-            if (p.info["name"] or "").lower() != NAME:
+            if (p.info["name"] or "").lower() not in names:
                 continue
             if main_only:
                 try:
@@ -133,7 +159,7 @@ def _procs(main_only=False):
 
 
 def running():
-    return bool(_procs(main_only=True))
+    return bool(_procs(main_only=True, names=(NAME,)))
 
 
 def _wait_gone(procs, seconds):
@@ -161,7 +187,7 @@ def _windows(pids):
     def cb(hwnd, _lp):
         buf = ctypes.create_unicode_buffer(64)
         user32.GetClassNameW(hwnd, buf, 64)
-        if buf.value == WINDOW_CLASS:
+        if buf.value in (WINDOW_CLASS, OLD_CLASS):
             pid = wintypes.DWORD()
             user32.GetWindowThreadProcessId(hwnd, ctypes.byref(pid))
             if pid.value in pids:
@@ -178,6 +204,7 @@ def _ask_close(procs):
         ctypes.windll.user32.PostMessageW(hwnd, WM_CLOSE, 0, 0)
 
 
+@_locked
 def stop():
     """Fecha o dock e deixa a barra de tarefas do Windows de volta. -> True se não sobrou nenhum processo dele."""
     for _round in range(2):
@@ -211,6 +238,7 @@ def _launch(exe):
         subprocess.Popen([exe], cwd=os.path.dirname(exe), close_fds=True, creationflags=0x00000008 | 0x08000000)
 
 
+@_locked
 def start(wait=6.0):
     """Abre o dock instalado. Pede ao Explorer para abrir, assim ele roda com o nível normal do usuário mesmo se o
     WebDark estiver como administrador. -> True se ele subiu."""
@@ -284,23 +312,23 @@ def read_options():
             "autostart": bool(_run_value())}
 
 
-def _run_value():
+def _run_value(name=RUN_NAME):
     try:
         with winreg.OpenKey(winreg.HKEY_CURRENT_USER, RUN_KEY) as k:
-            return winreg.QueryValueEx(k, RUN_NAME)[0]
+            return winreg.QueryValueEx(k, name)[0]
     except OSError:
         return ""
 
 
-def _set_run(path):
+def _set_run(path, name=RUN_NAME):
     """Grava (path) ou apaga (None) a chave de abrir com o Windows."""
     try:
         with winreg.OpenKey(winreg.HKEY_CURRENT_USER, RUN_KEY, 0, winreg.KEY_SET_VALUE) as k:
             if path:
-                winreg.SetValueEx(k, RUN_NAME, 0, winreg.REG_SZ, f'"{path}"')
+                winreg.SetValueEx(k, name, 0, winreg.REG_SZ, f'"{path}"')
             else:
                 try:
-                    winreg.DeleteValue(k, RUN_NAME)
+                    winreg.DeleteValue(k, name)
                 except FileNotFoundError:
                     pass
     except OSError:
@@ -313,49 +341,111 @@ def set_autostart(on):
     _set_run(installed_exe() if on else None)
 
 
-def _run_path():
+def _run_path(name=RUN_NAME):
     """O .exe que a chave Run abre, ou "" (a linha pode ter aspas)."""
-    v = _run_value().strip()
+    v = _run_value(name).strip()
     if v.startswith('"'):
         return v[1:v.find('"', 1)] if v.find('"', 1) > 0 else v[1:]
     return v.split(" --")[0].strip()
 
 
+def _same(a, b):
+    return bool(a) and os.path.normcase(os.path.abspath(a)) == os.path.normcase(os.path.abspath(b))
+
+
 def existing_elsewhere():
-    """Caminho de um arcdockwin.exe que não é o da pasta padrão do WebDark: aberto agora ou na inicialização.
-    Quem usava o dock antes (pacote do amigo em outra pasta, compilado à mão) cai aqui."""
-    std = os.path.normcase(os.path.abspath(installed_exe()))
+    """Caminho de uma dock (Lumina ou o antigo ArcDockWin) fora das pastas padrão: aberta agora ou na inicialização.
+    Quem usava antes (pacote em outra pasta, compilada à mão) cai aqui."""
     cands = []
     for p in _procs(main_only=True):
         try:
             cands.append(p.exe())
         except psutil.Error:
             pass
-    cands.append(_run_path())
+    cands += [_run_path(), _run_path(OLD_RUN)]
     for c in cands:
-        if c and os.path.isfile(c) and os.path.normcase(os.path.abspath(c)) != std:
+        if c and os.path.isfile(c) and not _same(c, installed_exe()) and not _same(c, old_exe()):
             return c
     return ""
 
 
+def _migrated():
+    """Marca de que o ArcDockWin da pasta padrão já virou Lumina. Mora nas opções, que ficam mesmo depois de Remover:
+    assim a migração acontece uma vez só, sem precisar apagar o programa antigo."""
+    return os.path.join(cfg_dir(), "migrado.txt")
+
+
+def _old_pending():
+    """Há um ArcDockWin na pasta padrão que ainda não foi trocado?"""
+    return os.path.isfile(old_exe()) and not os.path.exists(_migrated())
+
+
+def previous():
+    """A dock que a pessoa já usa e ainda não é a Lumina do WebDark, ou ""."""
+    return existing_elsewhere() or (old_exe() if _old_pending() else "")
+
+
+def _drop_old_run():
+    """O abrir com o Windows do ArcDockWin da pasta padrão passa para a Lumina (senão ligam as duas)."""
+    if _same(_run_path(OLD_RUN), old_exe()):
+        _set_run(installed_exe())
+        _set_run(None, OLD_RUN)
+
+
+def _copy_old_config():
+    """Leva as opções, os apps fixados e o resto do ArcDockWin para a pasta nova, sem pisar no que já existe."""
+    src = _roaming(OLD_FOLDER)
+    if not os.path.isdir(src):
+        return
+    os.makedirs(cfg_dir(), exist_ok=True)
+    for n in os.listdir(src):
+        a, b = os.path.join(src, n), os.path.join(cfg_dir(), n)
+        if os.path.isfile(a) and not n.endswith((".log", ".tmp")) and not os.path.exists(b):
+            shutil.copy2(a, b)
+
+
+@_locked
 def adopt():
-    """Troca o dock que o usuário já tinha (em outra pasta) pelo do WebDark, na pasta padrão. As opções e os apps fixados
-    ficam (moram em %APPDATA%). O exe antigo não é apagado. -> (ok, mensagem)"""
-    old = existing_elsewhere()
+    """Troca a dock que o usuário já tinha (em outra pasta) pela do WebDark, na pasta padrão. As opções e os apps
+    fixados vão junto. O exe antigo não é apagado. -> (ok, mensagem)"""
+    old = previous()
     if not old:
-        return False, "Não achei outro dock neste PC."
-    was = running()
-    run_old = _run_path() and os.path.normcase(os.path.abspath(_run_path())) == os.path.normcase(os.path.abspath(old))
+        return False, "Não achei outra dock neste PC."
+    was = bool(_procs(main_only=True))
+    names = [n for n in (RUN_NAME, OLD_RUN) if _same(_run_path(n), old)]
     ok, msg = install(False)
     if not ok:
         return False, msg
-    if run_old:
-        _set_run(installed_exe())                    # o abrir com o Windows passa a abrir o novo
+    if names:                                        # o abrir com o Windows passa a abrir a nova
+        _set_run(None, OLD_RUN)
+        _set_run(installed_exe())
     if was and not start():
-        return False, "Troquei, mas o dock não abriu. Tente ligar de novo."
-    return True, f"Pronto: agora o WebDark cuida do dock. O antigo continua em {os.path.dirname(old)}, sem uso."
+        return False, "Troquei, mas a dock não abriu. Tente ligar de novo."
+    return True, f"Pronto: agora o WebDark cuida da dock. A antiga continua em {os.path.dirname(old)}, sem uso."
 
 
+@_locked
+def migrate():
+    """Quem tem o ArcDockWin na pasta padrão (instalado pelo WebDark ou pelo pacote) passa para a Lumina: mesmas opções,
+    mesmo abrir com o Windows, e aberta se estava aberta. Sem perguntar, uma vez só. O programa antigo fica na pasta
+    dele, sem uso. -> True se migrou."""
+    if installed():
+        _drop_old_run()                              # sobra de uma troca incompleta; não fecha nem abre nada
+        return False
+    if not (available() and _old_pending()):
+        return False
+    was = bool(_procs(main_only=True))
+    ok, _msg = install(False)
+    if not ok:
+        if was:
+            _launch(old_exe())
+        return False
+    if was:
+        start()
+    return True
+
+
+@_locked
 def apply(changes):
     """Muda opções. changes: {"chave": bool, "autostart": bool, "effect": "genie"}. Chaves desconhecidas são ignoradas.
     Com o dock aberto, fecha, grava e abre de novo (ele só lê as opções ao abrir). -> True se deu certo."""
@@ -380,15 +470,28 @@ def apply(changes):
 
 
 # ---------------------------------------------------------------------------------------- instalar e tirar
+def _put(source, version):
+    """Põe `source` no lugar do exe instalado (a dock tem de estar fechada)."""
+    os.makedirs(install_dir(), exist_ok=True)
+    tmp = installed_exe() + ".new"
+    shutil.copy2(source, tmp)
+    os.replace(tmp, installed_exe())
+    with open(os.path.join(install_dir(), "versao.txt"), "w", encoding="utf-8") as f:
+        f.write(version)
+
+
+@_locked
 def install(and_start=True):
-    """Copia o dock do WebDark para a pasta de programas e cria as opções que faltam. -> (ok, mensagem)"""
+    """Copia a dock do WebDark para a pasta de programas e cria as opções que faltam. -> (ok, mensagem)"""
     if not available():
-        return False, "Esta versão do WebDark veio sem o dock."
-    if running() and not stop():
-        return False, "Não consegui fechar o dock que está aberto."
+        return False, "Esta versão do WebDark veio sem a dock."
+    if _procs(main_only=True) and not stop():
+        return False, "Não consegui fechar a dock que está aberta."
     try:
-        os.makedirs(install_dir(), exist_ok=True)
-        shutil.copy2(bundled_exe(), installed_exe())
+        # nunca volta atrás: se a instalada é mais nova que a do pacote, fica ela
+        if not installed() or updater._ver(installed_version()) <= updater._ver(bundled_version()):
+            _put(bundled_exe(), bundled_version())
+        _copy_old_config()
         os.makedirs(cfg_dir(), exist_ok=True)
         fresh = not os.path.exists(os.path.join(cfg_dir(), "settings.txt"))
         cfg_src = os.path.join(bundled_dir(), "config")
@@ -397,15 +500,55 @@ def install(and_start=True):
                 dst = os.path.join(cfg_dir(), n)
                 if n.endswith(".txt") and not os.path.exists(dst):
                     shutil.copy2(os.path.join(cfg_src, n), dst)
-        # O botão "Atualizar" do dock troca o programa pelo oficial. Aqui quem atualiza é o WebDark.
+        # O "Atualizar" da própria dock fica desligado: quem atualiza é o WebDark (maintain).
         _write_kv("settings.txt", {"auto_update": "0", **({"autostart": "0"} if fresh else {})})
+        _drop_old_run()
+        if os.path.isfile(old_exe()):
+            with open(_migrated(), "w", encoding="utf-8") as f:
+                f.write("ArcDockWin -> Lumina\n")
     except OSError as e:
         return False, f"Não consegui instalar: {e.strerror or e}"
     if and_start and not start():
-        return False, "Instalei, mas o dock não abriu. Tente ligar de novo."
+        return False, "Instalei, mas a dock não abriu. Tente ligar de novo."
     return True, "Dock instalada." if not and_start else "Dock ligada."
 
 
+def _replace(source, version):
+    """Troca a dock instalada por `source` e reabre se estava aberta. -> True se trocou."""
+    with _LOCK:
+        was = running()
+        if was and not stop():
+            return False
+        try:
+            _put(source, version)
+            return True
+        except OSError:
+            return False
+        finally:
+            if was:
+                start()
+
+
+def maintain():
+    """Sozinho, na abertura do WebDark e a cada 6 h: migra o ArcDockWin e põe a Lumina na versão mais nova, seja a do
+    GitHub (HighzXs/Lumina) ou a que veio neste WebDark. Só mexe em quem já tem a dock. -> True se mudou algo."""
+    changed = migrate()
+    if not installed():
+        return changed
+    have = max(installed_version(), bundled_version(), key=updater._ver)
+    up = updater.check(repo=REPO, current=have, name=NAME)
+    if up and up.sha256:
+        path = updater.download(up)
+        try:
+            return _replace(path, up.version) or changed
+        finally:
+            updater.discard(path)
+    if outdated():
+        return _replace(bundled_exe(), bundled_version()) or changed
+    return changed
+
+
+@_locked
 def uninstall():
     """Fecha, tira da inicialização e apaga o programa. As opções e os apps fixados ficam, para uma volta."""
     if running() and not stop():
@@ -440,4 +583,4 @@ def win11():
 def state():
     kv = read_options() if installed() else {"opts": [], "effect": "block", "effects": [list(e) for e in EFFECTS], "autostart": False}
     return {"available": available(), "installed": installed(), "running": running(), "outdated": outdated(),
-            "foreign": "" if installed() else existing_elsewhere(), "transparency_off": transparency_off(), "win11": win11(), "path": install_dir(), "size_mb": round(os.path.getsize(bundled_exe()) / 1048576, 1) if available() else 0, **kv}
+            "foreign": "" if installed() else previous(), "transparency_off": transparency_off(), "win11": win11(), "path": install_dir(), "size_mb": round(os.path.getsize(bundled_exe()) / 1048576, 1) if available() else 0, **kv}

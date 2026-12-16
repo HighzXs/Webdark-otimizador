@@ -16,3 +16,5 @@ js: [web/pages.js, web/pages5.js]
 | Atualizar sozinho (interruptor `#s-upd`, 2ª linha do bloco "Segundo plano") | `update_auto_get`, `update_auto_set` | [[updater.py]] (`load`, `pace`), ver [[Build e release]] |
 | Recomendações: ligar a observação (opt-in com aviso), limites (dias de espera, minutos de "pouco uso"), "Ver o que guardei", "Apagar histórico", lista "Nunca sugerir" (`#rc-box`, bloco de `web/pagesrecs.js`, que envolve `Pages.settings.mount` depois do `pages5.js`) | `usage_state`, `usage_set`, `usage_clear`, `usage_cfg_set`, `rec_act(… "unnever")` | [[usage.py]], [[recs.py]] |
 | Sair de vez | `quit` | `Api.quit`; evento `confirm_close` ao fechar a janela |
+
+- **Problemas**: botão **Reportar bug** (`#bugrep`), confirma, `bug_report()` cria o .zip, depois oferece `bug_discord()`. Ver [[bugreport.py]].

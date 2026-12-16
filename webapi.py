@@ -12,6 +12,7 @@ import subprocess
 import sys
 import threading
 import time
+import traceback
 import urllib.parse
 import webbrowser
 import winsound
@@ -26,6 +27,7 @@ import recs
 import selflean
 import regtweaks
 import cpu
+import bugreport
 import dock
 import gamecheck
 import health
@@ -138,9 +140,30 @@ class Api:
             try:
                 fn()
             except Exception as e:
+                bugreport.log(traceback.format_exc())
                 self._emit("error", str(e))
 
         threading.Thread(target=run, daemon=True).start()
+
+    # ------------------------------------------------------------------ relatório de bug
+    def bug_report(self):
+        """Junta os logs num .zip na Área de Trabalho e mostra o arquivo. Nada é enviado."""
+        try:
+            path = bugreport.build()
+            bugreport.reveal(path)
+        except Exception as e:
+            bugreport.log(traceback.format_exc())
+            return {"ok": False, "msg": f"Não consegui criar o relatório: {e}"}
+        return {"ok": True, "name": os.path.basename(path)}
+
+    def bug_discord(self):
+        webbrowser.open(bugreport.DISCORD)
+        return True
+
+    def bug_jslog(self, text):
+        """Erro da tela (core.js), guardado para o relatório."""
+        bugreport.log(f"tela: {text}")
+        return True
 
     # ------------------------------------------------------------------ geral
     def info(self):
@@ -712,11 +735,21 @@ class Api:
                 self._update_cleaned = True
                 updater.cleanup()
             self.update_check_now()
+            self._dock_maintain()
             t = threading.Timer(6 * 3600, self.update_check)
             t.daemon = True
             t.start()
 
         self._thread(work)
+
+    def _dock_maintain(self):
+        """A dock se atualiza separada do WebDark. Jogando, fica para a próxima volta (a troca fecha e reabre a dock)."""
+        if self._playing():
+            return
+        try:
+            dock.maintain()
+        except Exception:
+            pass                                       # sem rede ou arquivo preso: tenta de novo em 6 h
 
     def _self_ok(self, up):
         """Dá para o app se trocar sozinho? Precisa ser o .exe, ter o SHA-256 do GitHub e a pasta aceitar escrita.
@@ -1522,13 +1555,13 @@ class Api:
         instalado é diferente do deste WebDark) e o WebDark pode passar a cuidar dele mantendo os ajustes."""
         if not dock.available() or not dock.win11():
             return None
-        if "arcdock" in {x.lower() for x in (self._prefs.get("rec_never") or [])}:
+        if {"lumina", "arcdock"} & {x.lower() for x in (self._prefs.get("rec_never") or [])}:
             return None
-        if (self._prefs.get("rec_dismiss") or {}).get("dock:arcdock", 0) > now:
+        if (self._prefs.get("rec_dismiss") or {}).get("dock:lumina", 0) > now:
             return None
         if dock.installed():
-            return {"id": "dock:arcdock", "mode": "adopt"} if dock.outdated() else None
-        return {"id": "dock:arcdock", "mode": "adopt" if dock.existing_elsewhere() else "new"}
+            return {"id": "dock:lumina", "mode": "adopt"} if dock.outdated() else None
+        return {"id": "dock:lumina", "mode": "adopt" if dock.previous() else "new"}
 
     def rec_open_alt(self, exe, index):
         """Abre o site de uma alternativa leve do catálogo (nunca baixa nem instala nada)."""
@@ -1542,7 +1575,7 @@ class Api:
         webbrowser.open(url)
         return True
 
-    # ------------------------------------------------------------------------------------- dock (ArcDockWin, beta)
+    # ------------------------------------------------------------------------------------- dock (Lumina, beta)
     def dock_state(self):
         """Instalado? Aberto? Opções do dock. Leitura rápida: serve para a tela repintar a cada abertura."""
         return dock.state()

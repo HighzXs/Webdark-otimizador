@@ -38,20 +38,23 @@ def _trusted(url):
     return p.scheme == "https" and any(p.hostname == h or p.hostname.endswith("." + h) for h in _HOSTS)
 
 
-def check():
-    """-> Update se existir versão mais nova, senão None. Erros de rede viram None."""
+def check(repo=REPO, current=VERSION, name=""):
+    """-> Update se existir versão mais nova, senão None. Erros de rede viram None.
+    Sem argumentos: o WebDark. `repo`/`current`/`name` servem para a Lumina (dock.maintain)."""
     try:
-        req = urllib.request.Request(API, headers=_HEADERS)
+        req = urllib.request.Request(API if repo == REPO else f"https://api.github.com/repos/{repo}/releases/latest",
+                                     headers=_HEADERS)
         with urllib.request.urlopen(req, timeout=10) as r:
             data = json.load(r)
     except (urllib.error.URLError, OSError, ValueError):
         return None
     tag = str(data.get("tag_name", ""))
-    if _ver(tag) <= _ver(VERSION):
+    if _ver(tag) <= _ver(current):
         return None
     for a in data.get("assets", []):
         url = a.get("browser_download_url", "")
-        if a.get("name", "").lower().endswith(".exe") and _trusted(url):
+        got = a.get("name", "").lower()
+        if (got == name if name else got.endswith(".exe")) and _trusted(url):
             digest = str(a.get("digest") or "").lower().removeprefix("sha256:")
             return Update(tag.lstrip("vV"), str(data.get("body") or ""), url, int(a.get("size") or 0), digest)
     return None

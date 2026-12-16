@@ -107,6 +107,14 @@ async function adminPrompt(text) {
   adminPrompt.open = false;
   if (yes) document.getElementById("adminBtn").click();
 }
+// erros da tela vão para o erros.log do app (entram no relatório de bug); no máximo 20 por abertura
+(() => {
+  let left = 20;
+  const send = (text) => { if (left-- > 0) try { window.pywebview.api.bug_jslog(String(text).slice(0, 2000)); } catch (e) { /* sem ponte */ } };
+  window.addEventListener("error", (e) => send(`${e.message} (${(e.filename || "").split("/").pop()}:${e.lineno})`));
+  window.addEventListener("unhandledrejection", (e) => send(`promessa: ${(e.reason && (e.reason.stack || e.reason.message)) || e.reason}`));
+})();
+
 // bodyHtml: corpo já montado em HTML (quem chama escapa o texto). Sem ele, body é texto puro.
 function confirmBox({ title, body = "", bodyHtml = "", ok = "Confirmar", cancel = "Cancelar", danger = false }) {
   return new Promise((resolve) => {

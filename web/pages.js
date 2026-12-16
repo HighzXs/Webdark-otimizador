@@ -496,6 +496,10 @@ Pages.settings = {
           <div class="panel tw-list"><div class="tw-row"><div><div class="nm">Ponto de restauração</div>
             <div class="ds">Uma cópia das configurações do Windows para voltar se algo der errado. O WebDark já cria um sozinho antes do primeiro ajuste de sistema. Precisa de administrador.</div></div>
             <button class="ghost sm" id="restore">Criar agora</button></div></div></section>
+        <section class="tw-grp"><div class="tw-lab"><b>Problemas</b><div class="sum">Algo quebrou? Mande para a gente arrumar.</div></div>
+          <div class="panel tw-list"><div class="tw-row"><div><div class="nm">Reportar um bug</div>
+            <div class="ds">Junta os registros de erro num arquivo .zip na Área de Trabalho, para você mandar num ticket no Discord.</div></div>
+            <button class="ghost sm" id="bugrep">Reportar bug</button></div></div></section>
         <section class="tw-grp"><div class="tw-lab"><b>Aparência</b><div class="sum">A cor de destaque tinge a interface toda: fundos, menu, botões, abas e barras.</div></div>
           <div class="panel tw-list">
             <div class="tw-row"><div><div class="nm">Cor de destaque</div><div class="ds">Escolha uma ou use o seletor para qualquer cor.</div>
@@ -522,6 +526,21 @@ Pages.settings = {
       const b = $("#restore"); b.disabled = true; b.textContent = "Criando…"; busy(1);
       const r = await api.restore_point();
       busy(-1); b.disabled = false; b.textContent = "Criar agora"; toast(r.msg);
+    };
+    $("#bugrep").onclick = async () => {
+      const go1 = await confirmBox({ title: "Criar o relatório de bug?",
+        body: "O arquivo leva: versão do WebDark e do Windows, processador, placa de vídeo, RAM, registros de erro e os ajustes do WebDark e da dock. Seu nome de usuário e o nome do PC são tirados dos caminhos. Nada é enviado sozinho.",
+        ok: "Criar arquivo" });
+      if (!go1) return;
+      const b = $("#bugrep"); b.disabled = true; b.textContent = "Juntando…"; busy(1);
+      let r = null;
+      try { r = await api.bug_report(); } catch (e) { r = { ok: false, msg: "Não consegui falar com o programa." }; }
+      busy(-1); b.disabled = false; b.textContent = "Reportar bug";
+      if (!r.ok) return toast(r.msg);
+      const go2 = await confirmBox({ title: "Arquivo pronto",
+        body: `${r.name} está na Área de Trabalho.\n\n1. Entre no nosso Discord.\n2. Abra um ticket.\n3. Arraste o arquivo para lá e conte o que aconteceu.`,
+        ok: "Abrir o Discord", cancel: "Fechar" });
+      if (go2) api.bug_discord();
     };
     $("#updcheck").onclick = async () => {
       const b = $("#updcheck"); b.disabled = true; b.textContent = "Procurando…";

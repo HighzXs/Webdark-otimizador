@@ -1,4 +1,4 @@
-// Tela Dock (beta): o ArcDockWin, uma dock e uma barra do topo no estilo do macOS, vem dentro do WebDark e é ligado aqui.
+// Tela Dock (beta): a Lumina, uma dock e uma barra do topo no estilo do macOS, vem dentro do WebDark e é ligado aqui.
 // O programa em si é um .exe à parte (Rust); quem instala, liga, desliga, atualiza e muda as opções é o Python (dock.py,
 // Api.dock_*). Nada liga sozinho: o usuário clica em "Instalar e ligar". Cada resposta do Python traz o estado novo
 // (`state`), que a tela redesenha. Mudar uma opção fecha e abre o dock de novo (ele só lê as opções ao abrir).
@@ -19,9 +19,9 @@ Pages.dock = (() => {
     }
     const found = !s.installed && s.foreign ? `Achei uma dock que você já usa em ${esc(s.foreign.replace(/[\\/][^\\/]*$/, ""))}. O WebDark pode passar a cuidar dela, com os seus ajustes e apps fixados.` : "";
     const note = s.outdated ? "A dock instalada é diferente da que veio neste WebDark. Trocar mantém as suas opções." : "";
-    return `<div class="tw-row"><div><div class="nm">ArcDockWin <span class="tag q">Beta</span> ${pill(s)}</div>
+    return `<div class="tw-row"><div><div class="nm">Lumina <span class="tag q">Beta</span> ${pill(s)}</div>
       <div class="ds">Uma dock e uma barra do topo no estilo do macOS, com animações a 60 quadros ao abrir e minimizar janelas.
-      É um programa à parte que o WebDark leva junto e que ainda está em teste.${note ? ` ${esc(note)}` : ""}${found ? ` ${found}` : ""}</div></div>
+      É um programa à parte que o WebDark leva junto, atualiza sozinho e que ainda está em teste.${note ? ` ${esc(note)}` : ""}${found ? ` ${found}` : ""}</div></div>
       <div class="tools">${btns.join("")}</div></div>`;
   }
 
@@ -66,7 +66,7 @@ Pages.dock = (() => {
           <button class="ghost sm" data-a="remove">Remover</button></div></div></section>` : "";
     box.innerHTML = `<section class="tw-grp"><div class="tw-lab"><b>Dock</b><div class="sum">Beta: pode mudar ou dar problema.</div></div>
         <div class="panel tw-list">${statusRow(s)}${warn}${transp}</div></section>${opts}
-      <div class="muted" style="font-size:13px">Baseado no <strong>ArcDockWin</strong> (licença MIT), com ajustes de fluidez feitos para o WebDark.</div>`;
+      <div class="muted" style="font-size:13px">Lumina é baseada no <strong>ArcDockWin</strong> de claudsondouglas (licença MIT).</div>`;
   }
 
   async function refresh() {
