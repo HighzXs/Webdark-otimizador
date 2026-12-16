@@ -79,7 +79,15 @@ nav button::before {                     /* risquinho da cor de destaque na beir
 nav button.on::before { transform: scaleY(1); }
 nav button .soon { margin-left: auto; font-size: 11px; font-weight: 500; color: var(--faint); }
 nav .navend { flex: none; height: 1px; background: var(--line-2); margin: 10px 12px; }
-.spacer { flex: 1; min-height: 8px; }
+.spacer { flex: 0 0 8px; }
+/* Janela alta: o menu principal ocupa o espaço que sobra e os botões crescem (até 46px), em vez de deixar um vazio entre Saúde e Ajuda.
+   Em janela baixa não sobra espaço e valem as alturas dos @media abaixo. */
+#nav { flex: 1 1 auto; }
+#nav button { flex: 1 0 auto; max-height: 46px; }
+@media (min-height: 940px) {
+  #nav button { font-size: 15px; }
+  #nav button .ico { width: 20px; height: 20px; }
+}
 .foot { flex: none; display: flex; flex-direction: column; align-items: stretch; gap: 8px; padding-top: 8px; border-top: 1px solid var(--line-2); }
 .dock .pin.on .ico { color: var(--accent); }
 .ver { align-self: center; padding: 2px 9px; background: var(--raised); border-radius: var(--pill); font-size: 11px; color: var(--muted); white-space: nowrap; }
