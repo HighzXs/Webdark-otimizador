@@ -292,13 +292,12 @@ def _run_value():
         return ""
 
 
-def set_autostart(on):
-    """Liga ou desliga o "abrir com o Windows" (o dock também escreve isto sozinho quando abre)."""
-    _write_kv("settings.txt", {"autostart": "1" if on else "0"})
+def _set_run(path):
+    """Grava (path) ou apaga (None) a chave de abrir com o Windows."""
     try:
         with winreg.OpenKey(winreg.HKEY_CURRENT_USER, RUN_KEY, 0, winreg.KEY_SET_VALUE) as k:
-            if on:
-                winreg.SetValueEx(k, RUN_NAME, 0, winreg.REG_SZ, f'"{installed_exe()}"')
+            if path:
+                winreg.SetValueEx(k, RUN_NAME, 0, winreg.REG_SZ, f'"{path}"')
             else:
                 try:
                     winreg.DeleteValue(k, RUN_NAME)
@@ -306,6 +305,55 @@ def set_autostart(on):
                     pass
     except OSError:
         pass
+
+
+def set_autostart(on):
+    """Liga ou desliga o "abrir com o Windows" (o dock também escreve isto sozinho quando abre)."""
+    _write_kv("settings.txt", {"autostart": "1" if on else "0"})
+    _set_run(installed_exe() if on else None)
+
+
+def _run_path():
+    """O .exe que a chave Run abre, ou "" (a linha pode ter aspas)."""
+    v = _run_value().strip()
+    if v.startswith('"'):
+        return v[1:v.find('"', 1)] if v.find('"', 1) > 0 else v[1:]
+    return v.split(" --")[0].strip()
+
+
+def existing_elsewhere():
+    """Caminho de um arcdockwin.exe que não é o da pasta padrão do WebDark: aberto agora ou na inicialização.
+    Quem usava o dock antes (pacote do amigo em outra pasta, compilado à mão) cai aqui."""
+    std = os.path.normcase(os.path.abspath(installed_exe()))
+    cands = []
+    for p in _procs(main_only=True):
+        try:
+            cands.append(p.exe())
+        except psutil.Error:
+            pass
+    cands.append(_run_path())
+    for c in cands:
+        if c and os.path.isfile(c) and os.path.normcase(os.path.abspath(c)) != std:
+            return c
+    return ""
+
+
+def adopt():
+    """Troca o dock que o usuário já tinha (em outra pasta) pelo do WebDark, na pasta padrão. As opções e os apps fixados
+    ficam (moram em %APPDATA%). O exe antigo não é apagado. -> (ok, mensagem)"""
+    old = existing_elsewhere()
+    if not old:
+        return False, "Não achei outro dock neste PC."
+    was = running()
+    run_old = _run_path() and os.path.normcase(os.path.abspath(_run_path())) == os.path.normcase(os.path.abspath(old))
+    ok, msg = install(False)
+    if not ok:
+        return False, msg
+    if run_old:
+        _set_run(installed_exe())                    # o abrir com o Windows passa a abrir o novo
+    if was and not start():
+        return False, "Troquei, mas o dock não abriu. Tente ligar de novo."
+    return True, f"Pronto: agora o WebDark cuida do dock. O antigo continua em {os.path.dirname(old)}, sem uso."
 
 
 def apply(changes):
@@ -392,4 +440,4 @@ def win11():
 def state():
     kv = read_options() if installed() else {"opts": [], "effect": "block", "effects": [list(e) for e in EFFECTS], "autostart": False}
     return {"available": available(), "installed": installed(), "running": running(), "outdated": outdated(),
-            "transparency_off": transparency_off(), "win11": win11(), "path": install_dir(), "size_mb": round(os.path.getsize(bundled_exe()) / 1048576, 1) if available() else 0, **kv}
+            "foreign": "" if installed() else existing_elsewhere(), "transparency_off": transparency_off(), "win11": win11(), "path": install_dir(), "size_mb": round(os.path.getsize(bundled_exe()) / 1048576, 1) if available() else 0, **kv}

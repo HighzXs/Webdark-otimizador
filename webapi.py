@@ -1518,14 +1518,17 @@ class Api:
         return {"ok": True, "msg": ""}
 
     def _dock_promo(self, now):
-        """A dica do dock (beta): aparece enquanto ele não está instalado, não foi dispensada e este WebDark o trouxe."""
-        if not dock.available() or dock.installed() or not dock.win11():
+        """A dica do dock (beta). mode "new": ainda não tem. mode "adopt": o usuário já usa o dock (em outra pasta, ou o
+        instalado é diferente do deste WebDark) e o WebDark pode passar a cuidar dele mantendo os ajustes."""
+        if not dock.available() or not dock.win11():
             return None
         if "arcdock" in {x.lower() for x in (self._prefs.get("rec_never") or [])}:
             return None
         if (self._prefs.get("rec_dismiss") or {}).get("dock:arcdock", 0) > now:
             return None
-        return {"id": "dock:arcdock"}
+        if dock.installed():
+            return {"id": "dock:arcdock", "mode": "adopt"} if dock.outdated() else None
+        return {"id": "dock:arcdock", "mode": "adopt" if dock.existing_elsewhere() else "new"}
 
     def rec_open_alt(self, exe, index):
         """Abre o site de uma alternativa leve do catálogo (nunca baixa nem instala nada)."""
@@ -1561,6 +1564,11 @@ class Api:
             return {"ok": False, "msg": "Pedido inválido.", "state": dock.state()}
         ok = dock.apply(changes)
         return {"ok": ok, "msg": "" if ok else "Não consegui aplicar. Tente de novo.", "state": dock.state()}
+
+    def dock_adopt(self):
+        """Quem já usava o dock em outra pasta: passa para o do WebDark, com os mesmos ajustes e apps fixados."""
+        ok, msg = dock.adopt()
+        return {"ok": ok, "msg": msg, "state": dock.state()}
 
     def dock_update(self):
         """Troca o dock instalado pelo que veio neste WebDark, mantendo as opções."""

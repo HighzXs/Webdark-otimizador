@@ -6,20 +6,22 @@ Pages.dock = (() => {
   const D = { st: null, busy: false, timer: null };
   const alive = () => current === "dock" && $("#dk-body");
 
-  const pill = (s) => !s.installed ? '<span class="pill na">Não instalada</span>'
+  const pill = (s) => !s.installed ? (s.foreign ? '<span class="pill care">Já instalada, fora do WebDark</span>' : '<span class="pill na">Não instalada</span>')
     : s.running ? '<span class="pill ok">Ligada</span>' : '<span class="pill care">Desligada</span>';
 
   function statusRow(s) {
     const btns = [];
-    if (!s.installed) btns.push('<button class="btn sm" data-a="install">Instalar e ligar</button>');
+    if (!s.installed && s.foreign) btns.push('<button class="btn sm" data-a="adopt">Usar a do WebDark</button>');
+    else if (!s.installed) btns.push('<button class="btn sm" data-a="install">Instalar e ligar</button>');
     else {
       btns.push(s.running ? '<button class="ghost sm" data-a="off">Desligar</button>' : '<button class="btn sm" data-a="on">Ligar</button>');
       if (s.outdated) btns.push('<button class="ghost sm" data-a="update">Trocar pela do WebDark</button>');
     }
+    const found = !s.installed && s.foreign ? `Achei uma dock que você já usa em ${esc(s.foreign.replace(/[\\/][^\\/]*$/, ""))}. O WebDark pode passar a cuidar dela, com os seus ajustes e apps fixados.` : "";
     const note = s.outdated ? "A dock instalada é diferente da que veio neste WebDark. Trocar mantém as suas opções." : "";
     return `<div class="tw-row"><div><div class="nm">ArcDockWin <span class="tag q">Beta</span> ${pill(s)}</div>
       <div class="ds">Uma dock e uma barra do topo no estilo do macOS, com animações a 60 quadros ao abrir e minimizar janelas.
-      É um programa à parte que o WebDark leva junto e que ainda está em teste.${note ? ` ${esc(note)}` : ""}</div></div>
+      É um programa à parte que o WebDark leva junto e que ainda está em teste.${note ? ` ${esc(note)}` : ""}${found ? ` ${found}` : ""}</div></div>
       <div class="tools">${btns.join("")}</div></div>`;
   }
 
@@ -48,7 +50,7 @@ Pages.dock = (() => {
       box.innerHTML = '<div class="panel"><div class="rc-empty"><span>Esta versão do WebDark veio sem o dock. Baixe a versão mais nova na faixa do topo ou em Configurações.</span></div></div>';
       return;
     }
-    const warn = !s.installed ? `<div class="tw-row"><div><div class="nm">Antes de ligar</div>
+    const warn = !s.installed && !s.foreign ? `<div class="tw-row"><div><div class="nm">Antes de ligar</div>
       <div class="ds">A dock e a barra do topo ficam no lugar da barra de tarefas do Windows. Para voltar, é só desligar aqui, ou clicar com o
       botão direito na dock e escolher Sair. Nada é instalado fora da sua pasta de usuário e não precisa de administrador.
       ${s.win11 ? "" : "Ela foi feita para o Windows 11. No Windows 10 pode funcionar, sem garantia."}</div></div></div>` : "";
@@ -106,6 +108,11 @@ Pages.dock = (() => {
         body: "A dock e a barra do topo vão aparecer no lugar da barra de tarefas do Windows. É uma versão em teste. Dá para desligar nesta tela a qualquer hora, e a barra do Windows volta.",
         ok: "Instalar e ligar" });
       if (ok) run(() => api.dock_install());
+    } else if (a === "adopt") {
+      const ok = await confirmBox({ title: "Usar a dock do WebDark?",
+        body: "O dock que está aberto fecha, o do WebDark é copiado para a pasta padrão e abre de novo, com os seus ajustes e apps fixados. O programa antigo não é apagado.",
+        ok: "Trocar" });
+      if (ok) run(() => api.dock_adopt());
     } else if (a === "on") run(() => api.dock_power(true));
     else if (a === "off") run(() => api.dock_power(false));
     else if (a === "system") go("system");

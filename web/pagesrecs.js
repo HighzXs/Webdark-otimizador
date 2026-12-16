@@ -122,10 +122,14 @@ async function rcConsent() {
   // a dica do dock (beta): não vem do uso do PC, aparece enquanto ele não está instalado
   function dockHtml(S) {
     if (!S.dock) return "";
-    return `<div class="rc-row" data-dock="1"><div class="rc-main"><div class="rc-t"><b>Dock e barra do topo estilo macOS</b><span class="tag q">Beta</span></div>
-      <div class="muted">O ArcDockWin vem dentro do WebDark: uma dock com animações fluidas ao abrir e minimizar janelas e uma barra no alto com relógio, CPU e RAM.
-      Ainda está em teste e só liga se você pedir.</div></div>
-      <div class="rc-act"><button class="btn sm" data-a="dock_go">Conhecer</button><button class="ghost sm" data-a="dock_dismiss">Dispensar</button>
+    const adopt = S.dock.mode === "adopt";
+    const title = adopt ? "Você já usa a dock: deixe o WebDark cuidar dela" : "Dock e barra do topo estilo macOS";
+    const text = adopt
+      ? "O WebDark achou um ArcDockWin neste PC. Ele pode trocar pelo que vem junto, com os seus ajustes e apps fixados, e passar a ligar, desligar e mudar as opções na tela Dock. Ainda é beta."
+      : "O ArcDockWin vem dentro do WebDark: uma dock com animações fluidas ao abrir e minimizar janelas e uma barra no alto com relógio, CPU e RAM. Ainda está em teste e só liga se você pedir.";
+    return `<div class="rc-row" data-dock="1"><div class="rc-main"><div class="rc-t"><b>${title}</b><span class="tag q">Beta</span></div>
+      <div class="muted">${text}</div></div>
+      <div class="rc-act"><button class="btn sm" data-a="dock_go">${adopt ? "Ver" : "Conhecer"}</button><button class="ghost sm" data-a="dock_dismiss">Dispensar</button>
       <button class="link" data-a="dock_never">Nunca sugerir</button></div></div>`;
   }
 
