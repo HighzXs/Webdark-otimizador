@@ -119,6 +119,16 @@ async function rcConsent() {
       <div class="muted">${esc(r.text)}</div>${tip}</div><div class="rc-act">${btns.join("")}</div>${H.alts.has(r.id) && r.alts.length ? altHtml(r) : ""}</div>`;
   }
 
+  // a dica do dock (beta): não vem do uso do PC, aparece enquanto ele não está instalado
+  function dockHtml(S) {
+    if (!S.dock) return "";
+    return `<div class="rc-row" data-dock="1"><div class="rc-main"><div class="rc-t"><b>Dock e barra do topo estilo macOS</b><span class="tag q">Beta</span></div>
+      <div class="muted">O ArcDockWin vem dentro do WebDark: uma dock com animações fluidas ao abrir e minimizar janelas e uma barra no alto com relógio, CPU e RAM.
+      Ainda está em teste e só liga se você pedir.</div></div>
+      <div class="rc-act"><button class="btn sm" data-a="dock_go">Conhecer</button><button class="ghost sm" data-a="dock_dismiss">Dispensar</button>
+      <button class="link" data-a="dock_never">Nunca sugerir</button></div></div>`;
+  }
+
   function paint() {
     const body = $("#rc-body"), meta = $("#rc-meta");
     if (!body) return;
@@ -126,7 +136,7 @@ async function rcConsent() {
     if (!S) { body.innerHTML = '<div class="rc-empty"><span>Lendo…</span></div>'; meta.textContent = ""; return; }
     if (S.on !== true) {
       meta.textContent = "";
-      body.innerHTML = `<div class="rc-empty"><span>Ligue a observação e o WebDark aprende como você usa o PC: sugere fechar o que pesa enquanto você joga e tirar da inicialização o que você quase não usa. Fica tudo neste PC.</span>
+      body.innerHTML = dockHtml(S) + `<div class="rc-empty"><span>Ligue a observação e o WebDark aprende como você usa o PC: sugere fechar o que pesa enquanto você joga e tirar da inicialização o que você quase não usa. Fica tudo neste PC.</span>
         <button class="btn sm" data-a="enable">Ligar a observação</button></div>`;
       return;
     }
@@ -134,10 +144,10 @@ async function rcConsent() {
     const undo = H.undo ? `<div class="rc-undo"><span>${esc(H.undo.msg)}</span><button class="link" data-a="undo">Desfazer</button></div>` : "";
     const learn = !S.ready ? `<div class="rc-empty"><span>Ainda estou aprendendo como você usa o PC. Para sugerir o que tirar da inicialização, faltam ${days(Math.max(1, S.days_left))} de observação.</span></div>` : "";
     if (!S.recs.length) {
-      body.innerHTML = undo + (S.ready ? '<div class="rc-empty"><span>Nada para melhorar agora. O WebDark continua de olho.</span></div>' : learn);
+      body.innerHTML = undo + dockHtml(S) + (S.ready ? '<div class="rc-empty"><span>Nada para melhorar agora. O WebDark continua de olho.</span></div>' : learn);
       return;
     }
-    body.innerHTML = undo + S.recs.map(rowHtml).join("") + (S.ready ? "" : learn);
+    body.innerHTML = undo + dockHtml(S) + S.recs.map(rowHtml).join("") + (S.ready ? "" : learn);
   }
 
   async function refresh() {
@@ -167,6 +177,12 @@ async function rcConsent() {
     if (a === "undo") {
       const u = H.undo; H.undo = null;
       if (u) { const r = await api.rec_act(u.id, "startup_on"); toast(r.msg || "Pronto."); }
+      return refresh();
+    }
+    if (a === "dock_go") return go("dock");
+    if (a === "dock_dismiss" || a === "dock_never") {
+      await api.rec_act("dock:arcdock", a === "dock_dismiss" ? "dismiss" : "never");
+      toast(a === "dock_dismiss" ? "Dica escondida por 14 dias." : "A dica da dock não aparece mais. Dá para voltar em Configurações.");
       return refresh();
     }
     const row = b.closest(".rc-row"), id = row && row.dataset.id, r = id && H.S && H.S.recs.find((x) => x.id === id);

@@ -26,6 +26,7 @@ import recs
 import selflean
 import regtweaks
 import cpu
+import dock
 import gamecheck
 import health
 import hwcheck
@@ -1430,7 +1431,7 @@ class Api:
         st = usage.stats(self._usage.data(), now)
         ok, days, left = recs.ready(st, cfg)
         out = {"on": self._prefs.get("usage_on"), "ready": ok, "observed_days": round(days, 1), "days_left": int(left) + (left % 1 > 0),
-               "need_days": cfg["min_days"], "recs": [], "notify": None}
+               "need_days": cfg["min_days"], "recs": [], "notify": None, "dock": self._dock_promo(now)}
         if self._prefs.get("usage_on") is not True:
             return out
         live = usage.read_now(self._gm.current_game, cpu=False)
@@ -1488,7 +1489,7 @@ class Api:
         """Ação de uma recomendação. rid = "tipo:programa.exe". action: close, startup_off, startup_on, dismiss, never, unnever, seen."""
         kind, _, exe = str(rid).partition(":")
         exe = exe.lower()
-        if not exe or kind not in ("heavy", "startup", "forgotten", "procs", "hot"):
+        if not exe or kind not in ("heavy", "startup", "forgotten", "procs", "hot", "dock"):
             return {"ok": False, "msg": "Dica desconhecida."}
         now = time.time()
         try:
@@ -1516,6 +1517,16 @@ class Api:
         self._save_prefs()
         return {"ok": True, "msg": ""}
 
+    def _dock_promo(self, now):
+        """A dica do dock (beta): aparece enquanto ele não está instalado, não foi dispensada e este WebDark o trouxe."""
+        if not dock.available() or dock.installed():
+            return None
+        if "arcdock" in {x.lower() for x in (self._prefs.get("rec_never") or [])}:
+            return None
+        if (self._prefs.get("rec_dismiss") or {}).get("dock:arcdock", 0) > now:
+            return None
+        return {"id": "dock:arcdock"}
+
     def rec_open_alt(self, exe, index):
         """Abre o site de uma alternativa leve do catálogo (nunca baixa nem instala nada)."""
         alts = (recs.load_catalog().get(str(exe).lower()) or {}).get("alts") or []
@@ -1527,6 +1538,39 @@ class Api:
             return False
         webbrowser.open(url)
         return True
+
+    # ------------------------------------------------------------------------------------- dock (ArcDockWin, beta)
+    def dock_state(self):
+        """Instalado? Aberto? Opções do dock. Leitura rápida: serve para a tela repintar a cada abertura."""
+        return dock.state()
+
+    def dock_install(self):
+        """Instala o dock que veio dentro do WebDark e abre. Sem administrador: tudo vai para a pasta do usuário."""
+        ok, msg = dock.install(True)
+        return {"ok": ok, "msg": msg, "state": dock.state()}
+
+    def dock_power(self, on):
+        """Liga ou desliga o dock. Desligar fecha o dock e a barra de tarefas do Windows volta."""
+        ok = dock.start() if on else dock.stop()
+        msg = ("Dock ligada." if ok else "O dock não abriu.") if on else ("Dock desligada. A barra do Windows voltou." if ok else "Não consegui fechar o dock.")
+        return {"ok": ok, "msg": msg, "state": dock.state()}
+
+    def dock_set(self, changes):
+        """Muda opções do dock ({chave: bool}, "autostart", "effect"). Com ele aberto, fecha e abre de novo."""
+        if not isinstance(changes, dict):
+            return {"ok": False, "msg": "Pedido inválido.", "state": dock.state()}
+        ok = dock.apply(changes)
+        return {"ok": ok, "msg": "" if ok else "Não consegui aplicar. Tente de novo.", "state": dock.state()}
+
+    def dock_update(self):
+        """Troca o dock instalado pelo que veio neste WebDark, mantendo as opções."""
+        was = dock.running()
+        ok, msg = dock.install(was)
+        return {"ok": ok, "msg": "Dock atualizada." if ok else msg, "state": dock.state()}
+
+    def dock_remove(self):
+        ok, msg = dock.uninstall()
+        return {"ok": ok, "msg": msg, "state": dock.state()}
 
     def mem_pagefile_auto(self):
         denied = self._need_admin()

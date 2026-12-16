@@ -203,6 +203,7 @@ const ICON = (() => {
     refresh: '<path d="M20 11a8 8 0 0 0-14.6-4.5L4 8"/><path d="M4 3v5h5"/><path d="M4 13a8 8 0 0 0 14.6 4.5L20 16"/><path d="M20 21v-5h-5"/>',
     close: '<path d="M6 6l12 12M18 6 6 18"/>',
     shield: '<path d="M12 3 5 6v5.5c0 4.4 2.9 8.2 7 9.5 4.1-1.3 7-5.1 7-9.5V6l-7-3Z"/>',
+    dock: '<rect x="3" y="4" width="18" height="9" rx="2"/><rect x="5" y="16" width="14" height="4" rx="2"/><path d="M9 18h.01M12 18h.01M15 18h.01"/>',
     game: '<path d="M7.5 8h9a4.5 4.5 0 0 1 4.4 5.4l-.8 3.8a2.3 2.3 0 0 1-3.9 1.1L14 16h-4l-2.2 2.3a2.3 2.3 0 0 1-3.9-1.1l-.8-3.8A4.5 4.5 0 0 1 7.5 8Z"/><path d="M8 11v3M6.5 12.5h3"/><circle cx="15.5" cy="11.5" r=".8"/><circle cx="17.3" cy="13.4" r=".8"/>',
     wmin: '<path d="M6 12.5h12"/>',
     wmax: '<rect x="6" y="6" width="12" height="12" rx="2"/>',
@@ -219,7 +220,7 @@ const NAV = [
   "Otimização",
   ["fps", "FPS"], ["input", "Input Lag"], ["gamemode", "Modo game", "game"], ["system", "Sistema"], ["mem", "Memória"], ["net", "Rede"], ["storage", "Armazenamento"], ["bios", "BIOS"],
   "Sistema",
-  ["space", "Limpeza"], ["apps", "Apps"], ["privacy", "Privacidade"], ["protect", "Saúde", "heart"],
+  ["space", "Limpeza"], ["apps", "Apps"], ["privacy", "Privacidade"], ["protect", "Saúde", "heart"], ["dock", "Dock"],
   "-",
   ["help", "Ajuda"], ["settings", "Configurações"],
 ];

@@ -7,7 +7,7 @@
 .rc-undo { padding: 11px 18px; background: var(--panel-2); font-size: 13px; color: var(--soft); display: flex; gap: 10px; align-items: center; flex-wrap: wrap; }
 
 .rc-row { display: grid; grid-template-columns: minmax(0, 1fr) auto; gap: 8px 18px; padding: 16px 18px; align-items: start; }
-.rc-row + .rc-row, .rc-undo + .rc-row { border-top: 1px solid var(--line-2); }
+.rc-row + .rc-row, .rc-undo + .rc-row, .rc-row + .rc-empty { border-top: 1px solid var(--line-2); }
 .rc-t { display: flex; align-items: baseline; gap: 10px; flex-wrap: wrap; }
 .rc-t b { font-size: 14px; font-weight: 600; }
 .rc-ram { font-size: 13px; font-weight: 600; color: var(--accent); white-space: nowrap; }

@@ -8,6 +8,7 @@ Não é um item de menu. Três pedaços em `web/pagesrecs.js`, todos em cima de 
 
 1. **Opt-in e histórico** em [[Configurações]] (`#rc-box`). `rcConsent()` é o aviso de privacidade; o Início usa o mesmo.
 2. **Cartão no Início** (`#rc-home`, entre as ações rápidas e as leituras ao vivo): envolve `Pages.home.mount` ([[Início]]). `rec_state` ao abrir e a cada 60 s com a tela aberta.
+   - **Dock (beta)**: `rec_state().dock` (`{id: "dock:arcdock"}`) vira uma linha no topo do cartão (`dockHtml`) enquanto o dock não está instalado, não foi dispensado e este WebDark o trouxe. Não depende da observação. Conhecer abre [[Dock]]; Dispensar/Nunca sugerir usam `rec_act("dock:arcdock", ...)`.
    - Observação desligada: texto e botão "Ligar a observação" (`data-a="enable"`).
    - Ligada e aprendendo (`ready: false`): "faltam N dias" para as dicas de inicialização; as outras dicas já aparecem.
    - Cada dica (`.rc-row`): título, "~MB", texto, e botões conforme `actions`: **Fechar** (só se está aberto; o 1º clique vira "Fechar mesmo?" por 5 s, o 2º fecha, para não perder trabalho sem salvar), **Tirar da inicialização** (executa e mostra "Desfazer" por 25 s), **Ver alternativa(s)**, **Dispensar** (14 dias), **Nunca sugerir**.

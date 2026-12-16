@@ -100,6 +100,10 @@ const TIPS = {
     ["Procurar atualização", "Confere agora se tem versão nova do WebDark.", "#updcheck"],
     ["Ponto de restauração", "Tira uma “foto” do Windows pra você voltar atrás se um ajuste der problema. Precisa de administrador.", "#restore"],
     ["Modo segundo plano", "Fecha na bandeja e confere o PC de tempos em tempos com prioridade mínima.", "#s-bg"]]],
+  dock: ["Dock (beta)", "Dock e barra do topo no estilo do macOS, com animações fluidas.", [
+    ["Instalar e ligar", "Copia o dock que veio no WebDark para a sua pasta de usuário e abre. Ele fica no lugar da barra de tarefas do Windows.", "#dk-body"],
+    ["Desligar", "Fecha o dock e a barra de tarefas do Windows volta na hora. Também dá para clicar com o botão direito no dock e escolher Sair.", "#dk-body"],
+    ["Ajustes", "Cada mudança fecha o dock e abre de novo por um instante, porque ele só lê as opções quando abre.", "#dk-body"]]],
 };
 
 // ---- plano de otimização (a ordem sugerida pra quem não sabe por onde começar)

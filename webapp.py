@@ -48,6 +48,7 @@ def selftest(out_path):
         import gamepower
         res["power_plan"] = gamepower.active() is not None       # lê o plano ativo pela powrprof (energia de jogo)
         res["gm_opts"] = api.gm_state().get("opts")
+        res["dock"] = api.dock_state()["available"]               # o arcdockwin.exe veio dentro do pacote (pasta dock/)
         cache.put("selftest", 1)
         res["cache"] = cache.get("selftest") == 1
         res["ok"] = True

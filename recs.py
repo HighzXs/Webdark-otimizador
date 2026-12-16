@@ -36,7 +36,7 @@ NICE.update({"steamwebhelper.exe": "Steam", "teams.exe": "Microsoft Teams", "ms-
              "whatsapp.exe": "WhatsApp", "telegram.exe": "Telegram", "slack.exe": "Slack", "onedrive.exe": "OneDrive",
              "epicgameslauncher.exe": "Epic Games Launcher", "battle.net.exe": "Battle.net", "zoom.exe": "Zoom",
              "msedgewebview2.exe": "Edge WebView", "code.exe": "VS Code", "opera.exe": "Opera / Opera GX",
-             "adobedesktopservice.exe": "Adobe Desktop Service", "creative cloud.exe": "Adobe Creative Cloud"})
+             "adobedesktopservice.exe": "Adobe Desktop Service", "arcdock": "Dock (ArcDockWin)", "creative cloud.exe": "Adobe Creative Cloud"})
 
 
 def nice(exe):
