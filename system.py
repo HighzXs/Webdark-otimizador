@@ -297,6 +297,7 @@ PROTECTED_NAMES = {
     "securityhealthsystray.exe", "audiodg.exe", "spoolsv.exe", "wudfhost.exe", "lsaiso.exe", "conhost.exe",
     "system idle process", "dllhost.exe", "wmiprvse.exe", "textinputhost.exe", "applicationframehost.exe",
     "faxinavarzea.exe", "faxinavarzeateste.exe", "python.exe", "pythonw.exe",
+    "arcdockwin.exe",            # o dock (tela Dock): fechado à força, o vigia dele reabre; quem fecha direito é a tela Dock
 }
 
 

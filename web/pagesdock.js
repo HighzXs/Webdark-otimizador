@@ -14,9 +14,9 @@ Pages.dock = (() => {
     if (!s.installed) btns.push('<button class="btn sm" data-a="install">Instalar e ligar</button>');
     else {
       btns.push(s.running ? '<button class="ghost sm" data-a="off">Desligar</button>' : '<button class="btn sm" data-a="on">Ligar</button>');
-      if (s.outdated) btns.push('<button class="ghost sm" data-a="update">Atualizar a dock</button>');
+      if (s.outdated) btns.push('<button class="ghost sm" data-a="update">Trocar pela do WebDark</button>');
     }
-    const note = s.outdated ? "Este WebDark trouxe uma versão mais nova da dock. Atualizar mantém as suas opções." : "";
+    const note = s.outdated ? "A dock instalada é diferente da que veio neste WebDark. Trocar mantém as suas opções." : "";
     return `<div class="tw-row"><div><div class="nm">ArcDockWin <span class="tag q">Beta</span> ${pill(s)}</div>
       <div class="ds">Uma dock e uma barra do topo no estilo do macOS, com animações a 60 quadros ao abrir e minimizar janelas.
       É um programa à parte que o WebDark leva junto e que ainda está em teste.${note ? ` ${esc(note)}` : ""}</div></div>
@@ -50,7 +50,11 @@ Pages.dock = (() => {
     }
     const warn = !s.installed ? `<div class="tw-row"><div><div class="nm">Antes de ligar</div>
       <div class="ds">A dock e a barra do topo ficam no lugar da barra de tarefas do Windows. Para voltar, é só desligar aqui, ou clicar com o
-      botão direito na dock e escolher Sair. Nada é instalado fora da sua pasta de usuário e não precisa de administrador.</div></div></div>` : "";
+      botão direito na dock e escolher Sair. Nada é instalado fora da sua pasta de usuário e não precisa de administrador.
+      ${s.win11 ? "" : "Ela foi feita para o Windows 11. No Windows 10 pode funcionar, sem garantia."}</div></div></div>` : "";
+    const transp = s.transparency_off ? `<div class="tw-row"><div><div class="nm">Transparência do Windows desligada</div>
+      <div class="ds">Com os efeitos de transparência desligados (o ajuste “Desligar efeitos de transparência”, em Sistema), o vidro da dock fica
+      sem desfoque. Desfaça esse ajuste para ela ficar como no macOS.</div></div><button class="ghost sm" data-a="system">Ver em Sistema</button></div>` : "";
     const opts = s.installed ? `<section class="tw-grp"><div class="tw-lab"><b>Ajustes</b>
         <div class="sum">Mudar um ajuste fecha a dock e abre de novo, por um instante.</div></div>
         <div class="panel tw-list">${optionRows(s)}</div></section>
@@ -59,7 +63,7 @@ Pages.dock = (() => {
           <div class="ds">Fecha, tira da inicialização e apaga o programa. Os seus ajustes e apps fixados ficam guardados para uma volta.</div></div>
           <button class="ghost sm" data-a="remove">Remover</button></div></div></section>` : "";
     box.innerHTML = `<section class="tw-grp"><div class="tw-lab"><b>Dock</b><div class="sum">Beta: pode mudar ou dar problema.</div></div>
-        <div class="panel tw-list">${statusRow(s)}${warn}</div></section>${opts}
+        <div class="panel tw-list">${statusRow(s)}${warn}${transp}</div></section>${opts}
       <div class="muted" style="font-size:13px">Baseado no <strong>ArcDockWin</strong> (licença MIT), com ajustes de fluidez feitos para o WebDark.</div>`;
   }
 
@@ -104,7 +108,12 @@ Pages.dock = (() => {
       if (ok) run(() => api.dock_install());
     } else if (a === "on") run(() => api.dock_power(true));
     else if (a === "off") run(() => api.dock_power(false));
-    else if (a === "update") run(() => api.dock_update());
+    else if (a === "system") go("system");
+    else if (a === "update") {
+      const ok = await confirmBox({ title: "Trocar a dock pela do WebDark?",
+        body: "A dock instalada é substituída pela que veio neste WebDark. Se você compilou a sua, ela é trocada. Os seus ajustes ficam.", ok: "Trocar" });
+      if (ok) run(() => api.dock_update());
+    }
     else if (a === "remove") {
       const ok = await confirmBox({ title: "Tirar a dock deste PC?",
         body: "O dock fecha, deixa de abrir com o Windows e o programa é apagado. Os seus ajustes e apps fixados ficam guardados.", ok: "Remover", danger: true });
@@ -123,7 +132,7 @@ Pages.dock = (() => {
       paint();
       refresh();
       clearInterval(D.timer);
-      D.timer = setInterval(refresh, 4000);          // o dock pode ser fechado por ele mesmo (Sair no menu dele)
+      D.timer = setInterval(refresh, 5000);          // o dock pode ser fechado por ele mesmo (Sair no menu dele)
     },
     unmount() { clearInterval(D.timer); D.timer = null; },
   };

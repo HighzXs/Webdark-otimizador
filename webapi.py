@@ -1519,7 +1519,7 @@ class Api:
 
     def _dock_promo(self, now):
         """A dica do dock (beta): aparece enquanto ele não está instalado, não foi dispensada e este WebDark o trouxe."""
-        if not dock.available() or dock.installed():
+        if not dock.available() or dock.installed() or not dock.win11():
             return None
         if "arcdock" in {x.lower() for x in (self._prefs.get("rec_never") or [])}:
             return None

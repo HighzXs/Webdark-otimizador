@@ -83,7 +83,18 @@ def installed():
     return os.path.isfile(installed_exe())
 
 
+_SHA = {}
+
+
 def _sha(path):
+    """SHA-256 do arquivo; refeito só se o tamanho ou a data mudou (a tela chama isto a cada poucos segundos)."""
+    try:
+        st = os.stat(path)
+    except OSError:
+        return ""
+    key = (path, st.st_size, st.st_mtime_ns)
+    if key in _SHA:
+        return _SHA[key]
     h = hashlib.sha256()
     try:
         with open(path, "rb") as f:
@@ -91,23 +102,30 @@ def _sha(path):
                 h.update(chunk)
     except OSError:
         return ""
-    return h.hexdigest()
+    _SHA.clear()
+    _SHA[key] = h.hexdigest()
+    return _SHA[key]
 
 
 def outdated():
-    """Instalado, mas o do WebDark é outro (versão nova do dock veio com o WebDark)."""
+    """Instalado, mas diferente do que veio no WebDark. Só dá para dizer "diferente": quem compilou o dock por conta
+    própria também cai aqui, por isso a tela pergunta antes de trocar."""
     return available() and installed() and _sha(bundled_exe()) != _sha(installed_exe())
 
 
 # ---------------------------------------------------------------------------------------- processos
 def _procs(main_only=False):
     out = []
-    for p in psutil.process_iter(["name", "cmdline"]):
+    for p in psutil.process_iter(["name"]):
         try:
             if (p.info["name"] or "").lower() != NAME:
                 continue
-            if main_only and "--guard" in (p.info["cmdline"] or []):
-                continue
+            if main_only:
+                try:
+                    if "--guard" in p.cmdline():
+                        continue
+                except psutil.AccessDenied:          # não dá para ler: conta como o dock mesmo (mais seguro que fingir que fechou)
+                    pass
             out.append(p)
         except psutil.Error:
             pass
@@ -354,7 +372,24 @@ def uninstall():
     return True, "Dock removida. Suas opções ficaram guardadas."
 
 
+def transparency_off():
+    """O ajuste "Desligar efeitos de transparência" (ou o próprio Windows) está valendo? Sem ela o vidro da dock não desfoca."""
+    try:
+        with winreg.OpenKey(winreg.HKEY_CURRENT_USER, r"Software\Microsoft\Windows\CurrentVersion\Themes\Personalize") as k:
+            return winreg.QueryValueEx(k, "EnableTransparency")[0] == 0
+    except OSError:
+        return False
+
+
+def win11():
+    """O dock é feito para o Windows 11 (build 22000 ou mais)."""
+    try:
+        return sys.getwindowsversion().build >= 22000
+    except AttributeError:
+        return False
+
+
 def state():
     kv = read_options() if installed() else {"opts": [], "effect": "block", "effects": [list(e) for e in EFFECTS], "autostart": False}
     return {"available": available(), "installed": installed(), "running": running(), "outdated": outdated(),
-            "path": install_dir(), "size_mb": round(os.path.getsize(bundled_exe()) / 1048576, 1) if available() else 0, **kv}
+            "transparency_off": transparency_off(), "win11": win11(), "path": install_dir(), "size_mb": round(os.path.getsize(bundled_exe()) / 1048576, 1) if available() else 0, **kv}
