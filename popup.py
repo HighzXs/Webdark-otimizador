@@ -42,18 +42,19 @@ function go() { const x = [...document.querySelectorAll("[data-exe]:checked")].m
 
 def _size(row):
     mb = row["ram_mb"]
-    text = f"{mb / 1024:.1f} GB".replace(".", ",") if mb >= 1024 else f"{mb:.0f} MB"
+    text = f"{mb / 1024:.1f} GB".replace(".", ",") if mb >= 1024 else f"{mb:.0f} MB" if mb else "janela"
     if row.get("gpu", 0) >= 5:
         text += f" · GPU {row['gpu']:.0f}%"
     return text
 
 
-def ask_page(rows, allow, auto):
-    """rows: [{exe, name, ram_mb, gpu}]. Vêm marcados só os que você já liberou."""
+def ask_page(rows, deny, auto, game=True):
+    """rows: [{exe, name, ram_mb, gpu}]. Vem tudo marcado, menos o que você já desmarcou (e VPN)."""
     items = "".join(
-        f'<label><input type="checkbox" data-exe="{html.escape(r["exe"], True)}"{" checked" if r["exe"] in allow else ""}>'
+        f'<label><input type="checkbox" data-exe="{html.escape(r["exe"], True)}"{"" if r["exe"] in deny or "vpn" in r["exe"] or "ksde" in r["exe"] else " checked"}>'
         f'<b>{html.escape(r["name"])}</b><span class="n">{_size(r)}</span></label>' for r in rows)
-    body = ("<h1>Otimizar o PC para o jogo?</h1><p>Marque o que pode fechar, até sobrar 20% de RAM. Reabro depois do jogo.</p>"
+    note = "Desmarque o que quer manter. Reabro depois do jogo." if game else "Desmarque o que quer manter. Não reabro sozinho."
+    body = (f"<h1>Otimizar o PC{' para o jogo' if game else ''}?</h1><p>{note}</p>"
             f'<div class="list">{items}</div>'
             f'<label class="auto"><input type="checkbox" id="auto"{" checked" if auto else ""}>'
             "Da próxima vez, fechar sem perguntar</label>"

@@ -21,6 +21,7 @@ from dataclasses import asdict
 import psutil
 
 import autopt
+import winclose
 import betaswap
 import gamequiet
 import popup
@@ -1475,8 +1476,8 @@ class Api:
             if mode == "auto":
                 self._auto_apply(rows, c["allow"], use_score=True)
             else:
-                shown = rows[:6]
-                self._popup.show(popup.ask_page(shown, c["allow"], c["auto"]), len(shown),
+                shown = rows[:14]
+                self._popup.show(popup.ask_page(shown, c["deny"], c["auto"]), len(shown),
                                  lambda exes, auto: self._auto_answer(shown, exes, auto))
         except Exception:
             traceback.print_exc()
@@ -1485,16 +1486,22 @@ class Api:
         shown = {r["exe"] for r in rows}
         exes = [e for e in exes if e in shown]
         c = autopt.cfg(self._prefs)
-        # o que apareceu e ficou desmarcado deixa de estar liberado
+        # o que apareceu e ficou desmarcado deixa de estar liberado (e vem desmarcado da próxima vez)
         c["allow"] = sorted((set(c["allow"]) - shown) | set(exes))
+        c["deny"] = sorted((set(c["deny"]) - shown) | (shown - set(exes)))
         c["auto"] = auto
         self._prefs["autopt"] = c
         settings.save(self._prefs)
         if exes:
             self._auto_apply(rows, exes, use_score=False)
 
-    def _auto_apply(self, rows, exes, use_score):
-        done = autopt.apply(rows, set(exes), lambda e: self._gm.close_allowed(e, recs.nice(e)), use_score=use_score)
+    def _auto_apply(self, rows, exes, use_score, game=True):
+        def close(e):
+            if e.startswith(winclose.PREFIX):
+                return winclose.close(e)
+            return self._gm.close_allowed(e, recs.nice(e)) if game else self._rec_close(e)["ok"]
+
+        done = autopt.apply(rows, set(exes), close, use_score=use_score)
         if done or not use_score:
             self._popup.show(popup.done_page(done, round(autopt.free_fraction() * 100)), len(done))
 
@@ -1524,14 +1531,28 @@ class Api:
         settings.save(self._prefs)
         return self.ao_state()
 
-    def ao_preview(self):
-        """Mostra o pop-up com o que daria para fechar agora, sem fechar nada: para ver como ele é sem abrir um jogo."""
-        rows = autopt.measure(self._gm.current_game, self._prefs, self._usage.data())[:6]
+    def ao_now(self):
+        """Otimizar agora, sem jogo: o mesmo pop-up, fechando de verdade (nada reabre sozinho)."""
+        rows = autopt.measure(self._gm.current_game, self._prefs, self._usage.data())[:14]
+        if not rows:
+            self._popup.show(popup.done_page([], round(autopt.free_fraction() * 100)), 0)
+            return True
         for r in rows:
             r["name"] = recs.nice(r["exe"])
-        rows = rows or [{"exe": "exemplo.exe", "name": "Exemplo (nada pesando agora)", "ram_mb": 300, "gpu": 0}]
         c = autopt.cfg(self._prefs)
-        self._popup.show(popup.ask_page(rows, c["allow"], c["auto"]), len(rows), lambda exes, auto: None)
+
+        def answer(exes, auto):
+            shown = {r["exe"] for r in rows}
+            exes = [e for e in exes if e in shown]
+            now = autopt.cfg(self._prefs)
+            now["allow"] = sorted((set(now["allow"]) - shown) | set(exes))
+            now["deny"] = sorted((set(now["deny"]) - shown) | (shown - set(exes)))
+            now["auto"] = auto
+            self._prefs["autopt"] = now
+            settings.save(self._prefs)
+            self._auto_apply(rows, exes, use_score=False, game=False)
+
+        self._popup.show(popup.ask_page(rows, c["deny"], c["auto"], game=False), len(rows), answer)
         return True
 
     def gm_opt(self, key, on):

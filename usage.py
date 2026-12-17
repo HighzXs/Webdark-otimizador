@@ -141,7 +141,7 @@ KEEP_OPEN = ("discord", "spotify", "spotifast", "soloist", "teams", "zoom", "tea
              "telegram", "fxsound", "voicemeeter", "nahimic", "sonar", "steelseries", "lghub", "logi", "razer", "synapse",
              "icue", "corsair", "armoury", "fancontrol", "afterburner", "rtss", "obs64",
              "obs32", "medal", "steamwebhelper", "eadesktop", "eabackgroundservice", "ealauncher", "upc.exe", "uplay",
-             "ubisoft", "battle.net", "agent.exe", "galaxyclient", "galaxycommunication", "epicgames", "riotclient", "claude", "codex", "msedgewebview2")
+             "ubisoft", "battle.net", "agent.exe", "gameoverlayui", "galaxyclient", "galaxycommunication", "epicgames", "riotclient", "claude", "codex", "msedgewebview2")
 BG_MIN_MB, BG_MIN_GPU, BG_MIN_CPU = 80, 5.0, 3.0
 VPN = ("vpn", "ksde", "wireguard", "warp-svc")                   # só entra com a VPN desligada
 TUNNELS = ("vpn", "wintun", "wireguard", "tap-", "tun", "warp", "kaspersky", "nordlynx", "proton")
@@ -204,7 +204,7 @@ def _gpu_by_pid(wait):
     return out
 
 
-def pick_closable(procs, visible, fg, game_exe="", never=(), silent=(), vpn_on=True):
+def pick_closable(procs, visible, fg, game_exe="", never=(), silent=(), vpn_on=True, min_mb=BG_MIN_MB):
     """A escolha, sem ler o PC. procs: [{pid, ppid, name, path, session_ok, ram_mb, cpu, gpu}].
     Entra o programa inteiro (todos os processos com o mesmo nome) que roda escondido: sem janela, fora da frente,
     não é filho de um programa com janela, não é do Windows, protegido, jogo nem da lista KEEP_OPEN."""
@@ -235,12 +235,12 @@ def pick_closable(procs, visible, fg, game_exe="", never=(), silent=(), vpn_on=T
         for k in ("ram_mb", "cpu", "gpu"):
             a[k] += p[k]
     rows = [a for n, a in apps.items() if n not in out_names
-            and (a["ram_mb"] >= BG_MIN_MB or a["gpu"] >= BG_MIN_GPU or a["cpu"] >= BG_MIN_CPU)]
+            and (a["ram_mb"] >= min_mb or a["gpu"] >= BG_MIN_GPU or a["cpu"] >= BG_MIN_CPU)]
     # 1% de GPU ou CPU pesa na lista como 100 MB: num jogo, quem rouba quadro vem antes de quem só ocupa memória
     return sorted(rows, key=lambda a: -(a["ram_mb"] + 100 * (a["gpu"] + a["cpu"])))
 
 
-def closable_now(game_fn=lambda: None, never=(), wait=1.0, silent=()):
+def closable_now(game_fn=lambda: None, never=(), wait=1.0, silent=(), min_mb=BG_MIN_MB):
     """Programas escondidos que estão pesando agora (só leitura). Leva `wait` segundos para medir CPU e GPU."""
     ncpu = psutil.cpu_count() or 1
     win = (os.environ.get("SystemRoot") or r"C:\Windows").lower() + "\\"
@@ -273,7 +273,7 @@ def closable_now(game_fn=lambda: None, never=(), wait=1.0, silent=()):
                           "gpu": gpu.get(pid, 0.0)})
         except psutil.Error:
             pass
-    return pick_closable(procs, _visible_pids(), _fg_pid(), game_exe, never, set(silent or ()), vpn_up())
+    return pick_closable(procs, _visible_pids(), _fg_pid(), game_exe, never, set(silent or ()), vpn_up(), min_mb)
 
 
 class Observer:

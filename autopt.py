@@ -1,5 +1,5 @@
-"""Otimizar ao abrir o jogo: fecha os programas que você liberou, do que mais vale para o que menos vale, até sobrar
-20% de RAM. Quem fecha e reabre é o gamequiet.Quiet (o mesmo registro do Modo game, então sobrevive a um travamento).
+"""Otimizar ao abrir o jogo: fecha as janelas do Windows (winclose.py) e os programas em segundo plano que você
+liberou, do que mais vale para o que menos vale. Quem fecha e reabre é o gamequiet.Quiet (o mesmo registro do Modo game, então sobrevive a um travamento).
 
 Preferências (chave "autopt"): {"auto": bool, "allow": [exe], "kept": {exe: n}}. `kept` é o que o WebDark aprende
 com você: cada vez que um programa fechado volta no meio do jogo, a nota dele cai.
@@ -10,8 +10,9 @@ import psutil
 
 import modelo
 import usage
+import winclose
 
-FREE_TARGET = 0.20
+MIN_MB = 20               # da bandeja, entra tudo que ocupa pelo menos isso
 ASK_WINDOW = 120.0        # o pop-up só aparece com o jogo aberto há menos que isso
 THRESHOLD = 0.5
 KEPT_PENALTY = 0.25
@@ -20,6 +21,7 @@ KEPT_PENALTY = 0.25
 def cfg(prefs):
     c = prefs.get("autopt") or {}
     return {"auto": c.get("auto") is True, "allow": [x for x in c.get("allow") or [] if isinstance(x, str)],
+            "deny": [x for x in c.get("deny") or [] if isinstance(x, str)],
             "kept": {k: v for k, v in (c.get("kept") or {}).items() if isinstance(v, int)}}
 
 
@@ -50,29 +52,30 @@ def free_fraction():
     return vm.available / vm.total if vm.total else 1.0
 
 
-def apply(ranked, exes, close, free=free_fraction, use_score=True, settle=1.0):
-    """Fecha um por um os de `exes` até chegar à folga. `close(exe)` -> True se fechou.
-    use_score=False: você clicou em "Otimizar" (a escolha é sua, o modelo só ordena). A folga de 20% vale nos dois.
+def apply(ranked, exes, close, use_score=True, settle=0.3):
+    """Fecha um por um todos os de `exes`. `close(exe)` -> True se fechou.
+    use_score=False: você clicou em "Otimizar" (a escolha é sua). No automático, o que você sempre reabre fica.
     -> [rows fechados]. Sempre termina: cada programa é tentado uma vez."""
     done = []
     for r in ranked:
         if r["exe"] not in exes or (use_score and r["score"] < THRESHOLD):
             continue
-        if free() >= FREE_TARGET:
-            break
         if close(r["exe"]):
             done.append(r)
             if settle:
-                time.sleep(settle)               # o Windows leva um instante para devolver a memória
+                time.sleep(settle)
     return done
 
 
 def measure(game_fn, prefs, usage_data, sound=()):
     """Candidatos de agora, já ordenados. `sound` = PIDs com som ou microfone (ficam de fora)."""
-    rows = usage.closable_now(game_fn, prefs.get("rec_never") or [], silent=sound)
+    rows = usage.closable_now(game_fn, prefs.get("rec_never") or [], silent=sound, min_mb=MIN_MB)
     now = time.time()
     try:
         stats = usage.stats(usage_data, now)["apps"]
     except Exception:
         stats = {}
-    return rank(rows, 1.0 - free_fraction(), psutil.cpu_percent(0.2) / 100, stats, cfg(prefs)["kept"], now)
+    windows = winclose.rows()
+    for r in windows:
+        r["score"] = 1.0                        # janela do Windows: fecha sem perder nada, o modelo não opina
+    return windows + rank(rows, 1.0 - free_fraction(), psutil.cpu_percent(0.2) / 100, stats, cfg(prefs)["kept"], now)

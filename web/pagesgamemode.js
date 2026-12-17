@@ -441,14 +441,14 @@ Pages.gamemode = (() => {
   function paintAuto(st) {
     const box = $("#gmauto");
     if (!box || !st) return;
-    box.innerHTML = `<div class="gm-prhd"><div><b>Ao abrir um jogo</b><span>Um aviso no canto pergunta o que fechar, até sobrar 20% de RAM. Precisa do Modo game ligado.</span></div>
-        <button class="ghost sm" data-ao="preview">Ver o aviso</button></div>
+    box.innerHTML = `<div class="gm-prhd"><div><b>Ao abrir um jogo</b><span>Um aviso no canto pergunta o que fechar: janelas do Windows e apps da bandeja. Precisa do Modo game ligado.</span></div>
+        <button class="ghost sm" data-ao="now">Otimizar agora</button></div>
       <label class="gm-sel"><span>Fechar o que já liberei sem perguntar</span><input type="checkbox" data-ao="auto" ${st.auto ? "checked" : ""}></label>
       ${st.allow.length ? `<p class="gm-ln">Liberados: ${st.allow.map((a) => `${esc(a.name)} <button class="link" data-ao="rm" data-exe="${esc(a.exe)}">tirar</button>`).join("  ")}</p>`
         : '<p class="gm-ln">Nada liberado ainda: você marca no primeiro aviso.</p>'}`;
     box.onclick = async (e) => {
       const a = e.target.dataset.ao;
-      if (a === "preview") await api.ao_preview();
+      if (a === "now") await api.ao_now();
       else if (a === "auto") paintAuto(await api.ao_set(e.target.checked));
       else if (a === "rm") paintAuto(await api.ao_remove(e.target.dataset.exe));
     };
