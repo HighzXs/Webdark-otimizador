@@ -26,7 +26,7 @@ VERSION = 1
 
 # Nunca entram no histórico nem nas recomendações: antivírus, drivers de vídeo e áudio, anti-cheat, o próprio WebDark.
 PROTECTED = set(system.PROTECTED_NAMES) | {"webdark.exe", "steam.exe", "steamservice.exe"}
-PROTECTED_PARTS = ("antivir", "defender", "avast", "avg", "avira", "kaspersky", "avp.exe", "mbam", "malwarebytes", "norton",
+PROTECTED_PARTS = ("antivir", "defender", "avast", "avg", "avira", "kaspersky", "avp.exe", "avpui", "ksde", "mbam", "malwarebytes", "norton",
                    "mcafee", "egui.exe", "ekrn", "bdagent", "bitdefender", "sophos", "nvcontainer", "nvdisplay", "nvidia", "nvtray",
                    "amdrs", "radeon", "amddvr", "igfx", "intelcp", "realtek", "rtkaud", "rthd", "wavessys", "easyanticheat", "eac_",
                    "beservice", "battleye", "vgc.exe", "vgtray", "faceit", "eseaclient", "xigncode", "gameguard", "nprotect", "ricochet",
@@ -139,7 +139,8 @@ def read_now(game_fn=lambda: None, cpu=True):
 KEEP_OPEN = ("discord", "spotify", "spotifast", "soloist", "teams", "zoom", "teamspeak", "ts3client", "mumble", "whatsapp",
              "telegram", "fxsound", "voicemeeter", "nahimic", "sonar", "steelseries", "lghub", "logi", "razer", "synapse",
              "icue", "corsair", "armoury", "fancontrol", "afterburner", "rtss", "vpn", "wireguard", "warp-svc", "obs64",
-             "obs32", "medal", "steamwebhelper", "claude", "codex", "msedgewebview2")
+             "obs32", "medal", "steamwebhelper", "eadesktop", "eabackgroundservice", "ealauncher", "upc.exe", "uplay",
+             "ubisoft", "battle.net", "agent.exe", "galaxyclient", "galaxycommunication", "epicgames", "riotclient", "claude", "codex", "msedgewebview2")
 BG_MIN_MB, BG_MIN_GPU, BG_MIN_CPU = 80, 5.0, 3.0
 
 
