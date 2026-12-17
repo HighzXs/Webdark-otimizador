@@ -794,7 +794,7 @@ class Api:
 
     def update_check_now(self):
         """-> {"found": bool, "version": str}. Se achar, avisa a tela (banner no topo e botão na lateral)."""
-        up = updater.check()
+        up = None if BETA else updater.check()          # a beta nunca se troca sozinha pelo lançamento normal
         if not up:
             return {"found": False, "version": VERSION}
         self._update = up

@@ -14,3 +14,6 @@ Menu: Otimização / Modo game (`Pages.gamemode`, tela inteira, sem abas; `curre
 - **Registro `#gmlog`**: últimos 20 eventos de `gm_state().log`.
 - Lê `gm_state()` a cada 2 s só com a tela aberta; ouve `gm:state` e `gm:toast` (vira toast em qualquer tela). Cada bloco só troca o HTML quando muda; o foco volta pelo `data-f`.
 - Mock de teste: `scratchpad/ui/mock_gamemode.js` (ações active, off, frozen, open, preview, closed, empty, freeze, manual, gmtest).
+
+## Ao abrir um jogo
+Seção `#gmauto` (`paintAuto` em pagesgamemode.js): interruptor de fechar sem perguntar, lista liberada e "Ver o aviso". Api `ao_*`; lógica em [[autopt.py]].
