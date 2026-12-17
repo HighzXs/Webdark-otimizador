@@ -6,7 +6,9 @@ _k32 = ctypes.WinDLL("kernel32", use_last_error=True)
 _k32.CreateMutexW.argtypes = [ctypes.c_void_p, ctypes.c_int, ctypes.c_wchar_p]
 _k32.CreateMutexW.restype = ctypes.c_void_p
 _k32.CloseHandle.argtypes = [ctypes.c_void_p]
-_NAME = "Local\\FaxinaVarzea.SingleInstance"
+import version
+
+_NAME = "Local\\FaxinaVarzea.SingleInstance" + (".Beta" if version.BETA else "")
 _ALREADY_EXISTS = 183
 _handle = None
 

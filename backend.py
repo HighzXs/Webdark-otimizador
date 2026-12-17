@@ -1,4 +1,5 @@
 """Faxina Várzea - lógica (sem interface)."""
+import paths
 import ctypes
 import glob
 import heapq
@@ -879,7 +880,7 @@ def run_uninstaller(cmd):
 
 # ------------------------------------------------------------------ histórico
 def _hist_file():
-    base = os.path.join(os.environ.get("APPDATA") or os.path.expanduser("~"), "FaxinaVarzea")
+    base = paths.data_dir()
     os.makedirs(base, exist_ok=True)
     return os.path.join(base, "history.json")
 

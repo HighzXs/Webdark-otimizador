@@ -7,6 +7,7 @@
   RAM apertou (e quem usava) e acha programas que crescem sem parar (possível vazamento de memória).
 - `mmagent_info()` / `mmagent_enable()`: compressão de memória e combinação de páginas (Get-MMAgent, só admin).
 """
+import paths
 import collections
 import ctypes
 import json
@@ -173,7 +174,7 @@ def top_ram(n=8, data=None):
 
 # ---------------------------------------------------------------------- vigia
 def _data_file():
-    base = os.path.join(os.environ.get("APPDATA") or os.path.expanduser("~"), "FaxinaVarzea")
+    base = paths.data_dir()
     os.makedirs(base, exist_ok=True)
     return os.path.join(base, "mem_pressure.json")
 

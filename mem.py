@@ -1,4 +1,5 @@
 """Memória RAM: uso agora, prioridade e congelamento por programa, arquivo de paginação e o desfazer do SvcHost antigo."""
+import paths
 import ctypes
 import json
 import os
@@ -128,7 +129,7 @@ def lower_group(gid, on):
 
 # --------------------------------------------------------------------- congelar
 def _data_file():
-    base = os.path.join(os.environ.get("APPDATA") or os.path.expanduser("~"), "FaxinaVarzea")
+    base = paths.data_dir()
     os.makedirs(base, exist_ok=True)
     return os.path.join(base, "frozen.json")
 

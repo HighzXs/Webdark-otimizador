@@ -438,6 +438,21 @@ Pages.gamemode = (() => {
       ${games.length ? `<div class="gm-games"><button class="link" data-a="games" data-f="games" aria-expanded="${S.games}">${S.games ? "Esconder os jogos" : "Escolher um perfil por jogo"}</button>
         ${S.games ? games.map((g) => `<label class="gm-sel"><span>${esc(g.name)}</span><select data-game="${esc(g.exe)}" data-f="game:${esc(g.exe)}">${options(perGame, g.profile)}</select></label>`).join("") : ""}</div>` : ""}`);
   }
+  function paintAuto(st) {
+    const box = $("#gmauto");
+    if (!box || !st) return;
+    box.innerHTML = `<div class="gm-prhd"><div><b>Ao abrir um jogo</b><span>Um aviso no canto pergunta o que fechar, até sobrar 20% de RAM. Precisa do Modo game ligado.</span></div>
+        <button class="ghost sm" data-ao="preview">Ver o aviso</button></div>
+      <label class="gm-sel"><span>Fechar o que já liberei sem perguntar</span><input type="checkbox" data-ao="auto" ${st.auto ? "checked" : ""}></label>
+      ${st.allow.length ? `<p class="gm-ln">Liberados: ${st.allow.map((a) => `${esc(a.name)} <button class="link" data-ao="rm" data-exe="${esc(a.exe)}">tirar</button>`).join("  ")}</p>`
+        : '<p class="gm-ln">Nada liberado ainda: você marca no primeiro aviso.</p>'}`;
+    box.onclick = async (e) => {
+      const a = e.target.dataset.ao;
+      if (a === "preview") await api.ao_preview();
+      else if (a === "auto") paintAuto(await api.ao_set(e.target.checked));
+      else if (a === "rm") paintAuto(await api.ao_remove(e.target.dataset.exe));
+    };
+  }
   async function setProfile(name) {
     if (!S.st || S.st.profile === name) return;
     if (name === "agressivo" && !await confirmBox({ title: "Usar o perfil Agressivo?", ok: "Usar Agressivo", danger: true,
@@ -517,6 +532,7 @@ Pages.gamemode = (() => {
           <section class="gm-hero" id="gmhero"></section>
           <section class="gm-prof" id="gmprof" aria-label="Perfil durante o jogo"></section>
           <section class="gm-ext" id="gmext" aria-label="Durante o jogo"></section>
+          <section class="gm-prof" id="gmauto" aria-label="Ao abrir um jogo"></section>
           <section class="gm-plan" id="gmplan" hidden></section>
           <div class="gm-sec"><div><h2>Seus apps em segundo plano</h2>
             <div class="muted">A regra de cada app vale só com um jogo aberto e o app fora da tela.</div></div><div id="gmsectools"></div></div>
@@ -531,6 +547,7 @@ Pages.gamemode = (() => {
       paint();
     },
     show() {
+      api.ao_state().then(paintAuto);
       refresh();
       clearInterval(S.timer);
       S.timer = setInterval(() => { if (alive()) refresh(); else { clearInterval(S.timer); S.timer = null; } }, 2000);

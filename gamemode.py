@@ -509,6 +509,9 @@ class GameMode:
         self._ask = ask                    # pergunta na tela se reabre os apps fechados
         self._quiet = gamequiet.Quiet(save=self._locked_write)   # serviços e apps: registro em gamemode.json "quiet"
         self._qkey = None                  # (pid, ct) do jogo em que o gamequiet já agiu
+        self.on_game = None                # (jogo, pids_com_som, perfil): "otimizar ao abrir o jogo" (autopt)
+        self.on_returned = None            # [exes] fechados pelo autopt que voltaram sozinhos durante o jogo
+        self._hooked = None
         self._owe = None                   # (pid, ct) do jogo minimizado: a pergunta espera ele fechar
         self._lean = lean                  # selflean.SelfLean: o próprio WebDark em repouso durante o jogo (ou None)
         self._pfail = False                       # a volta do plano já falhou (aviso dado uma vez)
@@ -854,6 +857,21 @@ class GameMode:
         return v if v in REOPEN else "ask"
 
     def _offer(self):
+        auto = self._quiet.auto_ids()
+        if auto:                                                    # fechados pelo "otimizar ao abrir": voltam sozinhos
+            if self.on_returned is not None:
+                came = self._quiet.returned()
+                if came:
+                    self.on_returned(came)
+            def back():
+                done = self._quiet.reopen_only(auto)
+                if done:
+                    self._note(f"Reabri: {', '.join(done)}.", toast=True)
+                if self._quiet.closed:
+                    self._offer()
+
+            threading.Thread(target=back, daemon=True).start()
+            return
         pref = self._reopen_pref()
         if pref == "never":
             self._quiet.forget()
@@ -955,6 +973,20 @@ class GameMode:
             self._note("Atualizadores pausados até o jogo fechar.")
         if closed:
             self._note(f"Fechei durante o jogo: {', '.join(closed)}.", toast=True)
+
+    def _hook_tick(self, scan):
+        g = self._game
+        if not g or self.on_game is None or self._hooked == (g["pid"], g["ct"]) or self._stop.is_set():
+            return
+        self._hooked = (g["pid"], g["ct"])
+        args = (dict(g), set(scan.get("sound") or ()), self._game_profile())
+        threading.Thread(target=self.on_game, args=args, daemon=True, name="autopt").start()
+
+    def close_allowed(self, exe, label):
+        """Fecha um programa liberado; só com o jogo ainda aberto."""
+        if not self._game or self._stop.is_set():
+            return False
+        return self._quiet.close_one(exe, label)
 
     # ---- extras durante o jogo: energia de jogo e o WebDark em repouso
     def _extras(self, opts):
@@ -1132,6 +1164,7 @@ class GameMode:
             self._reconcile(scan, rules)
             self._calm_tick(opts)
             self._quiet_tick(opts, scan)
+            self._hook_tick(scan)
         self._publish(scan, rules, on)
 
     def _reconcile(self, scan, rules):

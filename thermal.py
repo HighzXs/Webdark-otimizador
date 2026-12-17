@@ -1,4 +1,5 @@
 """Vigia de temperatura: lê os sensores, avisa e baixa o clock antes de estourar."""
+import paths
 import base64
 import collections
 import json
@@ -32,7 +33,7 @@ RANK = {NOSENSOR: -1, OK: 0, WARN: 1, HOT: 2, CRIT: 3}
 
 
 def app_dir():
-    base = os.path.join(os.environ.get("APPDATA") or os.path.expanduser("~"), "FaxinaVarzea")
+    base = paths.data_dir()
     os.makedirs(base, exist_ok=True)
     return base
 

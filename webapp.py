@@ -11,7 +11,9 @@ import time
 import webview
 
 import installer
+import gamequiet
 import single
+import version
 import winframe
 from webapi import TITLE, Api
 
@@ -83,11 +85,17 @@ def main():
     if "--uninstall" in sys.argv:
         installer.uninstall()
         os._exit(0)
-    if installer.is_frozen() and not installer.is_installed_copy() and "--elevated" not in sys.argv:
+    if not version.BETA and installer.is_frozen() and not installer.is_installed_copy() and "--elevated" not in sys.argv:
         import settings
         if installer.offer(settings.load()):   # .exe solto: oferece instalar (menu Iniciar) e abre a cópia instalada
             os._exit(0)
     autostart = installer.AUTOSTART_ARG in sys.argv        # aberto pelo Windows no login: sobe escondido na bandeja
+    import betaswap
+    if version.BETA:
+        if not betaswap.take_over():
+            return
+    elif betaswap.beta_running():
+        return                                 # a beta está no lugar; ela reabre este quando fechar
     if not single.acquire(wait=12 if "--elevated" in sys.argv else 0):
         if not autostart:
             single.focus_existing(TITLE)
@@ -124,8 +132,10 @@ def main():
         elif api._prefs.get("background"):
             api._tray_start()                  # modo segundo plano ligado: volta pra bandeja
         # procurar atualização espera a abertura (e o login, quando abriu com o Windows) assentar
-        threading.Timer(240.0 if autostart else 60.0, api.update_check).start()
-        if installer.is_frozen() and installer.is_installed_copy():
+        if not version.BETA:
+            threading.Timer(240.0 if autostart else 60.0, api.update_check).start()
+            betaswap.yield_when_beta(api.quit)
+        if not version.BETA and installer.is_frozen() and installer.is_installed_copy():
             def keep():
                 installer.register_if_needed()                                  # atalho e versão em dia após atualizar (só se mudou)
                 installer.ensure_autostart()                                    # abrir com o Windows: sempre ligado
@@ -135,6 +145,8 @@ def main():
 
     webview.start(on_start, gui="edgechromium")
     api._shutdown()
+    if version.BETA:
+        betaswap.hand_back(gamequiet.launch_user)
     os._exit(0)
 
 

@@ -160,6 +160,47 @@ class Quiet:
                     self._save()
         return done
 
+    def close_one(self, exe, label):
+        """Fecha um programa liberado no "otimizar ao abrir o jogo". Reabre sozinho no fim (entrada com "auto")."""
+        mine = [p for p in self.ops.procs() if p["name"] == exe]
+        if not mine:
+            return False
+        with self._lock:
+            root = root_of(mine)
+            entry = {"id": "auto:" + exe, "label": label, "path": root.get("exe") or "", "aumid": self.ops.aumid(root["pid"]),
+                     "exes": [exe], "args": self.ops.args(root["pid"]), "auto": True}
+            if not (entry["path"] or entry["aumid"]):
+                return False                                  # não saberia reabrir: não fecha
+            new = not any(a["id"] == entry["id"] for a in self.closed)
+            if new:
+                self.closed.append(entry)
+                self._save()                                  # grava antes de fechar
+            if self.ops.close(mine, "close", entry["path"]):
+                return True
+            if new:
+                self.closed.remove(entry)
+                self._save()
+            return False
+
+    def auto_ids(self):
+        return {a["id"] for a in self.closed if a.get("auto")}
+
+    def returned(self):
+        """Dos fechados com "auto", os que já estão abertos de novo."""
+        running = {p["name"] for p in self.ops.procs()}
+        return [x for a in self.closed if a.get("auto") for x in a.get("exes") or () if x in running]
+
+    def reopen_only(self, ids):
+        """Reabre os de `ids` e mantém o resto da lista para a pergunta de sempre."""
+        with self._lock:
+            keep = [a for a in self.closed if a["id"] not in ids]
+            self.closed = [a for a in self.closed if a["id"] in ids]
+        done = self.reopen()
+        with self._lock:
+            self.closed = keep
+            self._save()
+        return done
+
     # ---- volta
     def restore(self):
         """Liga os serviços que parou e solta os updaters. O que não voltar fica no registro. True se desfez algo."""
@@ -226,6 +267,13 @@ class WinOps:
             out.append({"pid": p.pid, "name": (i["name"] or "").lower(), "exe": i["exe"] or "", "ppid": i["ppid"],
                         "ct": i["create_time"] or 0.0})
         return out
+
+    def args(self, pid):
+        """Argumentos com que o programa foi aberto (ex.: --minimized), para reabrir do mesmo jeito."""
+        try:
+            return psutil.Process(pid).cmdline()[1:][:12]
+        except psutil.Error:
+            return []
 
     # ---- serviços (pywin32; só para/liga, nunca muda o tipo de início)
     def _service(self, name, access):
@@ -364,7 +412,7 @@ class WinOps:
         path = a.get("path") or ""
         if not os.path.isfile(path):
             return False
-        args = {"onedrive": ["/background"], "telegram": ["-startintray"]}.get(a["id"], [])
+        args = a.get("args") or {"onedrive": ["/background"], "telegram": ["-startintray"]}.get(a["id"], [])
         if launch_user([path] + args, minimized=True):
             return True
         # o token do Explorer não serviu (ex.: serviço "Logon secundário" desligado): o explorer.exe entrega o pedido

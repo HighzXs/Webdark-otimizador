@@ -2,6 +2,7 @@
 
 Fica em %APPDATA%\\FaxinaVarzea\\tweak_prev.json. O tipo de início dos serviços usa o services.json do svcopt.py
 (assim o "desfazer tudo" dos serviços também enxerga o que os ajustes novos mudaram)."""
+import paths
 import contextlib
 import json
 import os
@@ -13,7 +14,7 @@ _rec = threading.local()                  # qual ajuste está sendo aplicado nes
 
 
 def _file():
-    base = os.path.join(os.environ.get("APPDATA") or os.path.expanduser("~"), "FaxinaVarzea")
+    base = paths.data_dir()
     os.makedirs(base, exist_ok=True)
     return os.path.join(base, "tweak_prev.json")
 

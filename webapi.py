@@ -19,6 +19,11 @@ import winsound
 from dataclasses import asdict
 
 import psutil
+
+import autopt
+import betaswap
+import gamequiet
+import popup
 import webview
 
 import backend as bk
@@ -51,7 +56,7 @@ import tweakstore
 import updater
 import usage
 from tray import Tray
-from version import REPO, VERSION
+from version import BETA, REPO, VERSION
 
 TITLE = "WebDark Otimizador"
 
@@ -105,6 +110,9 @@ class Api:
         self._lean = selflean.SelfLean(self._emit)           # o WebDark em repouso enquanto você joga (Modo game)
         self._gm = gamemode.GameMode(self._freezer, lambda: self._prefs, lambda: settings.save(self._prefs), self._emit,
                                      self._lean, ask=self._ask_reopen)
+        self._popup = popup.Popup()                          # "quer otimizar o PC?" quando o jogo abre
+        self._gm.on_game = self._auto_game
+        self._gm.on_returned = self._auto_returned
         self._usage = usage.Observer(self._gm.current_game,  # observa o uso do PC só se o usuário ligou (usage_on)
                                      thermal.QuickTemp(self._sensor).read)   # e a temperatura junto (CPU e GPU)
         if self._prefs.get("usage_on") is True:
@@ -176,7 +184,7 @@ class Api:
 
     # ------------------------------------------------------------------ geral
     def info(self):
-        return {"name": TITLE, "version": VERSION, "admin": bk.is_admin(), "drives": bk.fixed_drives(),
+        return {"name": TITLE, "version": VERSION + (" beta" if BETA else ""), "admin": bk.is_admin(), "drives": bk.fixed_drives(),
                 "theme": self._prefs.get("theme", {}), "history_total": bk.history_total(),
                 "pc": os.environ.get("COMPUTERNAME", "")}
 
@@ -202,6 +210,7 @@ class Api:
             return True
         if not bk.relaunch_as_admin():                  # o usuário recusou o aviso do Windows
             return False
+        betaswap.keep = True                            # a beta só está trocando de permissão: o normal não volta agora
         threading.Timer(0.6, self.quit).start()         # sair de vez: no segundo plano, só fechar a janela escondia na bandeja e o mutex ficava preso
         return True
 
@@ -619,6 +628,7 @@ class Api:
     def _shutdown(self):
         self._quitting = True
         try:
+            self._popup.close()
             self._lean.shutdown()                              # a página precisa estar acordada para fechar
             self._gm.shutdown()                                # Modo game desfaz o que fez
             self._usage.stop()                                 # grava o histórico de uso
@@ -634,6 +644,8 @@ class Api:
                 except Exception:
                     pass                               # fica o .exe atual; na próxima abertura baixa de novo
         finally:
+            if BETA:                               # aqui, e não só no fim do main: a saída tem um os._exit com prazo
+                betaswap.hand_back(gamequiet.launch_user)
             netopt.netmon_stop()                   # medidor de rede por app (netmon.py), se estiver ligado
             self._bg_stop.set()
             if self._overlay is not None:          # a janelinha escondida manteria o programa vivo
@@ -1446,6 +1458,81 @@ class Api:
         """O jogo fechou e há apps para reabrir: mostra a janela (mesmo da bandeja) e a pergunta."""
         self._show_window()
         self._emit("gm:reopen", {"apps": apps})
+
+    # ---- otimizar ao abrir o jogo (autopt.py)
+    def _auto_game(self, game, sound, profile):
+        try:
+            age = time.time() - game.get("ct", 0)
+            mode = autopt.mode(self._prefs, profile, age)
+            if not mode:
+                return
+            rows = autopt.measure(self._gm.current_game, self._prefs, self._usage.data(), sound)
+            if not rows:
+                return
+            for r in rows:
+                r["name"] = recs.nice(r["exe"])
+            c = autopt.cfg(self._prefs)
+            if mode == "auto":
+                self._auto_apply(rows, c["allow"], use_score=True)
+            else:
+                shown = rows[:6]
+                self._popup.show(popup.ask_page(shown, c["allow"], c["auto"]), len(shown),
+                                 lambda exes, auto: self._auto_answer(shown, exes, auto))
+        except Exception:
+            traceback.print_exc()
+
+    def _auto_answer(self, rows, exes, auto):
+        shown = {r["exe"] for r in rows}
+        exes = [e for e in exes if e in shown]
+        c = autopt.cfg(self._prefs)
+        # o que apareceu e ficou desmarcado deixa de estar liberado
+        c["allow"] = sorted((set(c["allow"]) - shown) | set(exes))
+        c["auto"] = auto
+        self._prefs["autopt"] = c
+        settings.save(self._prefs)
+        if exes:
+            self._auto_apply(rows, exes, use_score=False)
+
+    def _auto_apply(self, rows, exes, use_score):
+        done = autopt.apply(rows, set(exes), lambda e: self._gm.close_allowed(e, recs.nice(e)), use_score=use_score)
+        if done or not use_score:
+            self._popup.show(popup.done_page(done, round(autopt.free_fraction() * 100)), len(done))
+
+    def _auto_returned(self, exes):
+        """Programas fechados que voltaram no meio do jogo: a nota deles cai (autopt.KEPT_PENALTY)."""
+        c = autopt.cfg(self._prefs)
+        for e in exes:
+            c["kept"][e] = c["kept"].get(e, 0) + 1
+        self._prefs["autopt"] = c
+        settings.save(self._prefs)
+
+    def ao_state(self):
+        c = autopt.cfg(self._prefs)
+        return {"auto": c["auto"], "allow": [{"exe": e, "name": recs.nice(e)} for e in c["allow"]]}
+
+    def ao_set(self, auto):
+        c = autopt.cfg(self._prefs)
+        c["auto"] = bool(auto)
+        self._prefs["autopt"] = c
+        settings.save(self._prefs)
+        return self.ao_state()
+
+    def ao_remove(self, exe):
+        c = autopt.cfg(self._prefs)
+        c["allow"] = [e for e in c["allow"] if e != exe]
+        self._prefs["autopt"] = c
+        settings.save(self._prefs)
+        return self.ao_state()
+
+    def ao_preview(self):
+        """Mostra o pop-up com o que daria para fechar agora, sem fechar nada: para ver como ele é sem abrir um jogo."""
+        rows = autopt.measure(self._gm.current_game, self._prefs, self._usage.data())[:6]
+        for r in rows:
+            r["name"] = recs.nice(r["exe"])
+        rows = rows or [{"exe": "exemplo.exe", "name": "Exemplo (nada pesando agora)", "ram_mb": 300, "gpu": 0}]
+        c = autopt.cfg(self._prefs)
+        self._popup.show(popup.ask_page(rows, c["allow"], c["auto"]), len(rows), lambda exes, auto: None)
+        return True
 
     def gm_opt(self, key, on):
         """Extras do Modo game: "power" (energia de jogo) e "lean" (WebDark em repouso). Devolve o gm_state novo."""

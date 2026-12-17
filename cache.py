@@ -3,6 +3,7 @@
 Serve para a abertura do app mostrar algo na hora (nota do PC, ficha técnica) enquanto a leitura de verdade roda
 em segundo plano. É só cópia: se o arquivo sumir ou estiver estragado, o app lê tudo de novo como antes.
 """
+import paths
 import json
 import os
 import threading
@@ -13,7 +14,7 @@ _mem = None
 
 
 def _path():
-    base = os.path.join(os.environ.get("APPDATA") or os.path.expanduser("~"), "FaxinaVarzea")
+    base = paths.data_dir()
     os.makedirs(base, exist_ok=True)
     return os.path.join(base, "cache.json")
 

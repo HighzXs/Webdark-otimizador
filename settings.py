@@ -1,4 +1,5 @@
 """Configurações do usuário (guardadas em %APPDATA%\\FaxinaVarzea\\settings.json)."""
+import paths
 import json
 import os
 
@@ -6,7 +7,7 @@ DEFAULTS = {"background": False, "scan_minutes": 60, "last_notice": 0.0, "tray_t
 
 
 def _path():
-    base = os.path.join(os.environ.get("APPDATA") or os.path.expanduser("~"), "FaxinaVarzea")
+    base = paths.data_dir()
     os.makedirs(base, exist_ok=True)
     return os.path.join(base, "preferences.json")   # settings.json é do vigia de temperatura (thermal.py)
 

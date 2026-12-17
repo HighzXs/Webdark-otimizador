@@ -2,6 +2,7 @@
 
 Desligar serviço parado em Manual não ganha desempenho e pode quebrar impressora, VPN, Xbox etc., então a função saiu.
 O que sobrou: achar os serviços que o app desligou (ficaram guardados em services.json) e voltar ao que eram."""
+import paths
 import json
 import os
 import subprocess
@@ -44,7 +45,7 @@ _START_LABEL = {0: "Boot", 1: "Sistema", 2: "Automático", 3: "Manual", 4: "Desa
 
 
 def _store_file():
-    base = os.path.join(os.environ.get("APPDATA") or os.path.expanduser("~"), "FaxinaVarzea")
+    base = paths.data_dir()
     os.makedirs(base, exist_ok=True)
     return os.path.join(base, "services.json")
 

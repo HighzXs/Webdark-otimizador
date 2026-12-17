@@ -5,6 +5,7 @@ Temperatura: por dia (média e pico da CPU e da GPU, e só enquanto joga) em "te
 enquanto ele estava aberto ("tc"/"tt"). Vem de `temp_fn` (thermal.QuickTemp).
 Nada sai do PC. As recomendações em cima desses números ficam em recs.py.
 """
+import paths
 import ctypes
 import json
 import os
@@ -26,7 +27,7 @@ VERSION = 1
 
 # Nunca entram no histórico nem nas recomendações: antivírus, drivers de vídeo e áudio, anti-cheat, o próprio WebDark.
 PROTECTED = set(system.PROTECTED_NAMES) | {"webdark.exe", "steam.exe", "steamservice.exe"}
-PROTECTED_PARTS = ("antivir", "defender", "avast", "avg", "avira", "kaspersky", "avp.exe", "avpui", "ksde", "mbam", "malwarebytes", "norton",
+PROTECTED_PARTS = ("antivir", "defender", "avast", "avg", "avira", "kaspersky", "avp.exe", "avpui", "mbam", "malwarebytes", "norton",
                    "mcafee", "egui.exe", "ekrn", "bdagent", "bitdefender", "sophos", "nvcontainer", "nvdisplay", "nvidia", "nvtray",
                    "amdrs", "radeon", "amddvr", "igfx", "intelcp", "realtek", "rtkaud", "rthd", "wavessys", "easyanticheat", "eac_",
                    "beservice", "battleye", "vgc.exe", "vgtray", "faceit", "eseaclient", "xigncode", "gameguard", "nprotect", "ricochet",
@@ -49,7 +50,7 @@ def is_protected(exe):
 
 
 def _file():
-    base = os.path.join(os.environ.get("APPDATA") or os.path.expanduser("~"), "FaxinaVarzea")
+    base = paths.data_dir()
     os.makedirs(base, exist_ok=True)
     return os.path.join(base, "usage.json")
 
@@ -138,10 +139,20 @@ def read_now(game_fn=lambda: None, cpu=True):
 # proteção), gravação e ventoinhas. O Gerenciador de Processos continua mostrando e fechando qualquer um deles.
 KEEP_OPEN = ("discord", "spotify", "spotifast", "soloist", "teams", "zoom", "teamspeak", "ts3client", "mumble", "whatsapp",
              "telegram", "fxsound", "voicemeeter", "nahimic", "sonar", "steelseries", "lghub", "logi", "razer", "synapse",
-             "icue", "corsair", "armoury", "fancontrol", "afterburner", "rtss", "vpn", "wireguard", "warp-svc", "obs64",
+             "icue", "corsair", "armoury", "fancontrol", "afterburner", "rtss", "obs64",
              "obs32", "medal", "steamwebhelper", "eadesktop", "eabackgroundservice", "ealauncher", "upc.exe", "uplay",
              "ubisoft", "battle.net", "agent.exe", "galaxyclient", "galaxycommunication", "epicgames", "riotclient", "claude", "codex", "msedgewebview2")
 BG_MIN_MB, BG_MIN_GPU, BG_MIN_CPU = 80, 5.0, 3.0
+VPN = ("vpn", "ksde", "wireguard", "warp-svc")                   # só entra com a VPN desligada
+TUNNELS = ("vpn", "wintun", "wireguard", "tap-", "tun", "warp", "kaspersky", "nordlynx", "proton")
+
+
+def vpn_up():
+    """True se algum adaptador com cara de VPN está ligado (na dúvida, fica ligada e o app não é tocado)."""
+    try:
+        return any(s.isup and any(k in n.lower() for k in TUNNELS) for n, s in psutil.net_if_stats().items())
+    except Exception:
+        return True
 
 
 def _visible_pids():
@@ -193,7 +204,7 @@ def _gpu_by_pid(wait):
     return out
 
 
-def pick_closable(procs, visible, fg, game_exe="", never=()):
+def pick_closable(procs, visible, fg, game_exe="", never=(), silent=(), vpn_on=True):
     """A escolha, sem ler o PC. procs: [{pid, ppid, name, path, session_ok, ram_mb, cpu, gpu}].
     Entra o programa inteiro (todos os processos com o mesmo nome) que roda escondido: sem janela, fora da frente,
     não é filho de um programa com janela, não é do Windows, protegido, jogo nem da lista KEEP_OPEN."""
@@ -216,7 +227,7 @@ def pick_closable(procs, visible, fg, game_exe="", never=()):
     for p in procs:
         name, path = p["name"], p["path"]
         if (not name or not path or not p["session_ok"] or is_protected(name) or name in never or name == game_exe
-                or any(k in name for k in KEEP_OPEN) or any(g in path for g in mem.GAME_PATHS) or of_open_app(p)):
+                or any(k in name for k in KEEP_OPEN) or (vpn_on and any(k in name for k in VPN)) or p["pid"] in silent or any(g in path for g in mem.GAME_PATHS) or of_open_app(p)):
             out_names.add(name)
             continue
         a = apps.setdefault(name, {"exe": name, "count": 0, "ram_mb": 0.0, "cpu": 0.0, "gpu": 0.0})
@@ -229,7 +240,7 @@ def pick_closable(procs, visible, fg, game_exe="", never=()):
     return sorted(rows, key=lambda a: -(a["ram_mb"] + 100 * (a["gpu"] + a["cpu"])))
 
 
-def closable_now(game_fn=lambda: None, never=(), wait=1.0):
+def closable_now(game_fn=lambda: None, never=(), wait=1.0, silent=()):
     """Programas escondidos que estão pesando agora (só leitura). Leva `wait` segundos para medir CPU e GPU."""
     ncpu = psutil.cpu_count() or 1
     win = (os.environ.get("SystemRoot") or r"C:\Windows").lower() + "\\"
@@ -262,7 +273,7 @@ def closable_now(game_fn=lambda: None, never=(), wait=1.0):
                           "gpu": gpu.get(pid, 0.0)})
         except psutil.Error:
             pass
-    return pick_closable(procs, _visible_pids(), _fg_pid(), game_exe, never)
+    return pick_closable(procs, _visible_pids(), _fg_pid(), game_exe, never, set(silent or ()), vpn_up())
 
 
 class Observer:

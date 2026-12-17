@@ -4,6 +4,7 @@ Nada é enviado sozinho: o app só cria o arquivo, mostra onde está e abre o co
 caminhos e o nome do PC são trocados antes de gravar. Ficam de fora o que o usuário faz no PC: o histórico de uso
 (usage.json), os apps fixados e os mais abertos da dock.
 """
+import paths
 import ctypes
 import json
 import os
@@ -32,7 +33,7 @@ def _appdata(*parts):
 
 
 def error_log():
-    return _appdata("FaxinaVarzea", "erros.log")
+    return _appdata(paths.FOLDER, "erros.log")
 
 
 def log(text):
