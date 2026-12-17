@@ -72,7 +72,10 @@ def normal_processes():
 def pending_records(folder=None):
     """True se o Modo game do WebDark normal deixou coisa em andamento (processo pausado, serviço parado, plano de
     energia): encerrá-lo à força deixaria tudo assim."""
-    path = os.path.join(folder or os.path.join(paths.appdata(), paths.NORMAL), "gamemode.json")
+    base = folder or os.path.join(paths.appdata(), paths.NORMAL)
+    if os.path.exists(os.path.join(base, "frozen.json")):      # congelado na mão na Memória (mem.Freezer)
+        return True
+    path = os.path.join(base, "gamemode.json")
     try:
         with open(path, encoding="utf-8") as f:
             data = json.load(f)

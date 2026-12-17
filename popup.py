@@ -53,7 +53,7 @@ def ask_page(rows, allow, auto):
     items = "".join(
         f'<label><input type="checkbox" data-exe="{html.escape(r["exe"], True)}"{" checked" if r["exe"] in allow else ""}>'
         f'<b>{html.escape(r["name"])}</b><span class="n">{_size(r)}</span></label>' for r in rows)
-    body = ("<h1>Otimizar o PC para o jogo?</h1><p>Marque o que pode fechar. Reabro quando o jogo terminar.</p>"
+    body = ("<h1>Otimizar o PC para o jogo?</h1><p>Marque o que pode fechar, até sobrar 20% de RAM. Reabro depois do jogo.</p>"
             f'<div class="list">{items}</div>'
             f'<label class="auto"><input type="checkbox" id="auto"{" checked" if auto else ""}>'
             "Da próxima vez, fechar sem perguntar</label>"

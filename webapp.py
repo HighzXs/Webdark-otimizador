@@ -42,6 +42,11 @@ def selftest(out_path):
         import netopt
         res["dns"] = len(netopt.DNS_SERVERS)
         res["help"] = api.help_state()
+        import autopt, modelo, paths, popup
+        res["beta"] = [paths.FOLDER, round(modelo.score({"ram_used": .95, "cpu_total": .3, "ram_mb": 500, "cpu": 0, "gpu": 0,
+                                                         "idle_min": 600, "week_min": 0}), 2),
+                       len(popup.ask_page([{"exe": "a.exe", "name": "A", "ram_mb": 100}], [], False)) > 500,
+                       autopt.mode({}, "leve", 10)]
         import updater
         res["updater"] = updater.check()
         import pystray, psutil  # noqa: F401

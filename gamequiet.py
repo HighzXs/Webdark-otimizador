@@ -186,8 +186,9 @@ class Quiet:
         return {a["id"] for a in self.closed if a.get("auto")}
 
     def returned(self):
-        """Dos fechados com "auto", os que já estão abertos de novo."""
-        running = {p["name"] for p in self.ops.procs()}
+        """Dos fechados com "auto", os que você abriu de novo (têm janela). O que um serviço reergue escondido não conta."""
+        shown = self.ops.visible()
+        running = {p["name"] for p in self.ops.procs() if p["pid"] in shown}
         return [x for a in self.closed if a.get("auto") for x in a.get("exes") or () if x in running]
 
     def reopen_only(self, ids):
@@ -267,6 +268,11 @@ class WinOps:
             out.append({"pid": p.pid, "name": (i["name"] or "").lower(), "exe": i["exe"] or "", "ppid": i["ppid"],
                         "ct": i["create_time"] or 0.0})
         return out
+
+    def visible(self):
+        """PIDs com janela visível."""
+        import usage
+        return usage._visible_pids()
 
     def args(self, pid):
         """Argumentos com que o programa foi aberto (ex.: --minimized), para reabrir do mesmo jeito."""

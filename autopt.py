@@ -52,13 +52,13 @@ def free_fraction():
 
 def apply(ranked, exes, close, free=free_fraction, use_score=True, settle=1.0):
     """Fecha um por um os de `exes` até chegar à folga. `close(exe)` -> True se fechou.
-    use_score=False: você clicou em "Otimizar" (a escolha é sua, o modelo só ordena).
+    use_score=False: você clicou em "Otimizar" (a escolha é sua, o modelo só ordena). A folga de 20% vale nos dois.
     -> [rows fechados]. Sempre termina: cada programa é tentado uma vez."""
     done = []
     for r in ranked:
         if r["exe"] not in exes or (use_score and r["score"] < THRESHOLD):
             continue
-        if use_score and free() >= FREE_TARGET:
+        if free() >= FREE_TARGET:
             break
         if close(r["exe"]):
             done.append(r)
