@@ -10,6 +10,7 @@ import time
 
 import webview
 
+import backend as bk
 import installer
 import gamequiet
 import single
@@ -95,6 +96,10 @@ def main():
         if installer.offer(settings.load()):   # .exe solto: oferece instalar (menu Iniciar) e abre a cópia instalada
             os._exit(0)
     autostart = installer.AUTOSTART_ARG in sys.argv        # aberto pelo Windows no login: sobe escondido na bandeja
+    # sempre como administrador: sem isso não fecha nem pausa o que roda elevado. No login (autostart) fica sem, porque o
+    # aviso do Windows apareceria toda vez que o PC ligasse. Se você recusar o aviso, abre normal.
+    if not autostart and "--elevated" not in sys.argv and not bk.is_admin() and bk.relaunch_as_admin():
+        os._exit(0)
     import betaswap
     if version.BETA:
         if not betaswap.take_over():
