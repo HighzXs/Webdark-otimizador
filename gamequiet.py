@@ -388,13 +388,16 @@ class WinOps:
                 return False
             return not psutil.wait_procs(procs, timeout=CLOSE_WAIT * 2)[1]     # não saiu sozinho: deixa como está
         _post_close({p.pid for p in procs})
-        _, alive = psutil.wait_procs(procs, timeout=CLOSE_WAIT)
-        for proc in alive:
-            try:
-                proc.terminate()
-            except psutil.Error:
-                pass
-        return not psutil.wait_procs(alive, timeout=2)[1]
+        try:
+            _, alive = psutil.wait_procs(procs, timeout=CLOSE_WAIT)
+            for proc in alive:
+                try:
+                    proc.terminate()
+                except psutil.Error:
+                    pass
+            return not psutil.wait_procs(alive, timeout=2)[1]
+        except psutil.Error:                      # de outro nível (administrador): o Windows não deixa nem esperar
+            return False
 
     def aumid(self, pid):
         """Nome de app da Microsoft Store (reabre pela pasta de apps: o .exe em WindowsApps não abre direto)."""

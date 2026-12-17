@@ -5,6 +5,7 @@ Preferências (chave "autopt"): {"auto": bool, "allow": [exe], "kept": {exe: n}}
 com você: cada vez que um programa fechado volta no meio do jogo, a nota dele cai.
 """
 import time
+import traceback
 
 import psutil
 
@@ -60,7 +61,12 @@ def apply(ranked, exes, close, use_score=True, settle=0.3):
     for r in ranked:
         if r["exe"] not in exes or (use_score and r["score"] < THRESHOLD):
             continue
-        if close(r["exe"]):
+        try:
+            ok = close(r["exe"])
+        except Exception:                          # um que não dá para fechar não pode parar os outros
+            traceback.print_exc()
+            ok = False
+        if ok:
             done.append(r)
             if settle:
                 time.sleep(settle)
