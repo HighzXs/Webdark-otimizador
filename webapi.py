@@ -2023,6 +2023,18 @@ class Api:
                           "protected": g.protected} for g in groups],
                 "ram_pct": vm.percent, "ram_used": vm.used, "ram_total": vm.total, "cpu_total": psutil.cpu_percent(None)}
 
+    def bg_list(self):
+        """Programas escondidos pesando agora, para o cartão "Dá para fechar" da tela Processos. Leva 1 s."""
+        rows = usage.closable_now(self._gm.current_game, self._prefs.get("rec_never") or [])[:6]
+        self._bg = {r["exe"] for r in rows}
+        return {"rows": [{"exe": r["exe"], "name": recs.nice(r["exe"]), "count": r["count"], "ram": int(r["ram_mb"] * 1024 * 1024),
+                          "cpu": round(r["cpu"], 1), "gpu": round(r["gpu"])} for r in rows]}
+
+    def bg_close(self, exe):
+        if exe not in getattr(self, "_bg", ()):                 # só o que o cartão mostrou
+            return {"ok": False, "msg": "Atualize a lista e tente de novo."}
+        return self._rec_close(exe)
+
     def proc_close(self, key):
         g = self._procs.get(key)
         if g is None:

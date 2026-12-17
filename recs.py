@@ -32,7 +32,7 @@ GENERIC_HOSTS = {"cmd.exe", "powershell.exe", "pwsh.exe", "rundll32.exe", "wscri
                  "conhost.exe", "regsvr32.exe", "msiexec.exe", "schtasks.exe"}
 
 NICE = {gid_exe: g[0] for gid, g in mem.GROUPS.items() for gid_exe in g[2]}
-NICE.update({"steamwebhelper.exe": "Steam", "teams.exe": "Microsoft Teams", "ms-teams.exe": "Microsoft Teams",
+NICE.update({"kpm.exe": "Kaspersky Password Manager", "steamwebhelper.exe": "Steam", "teams.exe": "Microsoft Teams", "ms-teams.exe": "Microsoft Teams",
              "whatsapp.exe": "WhatsApp", "telegram.exe": "Telegram", "slack.exe": "Slack", "onedrive.exe": "OneDrive",
              "epicgameslauncher.exe": "Epic Games Launcher", "battle.net.exe": "Battle.net", "zoom.exe": "Zoom",
              "msedgewebview2.exe": "Edge WebView", "code.exe": "VS Code", "opera.exe": "Opera / Opera GX",

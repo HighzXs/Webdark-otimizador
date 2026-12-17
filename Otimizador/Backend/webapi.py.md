@@ -39,7 +39,7 @@ Moldura própria: `attach(window, frame)`; `win_min()`, `win_max()` (alterna; de
 | bloatware | `bloat_scan`, `bloat_remove` | [[Apps]] |
 | programas | `progs_scan`, `prog_uninstall`, `progs_uninstall_many`, `progs_queue_skip`, `progs_queue_stop` | [[Apps]] |
 | inicialização | `start_scan`, `start_set`, `start_disable_recommended` | [[Otimização]] |
-| processos | `proc_list`, `proc_close` | [[Saúde]] |
+| processos | `proc_list`, `proc_close`, `bg_list`, `bg_close` (cartão "Dá para fechar") | [[Saúde]] |
 | arquivos grandes | `scan_files`, `cancel_scan`, `trash` | [[Limpeza]] |
 
 ## Abertura leve e memória (2026-12-06)

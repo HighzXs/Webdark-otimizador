@@ -133,6 +133,137 @@ def read_now(game_fn=lambda: None, cpu=True):
             "gaming": bool(game) or fg_game, "game_exe": game_exe}
 
 
+# ------------------------------------------------------------ dá para fechar agora
+# Fora da lista "Dá para fechar": voz e música (parar no meio incomoda), som e periféricos (perde o perfil), VPN (cai a
+# proteção), gravação e ventoinhas. O Gerenciador de Processos continua mostrando e fechando qualquer um deles.
+KEEP_OPEN = ("discord", "spotify", "spotifast", "soloist", "teams", "zoom", "teamspeak", "ts3client", "mumble", "whatsapp",
+             "telegram", "fxsound", "voicemeeter", "nahimic", "sonar", "steelseries", "lghub", "logi", "razer", "synapse",
+             "icue", "corsair", "armoury", "fancontrol", "afterburner", "rtss", "vpn", "wireguard", "warp-svc", "obs64",
+             "obs32", "medal", "steamwebhelper", "claude", "codex", "msedgewebview2")
+BG_MIN_MB, BG_MIN_GPU, BG_MIN_CPU = 80, 5.0, 3.0
+
+
+def _visible_pids():
+    """PIDs donos de alguma janela visível (minimizada também conta): é coisa que você deixou aberta."""
+    out = set()
+
+    @ctypes.WINFUNCTYPE(wintypes.BOOL, wintypes.HWND, wintypes.LPARAM)
+    def each(h, _):
+        if _u32.IsWindowVisible(h) and _u32.GetWindowTextLengthW(h):
+            pid = wintypes.DWORD()
+            _u32.GetWindowThreadProcessId(h, ctypes.byref(pid))
+            out.add(pid.value)
+        return True
+
+    _u32.EnumWindows(each, 0)
+    return out
+
+
+def _session(pid):
+    sid = wintypes.DWORD()
+    return sid.value if _k32.ProcessIdToSessionId(pid, ctypes.byref(sid)) else None
+
+
+def _gpu_by_pid(wait):
+    """{pid: % da GPU 3D} medido durante `wait` segundos. Sem o contador do Windows, devolve {} (e espera igual)."""
+    q = None
+    try:
+        import win32pdh
+        q = win32pdh.OpenQuery()
+        c = win32pdh.AddEnglishCounter(q, r"\GPU Engine(*engtype_3D)\Utilization Percentage")
+        win32pdh.CollectQueryData(q)
+    except Exception:
+        time.sleep(wait)
+        if q:
+            win32pdh.CloseQuery(q)
+        return {}
+    time.sleep(wait)
+    out = {}
+    try:
+        win32pdh.CollectQueryData(q)
+        for inst, val in win32pdh.GetFormattedCounterArray(c, win32pdh.PDH_FMT_DOUBLE).items():
+            parts = inst.split("_")
+            if len(parts) > 1 and parts[0] == "pid" and parts[1].isdigit():
+                out[int(parts[1])] = out.get(int(parts[1]), 0.0) + val
+    except Exception:
+        out = {}
+    finally:
+        win32pdh.CloseQuery(q)
+    return out
+
+
+def pick_closable(procs, visible, fg, game_exe="", never=()):
+    """A escolha, sem ler o PC. procs: [{pid, ppid, name, path, session_ok, ram_mb, cpu, gpu}].
+    Entra o programa inteiro (todos os processos com o mesmo nome) que roda escondido: sem janela, fora da frente,
+    não é filho de um programa com janela, não é do Windows, protegido, jogo nem da lista KEEP_OPEN."""
+    by_pid = {p["pid"]: p for p in procs}
+    shown = set(visible) | {fg}
+
+    def of_open_app(p):
+        seen = set()
+        while p and p["pid"] not in seen:
+            seen.add(p["pid"])
+            if p["name"] == "explorer.exe":             # quase tudo nasce dele: não vale como "programa aberto"
+                return False
+            if p["pid"] in shown:
+                return True
+            p = by_pid.get(p["ppid"])
+        return False
+
+    never = {x.lower() for x in never}
+    apps, out_names = {}, set()
+    for p in procs:
+        name, path = p["name"], p["path"]
+        if (not name or not path or not p["session_ok"] or is_protected(name) or name in never or name == game_exe
+                or any(k in name for k in KEEP_OPEN) or any(g in path for g in mem.GAME_PATHS) or of_open_app(p)):
+            out_names.add(name)
+            continue
+        a = apps.setdefault(name, {"exe": name, "count": 0, "ram_mb": 0.0, "cpu": 0.0, "gpu": 0.0})
+        a["count"] += 1
+        for k in ("ram_mb", "cpu", "gpu"):
+            a[k] += p[k]
+    rows = [a for n, a in apps.items() if n not in out_names
+            and (a["ram_mb"] >= BG_MIN_MB or a["gpu"] >= BG_MIN_GPU or a["cpu"] >= BG_MIN_CPU)]
+    # 1% de GPU ou CPU pesa na lista como 100 MB: num jogo, quem rouba quadro vem antes de quem só ocupa memória
+    return sorted(rows, key=lambda a: -(a["ram_mb"] + 100 * (a["gpu"] + a["cpu"])))
+
+
+def closable_now(game_fn=lambda: None, never=(), wait=1.0):
+    """Programas escondidos que estão pesando agora (só leitura). Leva `wait` segundos para medir CPU e GPU."""
+    ncpu = psutil.cpu_count() or 1
+    win = (os.environ.get("SystemRoot") or r"C:\Windows").lower() + "\\"
+    try:
+        game_exe = ((game_fn() or {}).get("exe") or "").lower()
+    except Exception:
+        game_exe = ""
+    handles = {}
+    for p in psutil.process_iter():
+        try:
+            h = psutil.Process(p.pid)                   # objeto próprio: não atrapalha a medida de CPU das outras telas
+            h.cpu_percent(None)
+            handles[p.pid] = h
+        except psutil.Error:
+            pass
+    gpu = _gpu_by_pid(wait)
+    mine, own = _session(os.getpid()), os.getpid()
+    procs = []
+    for pid, h in handles.items():
+        try:
+            name = (h.name() or "").lower()
+            try:
+                path = (h.exe() or "").lower()
+            except psutil.Error:
+                path = ""
+            procs.append({"pid": pid, "ppid": h.ppid(), "name": name,
+                          "path": "" if path.startswith(win) else path,
+                          "session_ok": pid != own and _session(pid) == mine,
+                          "ram_mb": h.memory_info().rss / mem.MB, "cpu": h.cpu_percent(None) / ncpu,
+                          "gpu": gpu.get(pid, 0.0)})
+        except psutil.Error:
+            pass
+    return pick_closable(procs, _visible_pids(), _fg_pid(), game_exe, never)
+
+
 class Observer:
     """Uma thread leve (uma leitura a cada 30 s) que soma o uso por programa, por dia."""
 

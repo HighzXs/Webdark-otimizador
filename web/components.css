@@ -584,3 +584,9 @@ h2 { margin: 6px 0 0; }
 .dv-use { margin-top: 8px; font-size: 13px; color: var(--soft); }
 .dv-model { margin-top: 2px; font-size: 12px; color: var(--faint); }
 .dv-none { padding: 18px 4px; }
+
+/* Processos: dá para fechar agora. Rola sozinho para não espremer a lista em janela baixa. */
+.bg-card { flex: none; padding: 14px 18px; max-height: 34vh; overflow: auto; }
+.bg-row { display: grid; grid-template-columns: 1fr auto 90px; align-items: center; gap: 14px; padding: 6px 0; }
+.bg-row b { font-weight: 500; overflow: hidden; text-overflow: ellipsis; white-space: nowrap; }
+#bg-list { margin-top: 6px; }

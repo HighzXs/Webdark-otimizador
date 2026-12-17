@@ -383,6 +383,32 @@ Pages.proc = (() => {
     });
     if (S.vm) $("#sum").textContent = `RAM: ${fmt(S.vm.ram_used)} de ${fmt(S.vm.ram_total)} (${Math.round(S.vm.ram_pct)}%)   •   CPU: ${Math.round(S.vm.cpu_total)}%   •   ${S.rows.reduce((a, r) => a + r.count, 0)} processos`;
   }
+  // ------------------------------------------------ dá para fechar agora (escondidos que pesam)
+  let bg = null, bgBusy = false;
+  function paintBg() {
+    const box = $("#bg-list");
+    if (!box) return;
+    if (!bg) { box.innerHTML = '<div class="muted">Medindo o que está escondido…</div>'; return; }
+    if (!bg.length) { box.innerHTML = '<div class="muted">Nada escondido pesando agora.</div>'; return; }
+    box.innerHTML = bg.map((r) => `<div class="bg-row"><b title="${esc(r.exe)}">${esc(r.name)}</b>
+      <span class="muted">${fmt(r.ram)}${r.cpu >= 1 ? ` • CPU ${Math.round(r.cpu)}%` : ""}${r.gpu >= 1 ? ` • GPU ${r.gpu}%` : ""}</span>
+      <button class="mini red" data-bg="${esc(r.exe)}">Fechar</button></div>`).join("");
+  }
+  async function loadBg() {
+    if (bgBusy || !alive()) return;
+    bgBusy = true;
+    try { const d = await api.bg_list(); bg = d ? d.rows : []; } finally { bgBusy = false; }
+    if (alive()) paintBg();
+  }
+  async function closeBg(exe) {
+    const r = (bg || []).find((x) => x.exe === exe);
+    if (!r) return;
+    if (!await confirmBox({ title: `Fechar ${r.name}?`, body: "Ele está rodando escondido. O que não foi salvo nele se perde. Abre de novo quando você quiser.", ok: "Fechar", danger: true })) return;
+    const res = await api.bg_close(exe);
+    toast(res.msg);
+    bg = null; paintBg(); loadBg(); refresh();
+  }
+
   // "#list" também existe em Apps e Limpeza: uma leitura que chega depois de você sair desta aba não pode desenhar lá
   const alive = () => current === "proc";
   async function refresh() {
@@ -396,12 +422,15 @@ Pages.proc = (() => {
         <div class="tools"><span class="muted">Ordenar por:</span><button class="chip on" data-s="ram">RAM</button><button class="chip" data-s="cpu">CPU</button>
           <button class="ghost" id="re">Atualizar</button><span class="muted">Atualizar sozinho</span><div class="sw on" id="auto"></div></div>
         <div class="muted" id="sum"></div>
+        <div class="card bg-card"><b>Dá para fechar agora</b><div class="muted">Rodam escondidos, sem janela aberta. Jogo, antivírus, voz e música ficam de fora.</div><div id="bg-list"></div></div>
         <div class="card" style="flex:1;min-height:0;display:flex;flex-direction:column;overflow:hidden">
           <div class="head" style="--cols:1fr 110px 80px 120px 110px"><span>Programa</span><span style="text-align:right">Ram</span><span style="text-align:right">Cpu</span><span>Estado</span><span></span></div>
           <div class="list" id="list"></div></div>`;
       els.clear(); S.ready = false;
       $$("[data-s]").forEach((b) => b.onclick = () => { S.sort = b.dataset.s; $$("[data-s]").forEach((x) => x.classList.toggle("on", x === b)); paint(); });
-      $("#re").onclick = refresh;
+      $("#re").onclick = () => { refresh(); bg = null; paintBg(); loadBg(); };
+      $("#bg-list").onclick = (e) => { if (e.target.dataset.bg) closeBg(e.target.dataset.bg); };
+      bg = null; paintBg();
       $("#auto").onclick = (e) => { S.auto = !S.auto; e.target.classList.toggle("on", S.auto); };
       $("#list").onclick = async (e) => {
         const row = e.target.closest(".row");
@@ -421,6 +450,7 @@ Pages.proc = (() => {
       if (!S.ready) { W.start(); paint(); }
       api.proc_list().then(() => { if (alive()) S.first = setTimeout(refresh, 1200); });   // a 1ª leitura só prepara o cálculo de CPU
       S.timer = setInterval(() => S.auto && refresh(), 4000);
+      loadBg();
     },
     unmount() { clearInterval(S.timer); clearTimeout(S.first); W.stop(); },
   };
