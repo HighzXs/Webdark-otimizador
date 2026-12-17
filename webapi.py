@@ -47,6 +47,7 @@ import netopt
 import system
 import thermal
 import tweaks
+import tweakstore
 import updater
 import usage
 from tray import Tray
@@ -1005,6 +1006,12 @@ class Api:
         health.set_timeouts(int(monitor_min), int(sleep_min))
         return True
 
+    def search_index(self):
+        """Nome, texto e tela de cada ajuste para a pesquisa. Não lê o estado (rápido)."""
+        all_ = list(tweaks.make_tweaks())
+        all_ += [t for t in list(system.SYS_TWEAKS) + list(regtweaks.REG_TWEAKS) if not t.legacy]
+        return [{"key": t.key, "name": t.name, "desc": t.desc, "screen": t.screen} for t in all_]
+
     def tweaks_list(self):
         self._tweaks = {t.key: t for t in tweaks.make_tweaks()}
         out = []
@@ -1014,7 +1021,7 @@ class Api:
             except Exception:
                 on = False
             out.append({"key": t.key, "name": t.name, "desc": t.desc, "on": on, "privacy": t.privacy,
-                        "screen": t.screen, "group": t.group, "risk": t.risk})
+                        "screen": t.screen, "group": t.group, "risk": t.risk, "auto": t.auto, "pref": not t.auto})
         return out
 
     def tweak_set(self, key, on):
@@ -1075,9 +1082,10 @@ class Api:
                 on = system.tweak_state(t, states)
                 if t.legacy and not on:
                     continue
+                manual = system.can_manual(t, states)
                 items.append({"key": t.key, "name": t.name, "desc": t.desc, "on": bool(on), "available": on is not None,
-                              "warning": system.warning_text(t, kind), "group": t.group, "reboot": t.reboot,
-                              "screen": t.screen, "risk": t.risk})
+                              "warning": system.warning_text(t, kind, manual), "group": t.group, "reboot": t.reboot,
+                              "screen": t.screen, "risk": t.risk, "manual": manual})
             for t in regtweaks.REG_TWEAKS:
                 if t.only_if is not None:
                     try:
@@ -1093,7 +1101,7 @@ class Api:
                               "screen": t.screen, "risk": t.risk, "auto": self._auto_ok(t, laptop)})
         return {"items": items, "kind": kind, "trim": system.trim_status()}
 
-    def systweak_set(self, key, on):
+    def systweak_set(self, key, on, mode=None):
         t = next((x for x in system.SYS_TWEAKS if x.key == key), None)
         rt = None if t else next((x for x in regtweaks.REG_TWEAKS if x.key == key), None)
         t = t or rt
@@ -1106,7 +1114,7 @@ class Api:
                 if on and not self._restore_done:
                     ok, note = bk.create_restore_point("WebDark - antes de ajustes de sistema")
                     self._restore_done = ok
-                ok, msg = regtweaks.apply(rt, bool(on)) if rt else system.apply_tweak(t, bool(on))
+                ok, msg = regtweaks.apply(rt, bool(on)) if rt else system.apply_tweak(t, bool(on), mode == "Manual")
                 self._scan_last = None                  # a leitura guardada ficou velha: a próxima varredura lê de novo
                 if ok and t.reboot:
                     note = (note + "  " if note else "") + "Reinicie o PC para valer."
@@ -1153,7 +1161,7 @@ class Api:
             try:
                 todo = []                                     # (tipo, ajuste)
                 for t in tweaks.make_tweaks():
-                    if t.risk:
+                    if t.risk or not t.auto:
                         continue
                     try:
                         if not t.is_on():
@@ -1888,6 +1896,10 @@ class Api:
 
     def bloat_remove(self, ids):
         chosen = [self._appx[i] for i in ids if i in self._appx]
+        # guarda o que foi pedido para remover: sem isso não há como saber o que trazer de volta
+        old = tweakstore.get("removed_apps") or []
+        new = [{"name": a.name, "full": a.full, "at": int(time.time())} for a in chosen]
+        tweakstore.set_value("removed_apps", (old + new)[-200:])
 
         def work():
             admin = bk.is_admin()

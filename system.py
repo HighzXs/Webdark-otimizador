@@ -9,6 +9,7 @@ from dataclasses import dataclass, field
 import psutil
 
 import backend as bk
+import tweakstore
 
 NO_WINDOW = bk.CREATE_NO_WINDOW
 
@@ -182,19 +183,28 @@ def tweak_state(t, states):
     present = [n for n in t.on_modes if n in states]
     if not present:
         return None
-    return all(states[n][0] in t.on_ok for n in present)
+    ok = t.on_ok + ("Manual",) if tweakstore.get("svcmode:" + t.key) == "Manual" else t.on_ok   # você escolheu só parar
+    return all(states[n][0] in ok for n in present)
+
+
+def can_manual(t, states):
+    """Oferecer "só parar (Manual)"? Só onde muda algo: um serviço que o ajuste desativaria e que hoje liga sozinho.
+    Num que já é Manual, a opção não faria nada e ainda apareceria como aplicada."""
+    return any(mode == "Disabled" and states.get(n, ("",))[0] == "Auto" for n, mode in t.on_modes.items())
 
 
 _RISK_LINE = {"alto": "RISCO ALTO.", "medio": "RISCO MÉDIO."}
 
 
-def warning_text(t, disk_kind):
+def warning_text(t, disk_kind, manual=False):
     txt = (f"{t.name}\n\n"
            f"O QUE FAZ:\n{t.what}\n\n"
            f"O QUE PODE DAR ERRADO:\n{t.risks}\n\n"
            "COMO DESFAZER: clique em Desfazer neste mesmo ajuste.")
     if t.hdd_warning and disk_kind == "HDD":
         txt += f"\n\nATENÇÃO: {t.hdd_warning}"
+    if manual:
+        txt += "\n\nVOCÊ ESCOLHE:\nSó parar (o serviço passa para Manual) ou desativar de vez."
     if t.reboot:
         txt += "\n\nPrecisa reiniciar o PC para valer."
     txt += "\n\nQuer mesmo continuar?"
@@ -204,16 +214,19 @@ def warning_text(t, disk_kind):
 _MODE_LABEL = {3: "Manual", 4: "Disabled"}
 
 
-def apply_tweak(t, on):
+def apply_tweak(t, on, manual=False):
     """-> (ok, mensagem). Precisa de administrador.
 
     Ao aplicar, guarda o tipo de início de cada serviço (em services.json, o mesmo do svcopt.py) se ainda não estiver guardado.
-    Ao desfazer, volta ao que estava guardado (inclusive automático atrasado) e só usa off_modes se não houver nada."""
+    Ao desfazer, volta ao que estava guardado (inclusive automático atrasado) e só usa off_modes se não houver nada.
+    manual=True: onde o ajuste desativaria o serviço, ele só é parado e passa para Manual."""
     import svcopt
     orig = svcopt._load_orig()
     added = []
     lines = []
     for name, mode in (t.on_modes if on else t.off_modes).items():
+        if on and manual and mode == "Disabled":
+            mode = "Manual"
         cur = svcopt._read(name)
         if cur is None:
             continue                      # o serviço não existe neste Windows
@@ -244,6 +257,10 @@ def apply_tweak(t, on):
         script = ("try { " + "; ".join(lines) + "; 'OK' } catch { 'FAIL|' + $_.Exception.Message }")
         out = bk.ps(script, timeout=90).strip()
     if out.endswith("OK"):
+        if on and manual:
+            tweakstore.set_value("svcmode:" + t.key, "Manual")
+        else:
+            tweakstore.drop("svcmode:" + t.key)
         if not on:
             svcopt._save_orig(orig)       # tira o que foi restaurado
         return True, ""

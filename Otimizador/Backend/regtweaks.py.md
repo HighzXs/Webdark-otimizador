@@ -22,6 +22,7 @@ arquivo: regtweaks.py
 | net | nic_power, net_throttle, do_p2p, ipv6_off, tcp_autotune, rsc, nagle |
 | storage | lastaccess, ntfsmem, prefetch, no8dot3 |
 
+- 2026-12-14: todo ajuste que grava registro por `_write`/`_delete` desfaz para o valor anterior (`tweakstore.restore`), menos `windowed`. Novo: `bsod_info` (tela `system`, nunca em lote).
 - `state(t)`: True/False, ou None se o recurso não existe no PC ("não existe neste Windows"). Leitura que falha por falta de administrador devolve False, nunca None. `apply(t, on)` -> `(ok, msg)`.
 - Ajuste simples = lista `regs` `(hive, caminho, valor, tipo, ligado, desligado)`; `desligado=None` apaga o valor. Os outros usam `getter`/`setter`.
 - **Valor anterior**: powercfg (`core_park`, `cpu_perf`, `pcie_aspm`, via `_pc_tweak`), `tcp_autotune`, `gpu_msi` e `hpet` guardam o que o PC tinha antes do 1º apply em `%APPDATA%\FaxinaVarzea\tweak_prev.json` (`tweakstore.py`, veja [[Utilitários]]) e restauram ao desfazer. Sem valor guardado usam o padrão indicado (core parking 10/10, EPP 33, ASPM 1/2; MSI: apagar; autotuning: não mexe).

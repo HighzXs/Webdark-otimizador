@@ -53,11 +53,13 @@ def _read(hive, path, name):
 
 
 def _write(hive, path, name, typ, value):
+    tweakstore.remember(hive, path, name, value, _VIEW)
     with winreg.CreateKeyEx(hive, path, 0, winreg.KEY_SET_VALUE | _VIEW) as k:
         winreg.SetValueEx(k, name, 0, typ, value)
 
 
 def _delete(hive, path, name):
+    tweakstore.remember(hive, path, name, None, _VIEW)
     try:
         with winreg.OpenKey(hive, path, 0, winreg.KEY_SET_VALUE | _VIEW) as k:
             winreg.DeleteValue(k, name)
@@ -926,6 +928,12 @@ REG_TWEAKS = [
              "Em notebook gasta mais bateria e esquenta um pouco mais. Vale só para o plano ativo; se trocar de plano, aplique de novo.",
              getter=_aspm_get, setter=_aspm_set, screen="system"),
     # ---- CPU e kernel
+    RegTweak("bsod_info", "CPU e kernel", "Mostrar os detalhes na tela azul",
+             "Na tela azul aparecem o código e os parâmetros do erro, para descobrir a causa.",
+             "Grava DisplayParameters=1 em HKLM\\SYSTEM\\CurrentControlSet\\Control\\CrashControl.",
+             "Nenhum: só muda o texto da tela azul. Vale depois de reiniciar o PC.",
+             [(HKLM, r"SYSTEM\CurrentControlSet\Control\CrashControl", "DisplayParameters", DWORD, 1, None)],
+             reboot=True, screen="system", auto_if=_never),
     RegTweak("throttle", "CPU e kernel", "Desativar o Power Throttling",
              "O Windows deixa de reduzir a velocidade da CPU para programas em segundo plano.",
              "Grava PowerThrottlingOff=1 em HKLM\\SYSTEM\\CurrentControlSet\\Control\\Power\\PowerThrottling.",
@@ -990,10 +998,21 @@ def state(t):
         return None
 
 
+_SURGICAL = {"windowed"}     # mexe só num pedaço de um texto: devolver o texto inteiro apagaria mudanças de fora
+
+
 def apply(t, on):
-    """-> (ok, mensagem). Precisa de administrador."""
+    """-> (ok, mensagem). Precisa de administrador.
+    Ao aplicar, guarda os valores que havia; ao desfazer, volta a eles (o padrão fixo só vale sem nada guardado)."""
+    key = "reg:" + t.key
     try:
-        return t.setter(on) if t.setter else _regs_apply(t, on)
+        if on and t.key not in _SURGICAL:
+            with tweakstore.recording(key):
+                return t.setter(on) if t.setter else _regs_apply(t, on)
+        ok, msg = t.setter(on) if t.setter else _regs_apply(t, on)
+        if ok and not on:
+            tweakstore.restore(key, _VIEW)
+        return ok, msg
     except Exception as e:
         return False, str(e)[:200]
 
