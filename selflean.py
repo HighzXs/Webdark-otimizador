@@ -3,8 +3,8 @@
 Com o jogo confirmado e a janela do WebDark fora de uso, a interface (WebView2) quase some:
 - a página fica com a meta de memória "baixa" do WebView2 (MemoryUsageTargetLevel.Low): o Edge solta caches e reservas;
 - os processos do WebView2 ficam com prioridade abaixo do normal, prioridade de memória baixa e "eficiência" do
-  Windows 11 (EcoQoS: núcleos econômicos e clock baixo). O processo do Python não muda: o vigia de temperatura e o
-  próprio Modo game seguem no ritmo normal;
+  Windows 11 (EcoQoS: núcleos econômicos e clock baixo) e o Windows ignora o pedido de timer fino deles. O processo
+  do Python só perde o timer fino (sem EcoQoS): o vigia de temperatura e o próprio Modo game seguem no ritmo normal;
 - com a janela escondida na bandeja, a página é suspensa (CoreWebView2.TrySuspendAsync): zero CPU. O WebView2 volta
   sozinho quando a janela aparece. Enquanto suspensa, nenhum script roda na página, então `held()` segura os avisos do
   Python (o evaluate_js do pywebview esperaria para sempre) e `flush` entrega o último de cada tipo depois;
@@ -38,6 +38,7 @@ except (OSError, AttributeError):
 _SET_INFO, _SET_QUOTA, _QUERY = 0x0200, 0x0100, 0x0400
 _MEM_PRIO, _POWER_THROTTLING = 0, 4
 _EXECUTION_SPEED = 0x1
+_IGNORE_TIMER = 0x4          # PROCESS_POWER_THROTTLING_IGNORE_TIMER_RESOLUTION (Windows 11)
 WEBVIEW_EXE = "msedgewebview2.exe"
 
 
@@ -55,9 +56,27 @@ def _proc_info(pid, cls, buf):
         _k32.CloseHandle(h)
 
 
-def eco(pid, on):
-    """EcoQoS (Windows 11; no 10 só pede clock mais baixo). on=False volta ao padrão do Windows."""
-    return _proc_info(pid, _POWER_THROTTLING, _Throttle(1, _EXECUTION_SPEED if on else 0, _EXECUTION_SPEED if on else 0))
+def throttle_mask(eco_on, timer):
+    """Máscara do PROCESS_POWER_THROTTLING_STATE. eco_on: EcoQoS. timer: o Windows ignora o pedido de timer fino
+    (timeBeginPeriod) desse processo. Com o ajuste "timer" global do WebDark ligado, o pedido de 1 ms que o
+    WebView2/Chromium faz valeria para o PC inteiro durante o jogo; assim ele não conta."""
+    m = (_EXECUTION_SPEED if eco_on else 0) | (_IGNORE_TIMER if timer else 0)
+    return m, m
+
+
+def eco(pid, on, timer=True):
+    """EcoQoS (Windows 11; no 10 só pede clock mais baixo) e, com timer=True, ignorar o timer fino do processo.
+    on=False volta ao padrão do Windows. O Windows 10 não conhece o bit do timer: aí tenta só o EcoQoS."""
+    if not on:
+        return _proc_info(pid, _POWER_THROTTLING, _Throttle(1, 0, 0))
+    if timer and _proc_info(pid, _POWER_THROTTLING, _Throttle(1, *throttle_mask(True, True))):
+        return True
+    return _proc_info(pid, _POWER_THROTTLING, _Throttle(1, *throttle_mask(True, False)))
+
+
+def ignore_timer(pid, on):
+    """Só o bit do timer, sem EcoQoS (para o processo do Python, que precisa seguir no ritmo normal)."""
+    return _proc_info(pid, _POWER_THROTTLING, _Throttle(1, *throttle_mask(False, True)) if on else _Throttle(1, 0, 0))
 
 
 def mem_prio(pid, value):
@@ -198,6 +217,7 @@ class SelfLean:
             mem_prio(pid, 2 if light else 5)
             if light:
                 trim(pid)
+        ignore_timer(os.getpid(), light)               # o Python também não segura timer fino enquanto você joga
 
     def _sleep(self):
         with self._lock:

@@ -195,6 +195,85 @@ def wifi_info():
             w.WlanFreeMemory(lst)
         w.WlanCloseHandle(h, None)
 
+class WifiGame:
+    """Wi-Fi sem varredura de fundo durante o jogo (Modo game > "Wi-Fi sem picos").
+
+    A cada ~60 s o Wi-Fi procura outras redes mesmo conectado; nessa hora o ping dá picos de dezenas de ms.
+    on(): nas placas Wi-Fi conectadas, desliga a varredura de fundo (background_scan_enabled = 0) e liga o modo de
+    streaming do driver (media_streaming_mode = 1). off(): devolve e fecha o handle.
+    Não grava nada: o Windows desfaz sozinho se a rede cair, e o pedido é deste cliente (handle), então fechar o
+    WebDark também devolve. Sem Wi-Fi conectado (cabo), não faz nada.
+    """
+    _BG_SCAN, _STREAMING, _CONNECTED = 2, 3, 1
+
+    def __init__(self):
+        self._w, self._h, self._ifs = None, None, []
+
+    @property
+    def active(self):
+        return bool(self._ifs)
+
+    def _set(self, guid, opcode, value):
+        from ctypes import byref, sizeof, wintypes
+        v = wintypes.BOOL(value)
+        return self._w.WlanSetInterface(self._h, byref(guid), opcode, sizeof(v), byref(v), None) == 0
+
+    def on(self):
+        """-> quantas placas mudaram (0 = nada a fazer ou o driver recusou)."""
+        from ctypes import POINTER, Structure, byref, c_ubyte, c_void_p, c_wchar, wintypes
+        if self._ifs:
+            return len(self._ifs)
+
+        class GUID(Structure):
+            _fields_ = [("a", wintypes.DWORD), ("b", wintypes.WORD), ("c", wintypes.WORD), ("d", c_ubyte * 8)]
+
+        class IFACE(Structure):
+            _fields_ = [("guid", GUID), ("desc", c_wchar * 256), ("state", wintypes.DWORD)]
+
+        try:
+            w = ctypes.WinDLL("wlanapi")
+        except (OSError, AttributeError):
+            return 0
+        h, ver = wintypes.HANDLE(), wintypes.DWORD()
+        if w.WlanOpenHandle(2, None, byref(ver), byref(h)) != 0:
+            return 0
+        self._w, self._h = w, h
+        lst = c_void_p()
+        try:
+            if w.WlanEnumInterfaces(h, None, byref(lst)) != 0 or not lst:
+                return 0
+            n = ctypes.cast(lst, POINTER(wintypes.DWORD))[0]
+            first = ctypes.cast(lst.value + 8, POINTER(IFACE))          # WLAN_INTERFACE_INFO_LIST: 2 DWORD + itens
+            for i in range(n):
+                it = first[i]
+                if it.state != self._CONNECTED:
+                    continue
+                g = GUID()
+                ctypes.memmove(byref(g), byref(it.guid), ctypes.sizeof(GUID))
+                bg = self._set(g, self._BG_SCAN, 0)
+                ms = self._set(g, self._STREAMING, 1)
+                if bg or ms:
+                    self._ifs.append(g)
+        finally:
+            if lst:
+                w.WlanFreeMemory(lst)
+            if not self._ifs:
+                self.off()
+        return len(self._ifs)
+
+    def off(self):
+        if self._h is None:
+            return
+        try:
+            for g in self._ifs:
+                self._set(g, self._BG_SCAN, 1)
+                self._set(g, self._STREAMING, 0)
+            self._w.WlanCloseHandle(self._h, None)
+        except Exception:
+            pass
+        self._w, self._h, self._ifs = None, None, []
+
+
 def adapters_info():
     """Adaptadores físicos, sinal do Wi-Fi e potência de transmissão fora do padrão do driver (para desfazer)."""
     script = (

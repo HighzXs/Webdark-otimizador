@@ -99,17 +99,25 @@ def apply(laptop):
 
 
 def undo(rec):
-    """Volta ao que estava. Só se ainda estiver o que o WebDark pôs (você pode ter trocado no meio do jogo)."""
-    if not rec:
-        return False
+    """Volta ao que estava. Só se ainda estiver o que o WebDark pôs (você pode ter trocado no meio do jogo).
+    -> True se não sobrou nada para desfazer (voltou, ou você já tinha trocado); False se a volta falhou
+    e o registro deve ficar guardado para tentar de novo."""
+    if not isinstance(rec, dict):
+        return True
     try:
-        if rec.get("kind") == "plan" and active() == rec.get("new"):
-            return _set(rec["old"])
-        if rec.get("kind") == "overlay" and overlay() == rec.get("new"):
-            return _set_overlay(rec["old"])
+        if rec.get("kind") == "plan":
+            cur = active()
+            if cur is None:
+                return False                                # não deu para ler: guarda e tenta depois
+            return cur != rec.get("new") or _set(rec["old"])
+        if rec.get("kind") == "overlay":
+            cur = overlay()
+            if cur is None:
+                return False
+            return cur != rec.get("new") or _set_overlay(rec["old"])
     except (OSError, ValueError, KeyError, TypeError):
-        pass
-    return False
+        return False
+    return True
 
 
 def name(rec):

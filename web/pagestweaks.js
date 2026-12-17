@@ -26,7 +26,7 @@ const TW = (() => {
   const find = (key) => (S.sys || []).find((t) => t.key === key) || (S.user || []).find((t) => t.key === key);
 
   function load(force) {                               // force: depois de aplicar algo, lê de novo (senão o Python reaproveita a leitura de até 2 min)
-    api.tweaks_list().then((t) => { S.user = t; changed(); });
+    api.tweaks_list().then((t) => { S.user = t || []; changed(); }).catch(() => { S.user = S.user || []; changed(); });
     api.systweaks_scan(!!force);
   }
 

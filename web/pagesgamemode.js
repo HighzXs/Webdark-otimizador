@@ -8,7 +8,7 @@ Pages.gamemode = (() => {
   // st: último gm_state. prev: último gm_preview (prevAt = quando). open: apps com detalhes abertos. gen: sobe a cada
   // resposta nova; uma leitura que saiu antes dela chega velha e é descartada.
   const S = { st: null, err: false, prev: null, prevAt: 0, plan: false, planBusy: false, open: new Set(), fresh: null, closed: false,
-    timer: null, inflight: false, gen: 0, html: {} };
+    timer: null, inflight: false, gen: 0, html: {}, games: false };
   const alive = () => current === "gamemode";
 
   const BROWSERS = new Set(["chrome", "msedge", "opera", "brave", "firefox"]);
@@ -116,7 +116,7 @@ Pages.gamemode = (() => {
   function paint() {
     if (!$("#gm")) return;
     const f = focusKey();
-    paintHero(); paintExtras(); paintPlan(); paintApps(); paintLog();
+    paintHero(); paintProfiles(); paintExtras(); paintPlan(); paintApps(); paintLog();
     refocus(f);
   }
 
@@ -147,6 +147,8 @@ Pages.gamemode = (() => {
     run.filter((a) => a.audio === "playing").forEach((a) => meta.push(`${esc(a.label)} tocando`));
     if (st.power) meta.push(`Energia: ${esc(st.power)}`);
     if (st.lean) meta.push("WebDark em repouso");
+    if (st.wifi) meta.push("Wi-Fi sem varredura");
+    if ((st.calm || []).length) meta.push(`${pl(st.calm.length, "app pesado segurado", "apps pesados segurados")}`);
     const live = st.active && st.game;
     const sub = live ? (st.freed_mb > 0 ? "Os apps voltam ao normal quando o jogo fecha." : "Esperando uns segundos antes de mexer, para o jogo terminar de abrir.")
       : est > 0 ? `Se um jogo abrisse agora: cerca de ${mb(est)}.` : "Nada mexido agora.";
@@ -169,16 +171,31 @@ Pages.gamemode = (() => {
       </div>`);
   }
 
-  // ---- extras durante o jogo (gamemode.OPTS): energia de jogo e o WebDark em repouso
+  // ---- extras durante o jogo (gamemode.OPTS): energia de jogo, WebDark em repouso, Wi-Fi sem picos e segurar apps pesados
   const EXTRAS = [
     ["power", "Energia de jogo", "Plano de desempenho só enquanto o jogo está aberto. No PC de mesa, Alto desempenho; no notebook, o modo Melhor desempenho do Windows. Volta ao seu plano quando o jogo fecha.",
       (st) => st.power ? `Agora: ${esc(st.power)}.` : ""],
     ["lean", "WebDark em repouso", "Enquanto você joga, a tela do WebDark para de se atualizar e solta a memória. Escondido na bandeja, fica suspenso, sem usar o processador. Volta na hora quando você abre ele.",
       (st) => st.lean ? "Em repouso agora." : ""],
+    ["wifi", "Wi-Fi sem picos", "No Wi-Fi, o Windows procura outras redes de tempos em tempos e o ping dá picos nessa hora. Enquanto o jogo está aberto, essa procura para. Volta sozinho quando o jogo fecha ou a rede cai. No cabo não muda nada.",
+      (st) => st.wifi ? "Ligado agora." : ""],
+    ["calm", "Segurar apps pesados", "Um programa fora do jogo que fica usando muito processador (acima de 15% de um núcleo por duas leituras) passa para prioridade abaixo do normal até o jogo fechar. Ele continua rodando. Nunca mexe no Windows, antivírus, anti-cheat, quem está tocando som nem nos apps acima.",
+      (st) => (st.calm || []).length ? `Segurando agora: ${(st.calm || []).slice(0, 4).map(esc).join(", ")}.` : ""],
+    ["updates", "Pausar o Windows Update", "Para o Windows Update, o BITS e a Otimização de Entrega enquanto o jogo roda e liga de novo no fim. Precisa de administrador.",
+      () => ""],
+    ["sync", "Fechar a sincronização", "Fecha o OneDrive e o Dropbox. O que esperava envio sobe quando eles reabrirem.", () => ""],
+    ["updaters", "Pausar atualizadores", "Os atualizadores do Google, Edge, Adobe e Java ficam pausados até o jogo fechar.", () => ""],
+    ["indexer", "Pausar a busca do Windows", "Para o indexador de arquivos e o SysMain. A busca do menu Iniciar fica mais lenta até o jogo fechar. Precisa de administrador.",
+      () => ""],
+    ["spooler", "Pausar a impressora", "Para o serviço de impressão, só com a fila vazia. Precisa de administrador.", () => ""],
+    ["phone", "Fechar Vincular ao Celular e Widgets", "Fecha os dois. Avisos do celular não chegam até você abrir de novo.", () => ""],
+    ["chat", "Fechar apps de conversa", "Teams, WhatsApp, Telegram, Skype e Zoom, quando não estão em chamada nem na tela. Salve o que estiver escrevendo.",
+      () => ""],
   ];
   function paintExtras() {
     const box = $("#gmext");
     if (!box || !S.st) return;
+    if (S.st.profile !== "custom") return put(box, "");     // perfil pronto: nada para marcar
     const st = S.st, o = st.opts || {};
     put(box, EXTRAS.map(([k, t, d, now]) => {
       const v = o[k] !== false, n = now(st);
@@ -393,6 +410,77 @@ Pages.gamemode = (() => {
       : '<div class="gm-none">Nada ainda. Quando um jogo abrir, o que o Modo game fizer aparece aqui.</div>');
   }
 
+  // ---- perfis (gamemode.PRESETS): o que sai do caminho enquanto o jogo roda
+  const PROFILES = [
+    ["leve", "Leve", "Só alivia o que está fora da tela. Nenhum app é fechado e nenhum serviço é parado."],
+    ["normal", "Normal", "Também pausa o Windows Update e os atualizadores, segura apps pesados e fecha a sincronização (OneDrive e Dropbox)."],
+    ["agressivo", "Agressivo", "Tudo do Normal, e ainda fecha apps de conversa, o Vincular ao Celular e os Widgets, e para a busca do Windows e a impressora."],
+    ["custom", "Personalizado", "Você escolhe item por item, logo abaixo."],
+  ];
+  const REOPEN = [["ask", "Perguntar se reabre"], ["always", "Reabrir sozinho"], ["never", "Não reabrir"]];
+  const options = (list, cur) => list.map(([k, t]) => `<option value="${k}" ${k === cur ? "selected" : ""}>${t}</option>`).join("");
+
+  function paintProfiles() {
+    const box = $("#gmprof");
+    if (!box || !S.st || !S.st.profile) return;
+    const st = S.st, p = st.profile, o = st.opts || {}, games = st.games || [];
+    const cur = PROFILES.find((x) => x[0] === p) || PROFILES[0];
+    const items = EXTRAS.filter(([k]) => o[k]).map(([, t]) => `<span>${t}</span>`).join("");
+    const perGame = [["", "Usar o geral"], ...PROFILES];
+    put(box, `<div class="gm-prhd"><div><b>Perfil durante o jogo</b><span>Vale para todos os jogos.</span></div>
+        <div class="gm-seg" role="radiogroup" aria-label="Perfil durante o jogo">${PROFILES.map(([k, t]) =>
+          `<button role="radio" aria-checked="${p === k}" class="${p === k ? "on" : ""}" data-prof="${k}" data-f="prof:${k}">${t}</button>`).join("")}</div></div>
+      <p class="gm-ln">${cur[2]}</p>
+      ${p === "custom" ? "" : `<div class="gm-chips">${items}</div>`}
+      ${!st.admin && (o.updates || o.indexer || o.spooler) ? '<p class="gm-ln care">Sem administrador: os serviços do Windows ficam de fora.</p>' : ""}
+      ${(st.closed || []).length ? `<p class="gm-ln">Fechados agora: ${st.closed.map(esc).join(", ")}.</p>` : ""}
+      ${o.sync || o.chat ? `<label class="gm-sel"><span>Quando o jogo fechar</span><select data-reopen data-f="reopen">${options(REOPEN, st.reopen)}</select></label>` : ""}
+      ${games.length ? `<div class="gm-games"><button class="link" data-a="games" data-f="games" aria-expanded="${S.games}">${S.games ? "Esconder os jogos" : "Escolher um perfil por jogo"}</button>
+        ${S.games ? games.map((g) => `<label class="gm-sel"><span>${esc(g.name)}</span><select data-game="${esc(g.exe)}" data-f="game:${esc(g.exe)}">${options(perGame, g.profile)}</select></label>`).join("") : ""}</div>` : ""}`);
+  }
+  async function setProfile(name) {
+    if (!S.st || S.st.profile === name) return;
+    if (name === "agressivo" && !await confirmBox({ title: "Usar o perfil Agressivo?", ok: "Usar Agressivo", danger: true,
+      body: "Com um jogo aberto, ele fecha o OneDrive, o Dropbox e os apps de conversa (Teams, WhatsApp, Telegram, Skype, Zoom) que não estejam em chamada nem na tela. O que não estiver salvo neles pode se perder.\n\nQuando o jogo fechar, o WebDark pergunta se reabre." })) return;
+    const d = await act(() => api.gm_profile(name));
+    if (!d) return toast("Não consegui mudar o perfil.");
+    set(d);
+  }
+  async function change(e) {
+    const el = e.target;
+    if (el.dataset.reopen === undefined && el.dataset.game === undefined) return;
+    const d = await act(() => el.dataset.game !== undefined ? api.gm_game_profile(el.dataset.game, el.value) : api.gm_reopen_pref(el.value));
+    if (!d) return toast("Não consegui mudar essa opção.");
+    set(d);
+  }
+
+  // ---- o jogo fechou: reabrir o que o perfil fechou? (vale em qualquer tela)
+  let asking = false;
+  async function askReopen(d) {
+    const list = (d && d.apps) || [];
+    if (!list.length || asking) return;
+    asking = true;
+    try {
+      const r = await modalBox(`<div class="dialog"><h3>Reabrir o que foi fechado?</h3><div class="body html">
+          <p>O Modo game fechou estes apps para o jogo:</p>
+          ${list.map((a) => `<label class="gm-ck"><input type="checkbox" value="${esc(a.id)}" checked><span>${esc(a.label)}</span></label>`).join("")}
+          <label class="gm-ck keep"><input type="checkbox" id="gmremember"><span>Não perguntar de novo (fazer sempre o que eu escolher agora)</span></label></div>
+          <div class="btns"><button class="ghost" data-r="0">Agora não</button><button class="btn" data-r="1">Reabrir</button></div></div>`, null, (m, done) => {
+        m.onclick = (e) => {
+          const b = e.target.closest("[data-r]");
+          if (!b) return;
+          done({ ids: b.dataset.r === "1" ? [...m.querySelectorAll("input[value]:checked")].map((i) => i.value) : [],
+            remember: m.querySelector("#gmremember").checked });
+        };
+        $(".btn", m).focus();
+      });
+      if (r) await act(() => api.gm_reopen(r.ids, r.remember));    // Esc: fica para a próxima
+    } finally { asking = false; }
+  }
+  on("gm:reopen", askReopen);
+  // ficou app fechado de antes (o WebDark ou o PC desligou no meio): pergunta na abertura
+  setTimeout(() => api.gm_reopen_pending().then((apps) => askReopen({ apps })).catch(() => {}), 2500);
+
   // ---- cliques (um ouvinte só, na tela)
   async function click(e) {
     const b = e.target.closest("button");
@@ -401,6 +489,7 @@ Pages.gamemode = (() => {
     if (b.id === "gmsw") return toggleAuto();
     if (b.id === "gmprev") return loadPreview(true);
     if (b.dataset.x) return toggleExtra(b.dataset.x);
+    if (b.dataset.prof) return setProfile(b.dataset.prof);
     if (b.dataset.rule) return setRule(a, b.dataset.rule);
     switch (b.dataset.a) {
       case "open":
@@ -411,6 +500,7 @@ Pages.gamemode = (() => {
         }
         return paint();
       case "closed": S.closed = !S.closed; return paint();
+      case "games": S.games = !S.games; return paint();
       case "noplan": S.plan = false; return paint();
       case "replan": return loadPreview(true);
       case "fnow": return freezeNow(a);
@@ -422,9 +512,10 @@ Pages.gamemode = (() => {
   return {
     mount(el) {
       S.html = {};
-      el.innerHTML = head("Modo game", "Mais RAM livre para o jogo, sem fechar nada e sem cortar a chamada nem a música.") + `
+      el.innerHTML = head("Modo game", "Mais RAM e processador para o jogo, sem cortar a chamada nem a música.") + `
         <div class="gm" id="gm">
           <section class="gm-hero" id="gmhero"></section>
+          <section class="gm-prof" id="gmprof" aria-label="Perfil durante o jogo"></section>
           <section class="gm-ext" id="gmext" aria-label="Durante o jogo"></section>
           <section class="gm-plan" id="gmplan" hidden></section>
           <div class="gm-sec"><div><h2>Seus apps em segundo plano</h2>
@@ -436,6 +527,7 @@ Pages.gamemode = (() => {
           <section class="gm-log" id="gmlog"></section>
         </div>`;
       $("#gm").addEventListener("click", click);
+      $("#gm").addEventListener("change", change);
       paint();
     },
     show() {

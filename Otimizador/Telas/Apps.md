@@ -19,5 +19,6 @@ Grupo em `web/pages6.js` (abas: Programas instalados, Sem uso, Bloatware, Inicia
 - Categorias do bloatware na tela: `LEVEL_TITLE` (lixo / opcional / outro).
 
 ## Inicialização (`start`) — `Pages.start` em pages2.js (aba de Apps desde 2026-12-04)
-Api: `start_scan`, `start_set`, `start_disable_recommended`. Python: [[startup.py]] (`list_startup`, `set_enabled`, `ADVICE`). Eventos: `start:list`, `start:bulk`.
+Api: `start_scan`, `start_set`, `start_disable_recommended`, `start_boot_times` (uma vez por sessão, no `show`). Python: [[startup.py]] (`list_startup`, `set_enabled`, `ADVICE`) e [[boottime.py]] (tempo de boot). Eventos: `start:list`, `start:bulk`, `start:boot`.
+Cartão "Tempo para ligar" (`#boot`, `paintBoot`): último boot, média dos anteriores, área de trabalho + pós-boot e quem mais atrasou.
 

@@ -580,7 +580,8 @@ h2 { margin: 6px 0 0; }
 .dv-pct { display: flex; align-items: baseline; gap: 2px; margin-top: 8px; }
 .dv-pct b { font-size: 30px; font-weight: 600; letter-spacing: -.02em; line-height: 1; }
 .dv-pct span { font-size: 14px; color: var(--muted); }
-.dv-use, .dv-model { white-space: nowrap; overflow: hidden; text-overflow: ellipsis; }
+.dv-model { white-space: nowrap; overflow: hidden; text-overflow: ellipsis; }
+.dv-use { overflow-wrap: anywhere; }       /* "300,0 GB usados de 500,0 GB" quebra a linha em vez de sumir com "…" */
 .dv-use { margin-top: 8px; font-size: 13px; color: var(--soft); }
 .dv-model { margin-top: 2px; font-size: 12px; color: var(--faint); }
 .dv-none { padding: 18px 4px; }
