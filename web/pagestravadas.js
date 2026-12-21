@@ -54,6 +54,7 @@ Pages.travadas = (() => {
       <summary><span class="tv-hour">${hour(e.t)}</span><span class="tv-tag"><i class="tv-${esc(e.kind)}"></i>${kind(e.kind)[2]} ${took(e)}</span>
         <span class="tv-what">${ICON(cat(e)[1])}${esc(e.cause)}</span><span class="tv-more">${ICON("chev")}</span></summary>
       <div class="tv-detail"><div>${esc(e.detail)}</div><div><b>O que fazer:</b> ${esc(cat(e)[3])}</div>
+        <div><button class="${e.cause === "Não deu para saber" ? "btn sm" : "ghost sm"}" data-ai="${e.t}">Copiar para perguntar a uma IA</button></div>
         <div class="muted">${esc(e.game || "")}${e.count > 1 ? ` · ${e.count} ${(e.game || "").startsWith("Fora do jogo") ? "vezes seguidas" : "quadros travados"}` : ""}</div></div></details>`;
 
   function report(events) {
@@ -90,6 +91,23 @@ Pages.travadas = (() => {
     $$(".tv-ev").forEach((x) => (x.open = open.has(x.dataset.t)));
   }
 
+  // o texto aparece antes de copiar: a pessoa vê o que vai colar
+  async function askAi(t) {
+    const text = await api.travadas_report(t);
+    if (!text) return toast("Esse momento não está mais guardado.");
+    const yes = await confirmBox({ title: "Perguntar a uma IA", ok: "Copiar",
+      bodyHtml: `<p>Copie e cole numa IA que você usa. O WebDark não envia nada. Nome do PC e da sua pasta saem do texto; nomes de programas ficam.</p>
+        <textarea class="tv-ai" readonly rows="10">${esc(text)}</textarea>` });
+    if (!yes) return;
+    const box = document.createElement("textarea");
+    box.value = text;
+    document.body.appendChild(box);
+    box.select();
+    const ok = document.execCommand("copy");
+    box.remove();
+    toast(ok ? "Copiado. Agora cole na IA." : "Não consegui copiar. Selecione o texto e use Ctrl+C.");
+  }
+
   const load = async () => paint(await api.travadas_state());
 
   return {
@@ -99,6 +117,7 @@ Pages.travadas = (() => {
         <div class="tools"><span class="muted">Vigiar o PC</span><div class="sw" id="tv-on"></div><span class="tv-now muted" id="tv-now"></span><button class="ghost" id="tv-clear" hidden>Limpar</button></div>
         <div id="tv-body" class="tv-body"></div>`;
       $("#tv-on").onclick = async (e) => paint(await api.travadas_set(!e.target.classList.contains("on")));
+      $("#tv-body").onclick = (e) => { const b = e.target.closest("[data-ai]"); if (b) askAi(+b.dataset.ai); };
       $("#tv-clear").onclick = async () => {
         if (await confirmBox({ title: "Apagar o histórico de travadas?", body: "Os registros não voltam.", ok: "Apagar", danger: true })) paint(await api.travadas_clear());
       };

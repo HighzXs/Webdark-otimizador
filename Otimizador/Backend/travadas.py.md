@@ -17,6 +17,7 @@ Roda enquanto o WebDark está aberto (inclusive na bandeja). Preferência `trava
 | Travou de vez | caixa-preta `travadas_caixa.json` a cada 5 s; `_recover` na abertura só registra se o Windows confirmar o desligamento |
 | Memória esvaziada | `refill`: muita página lida do disco com RAM sobrando (RAMMap, limpadores) |
 | Calor | `_note_temp`/`heat()`: só conta se a média de 5 min passar de 90 °C (CPU) ou 85 °C (GPU); `calor.json` |
+| Perguntar a uma IA | `relatorio.py` (`Api.travadas_report`): texto do momento + log do Windows em volta, sem nome do PC, IP e e-mail; só copia, não envia |
 | Histórico | `travadas.json` (200 registros, 14 dias) |
 
 O build leva `--add-data "presentmon;presentmon"` ([[Build e release]]). Tela: Saúde > Travadas ([[Saúde]]).

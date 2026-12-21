@@ -763,6 +763,10 @@ class Detector:
             events = [{k: e.get(k) for k in ("t", "game", "kind", "ms", "count", "cause", "detail")} for e in self._events]
         return {"running": self.running, "desktop": self.desktop, "frames": self.frames_on, "events": events[::-1]}
 
+    def find(self, t):
+        with self._lock:
+            return next((dict(e) for e in self._events if e.get("t") == t), None)
+
     def clear(self):
         with self._lock:
             self._events = []

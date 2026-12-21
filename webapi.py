@@ -24,6 +24,7 @@ import autopt
 import travadas
 import fila
 import limite
+import relatorio
 import winclose
 import betaswap
 import gamequiet
@@ -201,6 +202,11 @@ class Api:
         self._prefs["travadas_on"] = bool(on)
         settings.save(self._prefs)
         return self.travadas_state()
+
+    def travadas_report(self, t):
+        """Texto de um momento para a pessoa colar numa IA. Não envia nada."""
+        event = self._travadas.find(t)
+        return relatorio.build(event) if event else ""
 
     def travadas_clear(self):
         self._travadas.clear()

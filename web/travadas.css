@@ -40,3 +40,4 @@
 .tv-more .ico { width: 16px; height: 16px; color: var(--faint); transition: transform .2s; }
 .tv-ev[open] .tv-more .ico { transform: rotate(90deg); }
 .tv-detail { display: flex; flex-direction: column; gap: 4px; padding: 0 14px 12px 70px; }
+.tv-ai { width: 100%; box-sizing: border-box; background: var(--panel-2); color: var(--soft); border: 0; border-radius: 10px; padding: 10px; font: 12px/1.5 Consolas, monospace; resize: vertical; }
