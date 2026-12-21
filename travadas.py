@@ -565,9 +565,7 @@ class Detector:
     def report(self):
         with self._lock:
             events = [{k: e.get(k) for k in ("t", "game", "kind", "ms", "count", "cause", "detail")} for e in self._events]
-        top = collections.Counter(e["cause"] for e in events).most_common(5)
-        return {"running": self.running, "frames": self.frames_on, "events": events[::-1][:60], "total": len(events),
-                "top": [{"cause": c, "count": n} for c, n in top]}
+        return {"running": self.running, "frames": self.frames_on, "events": events[::-1]}
 
     def clear(self):
         with self._lock:
