@@ -1,6 +1,6 @@
 ---
 tags: [mapa, indice]
-atualizado: 2026-12-06
+atualizado: 2026-12-21
 versao: 1.4.9
 ---
 # Mapa do WebDark Otimizador
@@ -18,15 +18,18 @@ Mapa do código para agentes (e pessoas): diz **onde fica cada coisa** para alte
 - [[Eventos]]: todos os eventos Python → JS e a tela dona de cada um
 - [[Receitas]]: passo a passo para mudanças comuns
 - [[Build e release]]: gerar o .exe, versão, atualizador
-- [[Recomendações]]: dicas pelo seu uso (cartão no Início, aviso no canto, opt-in em Configurações)
-- [[Plano Início e algoritmo]]: redesenho combinado em 2026-12-21 (ainda não feito)
+- [[Recomendações]]: dicas pelo seu uso (aviso no canto, opt-in em Configurações; o Início usa na fila)
+- [[Plano Início e algoritmo]]: redesenho combinado em 2026-12-21 (fase 1 feita na branch claude/beta; algoritmo ainda não)
 - Modo game por dentro: [[gamemode.py]] (apps), [[gamequiet.py]] (serviços e apps fechados no jogo), [[gamepower.py]] (energia de jogo), [[selflean.py]] (o WebDark em repouso)
 - [[Legado]]: arquivos antigos (Tk) que **não** fazem parte do app
 
 ## Telas (menu lateral, em seções desde 2026-12-04)
+Desde 2026-12-21 o padrão é o **menu curto** (Início, Travadas, Configurações); "Menu completo", no pé, mostra o resto. Ver [[core.js]].
+
 | Seção | Menu (id) | Nota | Abas |
 |---|---|---|---|
 | | Início (`home`) | [[Início]] | (sem abas) |
+| | Travadas (`travadas`) | [[Saúde]] | (sem abas; só no menu curto) |
 | Otimização | FPS (`fps`) | [[Otimização]] | Ajustes, Verificação |
 | | Input Lag (`input`) | [[Otimização]] | (sem abas) |
 | | Sistema (`system`) | [[Otimização]] | Ajustes, Energia e clock |
@@ -37,7 +40,7 @@ Mapa do código para agentes (e pessoas): diz **onde fica cada coisa** para alte
 | Sistema | Limpeza (`space`) | [[Limpeza]] | Limpeza, Pastas, Arquivos grandes, Duplicados, Downloads antigos |
 | | Apps (`apps`) | [[Apps]] | Programas instalados, Sem uso, Bloatware, Inicialização |
 | | Privacidade (`privacy`) | [[Otimização]] | (sem abas) |
-| | Saúde (`protect`) | [[Saúde]] | Saúde, Temperatura, Processos, Travadas |
+| | Saúde (`protect`) | [[Saúde]] | Saúde, Temperatura, Processos, Travadas, Ao vivo e ficha |
 | | Dock (`dock`) | [[Dock]] | (sem abas) |
 | | Ajuda (`help`) | [[Ajuda]] | (sem abas) |
 | | Configurações (`settings`) | [[Configurações]] | (sem abas) |
@@ -45,7 +48,7 @@ Mapa do código para agentes (e pessoas): diz **onde fica cada coisa** para alte
 Decisões da UI nova e das fases: ver `PRODUCT.md` na raiz.
 
 ## Backend (Python)
-[[webapi.py]] · [[webapp.py]] · [[backend.py]] · [[thermal.py]] · [[netopt.py]] · [[mem.py]] · [[memwatch.py]] · [[svcopt.py]] · [[system.py]] · [[health.py]] · [[startup.py]] · [[boottime.py]] · [[bgcalm.py]] · [[cpu.py]] · [[tweaks.py]] · [[regtweaks.py]] · [[risk.py]] · [[updater.py]] · [[installer.py]] · [[gamecheck.py]] · [[hwcheck.py]] · [[winframe.py]] · [[gamemode.py]] · [[gamequiet.py]] · [[autopt.py]] · [[modelo.py]] · [[travadas.py]] · [[betaswap.py]] · [[dock.py]] · [[bugreport.py]] · [[usage.py]] · [[recs.py]] · [[lastuse.py]] · [[Utilitários]] (settings, cache, memtrim, single, tray, overlay, version)
+[[webapi.py]] · [[webapp.py]] · [[backend.py]] · [[thermal.py]] · [[netopt.py]] · [[mem.py]] · [[memwatch.py]] · [[svcopt.py]] · [[system.py]] · [[health.py]] · [[startup.py]] · [[boottime.py]] · [[bgcalm.py]] · [[cpu.py]] · [[tweaks.py]] · [[regtweaks.py]] · [[risk.py]] · [[updater.py]] · [[installer.py]] · [[gamecheck.py]] · [[hwcheck.py]] · [[winframe.py]] · [[gamemode.py]] · [[gamequiet.py]] · [[autopt.py]] · [[modelo.py]] · [[travadas.py]] · `fila.py` (fila do Início, ver [[Início]]) · [[betaswap.py]] · [[dock.py]] · [[bugreport.py]] · [[usage.py]] · [[recs.py]] · [[lastuse.py]] · [[Utilitários]] (settings, cache, memtrim, single, tray, overlay, version)
 
 ## Frontend (web/)
 [[core.js]] · [[search.js]] (pesquisa) · [[CSS]] · [[index.html]] · telas de ajustes em `web/pagestweaks.js` ([[Otimização]])

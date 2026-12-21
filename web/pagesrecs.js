@@ -1,7 +1,7 @@
-// Recomendações: opt-in e histórico em Configurações, cartão no Início e aviso pequeno no canto.
+// Recomendações: opt-in e histórico em Configurações, alternativas leves e aviso pequeno no canto (o Início mostra a fila).
 // Backend: usage.py (observa) e recs.py (dicas); Api usage_*, rec_*.
 
-// Aviso de privacidade antes de ligar a observação (Configurações e Início usam o mesmo).
+// Aviso de privacidade antes de ligar a observação.
 async function rcConsent() {
   return confirmBox({
     title: "Observar como você usa o PC?",
@@ -82,15 +82,10 @@ async function rcConsent() {
   };
 })();
 
-// ================================================================ cartão no Início
+// ================================================================ alternativas leves (tela Memória)
 (() => {
-  const H = { S: null, alts: new Set(), how: new Set(), arm: null, undo: null, timer: null, armT: null, undoT: null, busy: false };
   const BADGE = { oficial: "Oficial", aberto: "Código aberto, de terceiros", terceiros: "De terceiros" };
-  const mb = (n) => (n >= 1024 ? (n / 1024).toFixed(1).replace(".", ",") + " GB" : n + " MB");
-  const days = (n) => `${n} ${n === 1 ? "dia" : "dias"}`;
-
-  // também usado pela tela Memória (window.rcAltHtml), com o conjunto de "como funciona" abertos dela
-  function altHtml(r, howSet = H.how) {
+  function altHtml(r, howSet) {
     return `<div class="rc-alts">${r.alts.map((a, i) => {
       const third = a.badge !== "oficial", key = r.id + "#" + i, how = howSet.has(key);
       return `<div class="rc-alt"><div class="rc-alt-h"><b>${esc(a.name)}</b><span class="rc-b ${esc(a.badge)}">${esc(BADGE[a.badge] || a.badge)}</span></div>
@@ -103,142 +98,10 @@ async function rcConsent() {
   }
 
   window.rcAltHtml = altHtml;
-
-  function rowHtml(r) {
-    const can = new Set(r.actions);
-    const btns = [];
-    if (can.has("close") && r.running) btns.push(`<button class="btn sm" data-a="close">${H.arm === r.id ? "Fechar mesmo?" : "Fechar"}</button>`);
-    if (can.has("startup_off")) btns.push(`<button class="btn sm" data-a="startup_off">Tirar da inicialização</button>`);
-    if (can.has("thermal")) btns.push(`<button class="btn sm" data-a="thermal">Ver a temperatura</button>`);
-    if (r.alts.length) btns.push(`<button class="ghost sm" data-a="alt" aria-expanded="${H.alts.has(r.id)}">${H.alts.has(r.id) ? "Esconder alternativas" : r.alts.length > 1 ? "Ver alternativas" : "Ver alternativa"}</button>`);
-    btns.push(`<button class="ghost sm" data-a="dismiss">Dispensar</button>`);
-    if (r.kind !== "hot") btns.push(`<button class="link" data-a="never">Nunca sugerir</button>`);
-    const ram = r.kind === "startup" || r.kind === "hot" ? "" : `<span class="rc-ram">~${mb(r.ram_mb)}</span>`;
-    const tip = !r.alts.length && r.tip && r.kind !== "startup" ? `<div class="rc-tip">${esc(r.tip)}</div>` : "";
-    return `<div class="rc-row" data-id="${esc(r.id)}"><div class="rc-main"><div class="rc-t"><b>${esc(r.title)}</b>${ram}</div>
-      <div class="muted">${esc(r.text)}</div>${tip}</div><div class="rc-act">${btns.join("")}</div>${H.alts.has(r.id) && r.alts.length ? altHtml(r) : ""}</div>`;
-  }
-
-  // a dica do dock (beta): não vem do uso do PC, aparece enquanto ele não está instalado
-  function dockHtml(S) {
-    if (!S.dock) return "";
-    const adopt = S.dock.mode === "adopt";
-    const title = adopt ? "Você já usa a dock: deixe o WebDark cuidar dela" : "Dock e barra do topo estilo macOS";
-    const text = adopt
-      ? "O WebDark achou uma dock neste PC. Ele pode trocar pelo que vem junto, com os seus ajustes e apps fixados, e passar a ligar, desligar e mudar as opções na tela Dock. Ainda é beta."
-      : "A Lumina vem dentro do WebDark: uma dock com animações fluidas ao abrir e minimizar janelas e uma barra no alto com relógio, CPU e RAM. Ainda está em teste e só liga se você pedir.";
-    return `<div class="rc-row" data-dock="1"><div class="rc-main"><div class="rc-t"><b>${title}</b><span class="tag q">Beta</span></div>
-      <div class="muted">${text}</div></div>
-      <div class="rc-act"><button class="btn sm" data-a="dock_go">${adopt ? "Ver" : "Conhecer"}</button><button class="ghost sm" data-a="dock_dismiss">Dispensar</button>
-      <button class="link" data-a="dock_never">Nunca sugerir</button></div></div>`;
-  }
-
-  function paint() {
-    const body = $("#rc-body"), meta = $("#rc-meta");
-    if (!body) return;
-    const S = H.S;
-    if (!S) { body.innerHTML = '<div class="rc-empty"><span>Lendo…</span></div>'; meta.textContent = ""; return; }
-    if (S.on !== true) {
-      meta.textContent = "";
-      body.innerHTML = dockHtml(S) + `<div class="rc-empty"><span>Ligue a observação e o WebDark aprende como você usa o PC: sugere fechar o que pesa enquanto você joga e tirar da inicialização o que você quase não usa. Fica tudo neste PC.</span>
-        <button class="btn sm" data-a="enable">Ligar a observação</button></div>`;
-      return;
-    }
-    meta.textContent = S.ready ? `Observando há ${days(Math.floor(S.observed_days))}` : "Aprendendo";
-    const undo = H.undo ? `<div class="rc-undo"><span>${esc(H.undo.msg)}</span><button class="link" data-a="undo">Desfazer</button></div>` : "";
-    const learn = !S.ready ? `<div class="rc-empty"><span>Ainda estou aprendendo como você usa o PC. Para sugerir o que tirar da inicialização, faltam ${days(Math.max(1, S.days_left))} de observação.</span></div>` : "";
-    if (!S.recs.length) {
-      body.innerHTML = undo + dockHtml(S) + (S.ready ? '<div class="rc-empty"><span>Nada para melhorar agora. O WebDark continua de olho.</span></div>' : learn);
-      return;
-    }
-    body.innerHTML = undo + dockHtml(S) + S.recs.map(rowHtml).join("") + (S.ready ? "" : learn);
-  }
-
-  async function refresh() {
-    if (H.busy || document.hidden || !$("#rc-body")) return;
-    H.busy = true;
-    try {
-      const s = await api.rec_state();
-      if (!$("#rc-body")) return;
-      H.S = s;
-      // a dica já está na tela do Início: não precisa avisar de novo no canto
-      if (s.notify) api.rec_act(s.notify.id, "seen");
-      paint();
-    } catch (e) { /* a próxima volta tenta de novo */ }
-    finally { H.busy = false; }
-  }
-
-  async function onClick(e) {
-    const b = e.target.closest("[data-a]");
-    if (!b) return;
-    const a = b.dataset.a;
-    if (a === "enable") {
-      if (!await rcConsent()) return;
-      await api.usage_set(true);
-      toast("Observação ligada. As dicas aparecem depois de alguns dias de uso.");
-      return refresh();
-    }
-    if (a === "undo") {
-      const u = H.undo; H.undo = null;
-      if (u) { const r = await api.rec_act(u.id, "startup_on"); toast(r.msg || "Pronto."); }
-      return refresh();
-    }
-    if (a === "dock_go") return go("dock");
-    if (a === "dock_dismiss" || a === "dock_never") {
-      await api.rec_act("dock:lumina", a === "dock_dismiss" ? "dismiss" : "never");
-      toast(a === "dock_dismiss" ? "Dica escondida por 14 dias." : "A dica da dock não aparece mais. Dá para voltar em Configurações.");
-      return refresh();
-    }
-    const row = b.closest(".rc-row"), id = row && row.dataset.id, r = id && H.S && H.S.recs.find((x) => x.id === id);
-    if (!r) return;
-    if (a === "alt") { H.alts.has(id) ? H.alts.delete(id) : H.alts.add(id); return paint(); }
-    if (a === "thermal") return go("protect", "security");
-    if (a === "how") { const k = id + "#" + b.dataset.i; H.how.has(k) ? H.how.delete(k) : H.how.add(k); return paint(); }
-    if (a === "open") { if (!await api.rec_open_alt(r.exe, +b.dataset.i)) toast("Não consegui abrir o site."); return; }
-    if (a === "close") {
-      if (H.arm !== id) {                       // 1º clique pede confirmação ali mesmo; o 2º fecha
-        H.arm = id; clearTimeout(H.armT); H.armT = setTimeout(() => { H.arm = null; paint(); }, 5000);
-        return paint();
-      }
-      H.arm = null; clearTimeout(H.armT);
-    }
-    busy(1);
-    try {
-      const res = await api.rec_act(id, a);
-      if (a === "dismiss") toast("Dica escondida por 14 dias.");
-      else if (a === "never") toast(`${r.name} fica de fora das dicas. Dá para voltar em Configurações.`);
-      else if (!res.ok) toast(res.msg || "Não consegui.");
-      else if (a === "startup_off") { H.undo = { id, msg: res.msg }; clearTimeout(H.undoT); H.undoT = setTimeout(() => { H.undo = null; paint(); }, 25000); }
-      else toast(res.msg);
-    } finally { busy(-1); }
-    refresh();
-  }
-
-  const origMount = Pages.home.mount, origUnmount = Pages.home.unmount;
-  Pages.home.mount = function (el, tab) {
-    origMount.call(this, el, tab);
-    const live = $(".live4", el);
-    if (!live) return;
-    const sec = document.createElement("section");
-    sec.className = "panel rc";
-    sec.id = "rc-home";
-    sec.innerHTML = '<div class="ph"><b>Recomendações</b><span class="meta" id="rc-meta"></span></div><div id="rc-body"></div>';
-    live.parentNode.insertBefore(sec, live);
-    sec.onclick = onClick;
-    paint();
-    if (H.first) H.first();
-    H.first = later(refresh, SETTLE + 1800);               // lê processos e inicialização depois do resto da abertura (core.js: SETTLE, later)
-    clearInterval(H.timer);
-    H.timer = setInterval(refresh, 60000);
-  };
-  Pages.home.unmount = function () {
-    clearInterval(H.timer); if (H.first) { H.first(); H.first = null; }
-    return origUnmount ? origUnmount.apply(this, arguments) : undefined;
-  };
 })();
 
 // ================================================================ aviso pequeno no canto
-// Uma dica nova e relevante por dia, só com a janela à vista e fora do Início (lá o cartão já mostra).
+// Uma dica nova e relevante por dia, só com a janela à vista e fora do Início (lá a fila já mostra).
 (() => {
   let hideT = null;
   const pop = () => {

@@ -1,4 +1,4 @@
-// Telas: Início, Espaço > Arquivos grandes, Ajustes. As outras ficam em pages2.js e pages3.js.
+// Telas: Início, Saúde > Ao vivo, Espaço > Arquivos grandes, Ajustes. As outras ficam em pages2.js e pages3.js.
 const SpaceTabs = {};
 
 Pages._soon = (id) => ({
@@ -10,131 +10,163 @@ Pages._soon = (id) => ({
 });
 
 // ================================================================== INÍCIO
-// Nota 0-100 por área (quanto dos ajustes recomendados já está ligado), radar do perfil, "Otimizar tudo",
-// ações rápidas e quatro leituras ao vivo (CPU, memória, disco, ping). A nota usa o estado das telas de ajustes (TW).
+// Fila do que fazer + 4 cartões. A fila vem de Api.home_state() (fila.py, evento "home:state"); o passo dos ajustes
+// sem risco é montado aqui, com o estado das telas de ajustes (TW). Nada é feito sem uma confirmação.
 Pages.home = (() => {
-  const st = { sum: null, pct: 0, text: "", cleaning: false, loadedAt: 0, loading: false, opt: null, optRes: null, watching: false,
-    hist: { cpu: [], ram: [], disk: [], ping: [] }, lastIo: null, pinging: false };
-  const sparkMotion = new Map();
-  // área: id da tela de ajustes, nome, para onde o clique leva
-  const AREAS = [["fps", "FPS", ["fps", "fpsadj"]], ["input", "Input Lag", ["input"]], ["system", "Sistema", ["system", "sysadj"]],
-    ["mem", "Memória", ["mem", "memadj"]], ["net", "Rede", ["net", "netadj"]], ["storage", "Armazenamento", ["storage"]], ["privacy", "Privacidade", ["privacy"]]];
-  // Peso na nota: sem risco conta inteiro, risco médio conta metade, risco alto não conta (a nota nunca empurra você para ele).
-  const W = { "": 1, medio: 0.5, alto: 0 };
-
+  const st = { data: null, opt: null, optRes: null, cleaning: null, watching: false, timer: null, later: [], html: "" };
+  const AREAS = [["fps", "FPS"], ["input", "Input Lag"], ["system", "Sistema"], ["mem", "Memória"], ["net", "Rede"], ["storage", "Armazenamento"], ["privacy", "Privacidade"]];
+  const MAX = 5;
   const ready = () => TW.state.user !== null && TW.state.sys !== null;
-  function scores() {
-    return AREAS.map(([id, name, to]) => {
-      let w = 0, g = 0;
-      TW.items(id).filter((t) => t.available && !t.pref).forEach((t) => { const k = W[t.risk || ""] ?? 0; w += k; if (t.on) g += k; });
-      return { id, name, to, score: w ? Math.round((g / w) * 100) : null };
-    });
-  }
-  // o que o "Otimizar tudo" ligaria agora (mesma regra do Python: sem risco, existe no PC, desligado)
+  // o que o passo dos ajustes ligaria agora (mesma regra do Python: sem risco, existe no PC, desligado)
   const pending = () => AREAS.flatMap(([id]) => TW.items(id)).filter((t) => !t.risk && t.auto !== false && t.available && !t.on);
+  const plural = (n, one, many) => `${n} ${n === 1 ? one : many}`;
+  const mb = (n) => (n >= 1024 ? (n / 1024).toFixed(1).replace(".", ",") + " GB" : Math.round(n) + " MB");
 
-  // ---- radar: um eixo por área, anéis de 25 em 25
-  function radar(sc, scanning = false) {
-    const N = sc.length, cx = 150, cy = 128, R = 92;
-    const pt = (i, v) => { const a = -Math.PI / 2 + (i * 2 * Math.PI) / N; return [cx + Math.cos(a) * R * v, cy + Math.sin(a) * R * v]; };
-    const ring = (v) => sc.map((_, i) => pt(i, v).map((n) => n.toFixed(1)).join(",")).join(" ");
-    const weak = sc.filter((s) => s.score !== null).sort((a, b) => a.score - b.score)[0];
-    const poly = sc.map((s, i) => pt(i, Math.max(0.04, (s.score || 0) / 100)).map((n) => n.toFixed(1)).join(",")).join(" ");
-    const labels = sc.map((s, i) => {
-      const [x, y] = pt(i, 1.2), anchor = Math.abs(x - cx) < 6 ? "middle" : x > cx ? "start" : "end";
-      return `<text x="${x.toFixed(1)}" y="${(y + 4).toFixed(1)}" text-anchor="${anchor}" class="${s === weak ? "weak" : ""}">${esc(s.name)}</text>`;
-    }).join("");
-    const dots = sc.map((s, i) => { const [x, y] = pt(i, Math.max(0.04, (s.score || 0) / 100)); return `<circle cx="${x.toFixed(1)}" cy="${y.toFixed(1)}" r="${s === weak ? 4 : 2.5}" class="${s === weak ? "weak" : ""}"/>`; }).join("");
-    return `<svg viewBox="-56 0 412 256" ${scanning ? 'aria-hidden="true"' : 'role="img" aria-label="Nota por área"'}>
-      ${[0.25, 0.5, 0.75, 1].map((v) => `<polygon class="ring" points="${ring(v)}"/>`).join("")}
-      ${sc.map((_, i) => { const [x, y] = pt(i, 1); return `<line class="axis" x1="${cx}" y1="${cy}" x2="${x.toFixed(1)}" y2="${y.toFixed(1)}"/>`; }).join("")}
-      ${scanning ? "" : `<polygon class="area" points="${poly}"/>${dots}`}${labels}</svg>`;
+  // ---- a fila
+  function queue() {
+    const d = st.data;
+    if (!d) return [];
+    const list = d.steps.slice(), p = ready() ? pending() : [];
+    if (st.opt || (p.length && !d.snoozed.includes("tweaks"))) {
+      const boot = p.filter((t) => t.reboot).length;
+      const at = list.findIndex((s) => s.kind === "startup");
+      list.splice(at < 0 ? list.length : at, 0, { id: "tweaks", kind: "tweaks", btn: "Ligar",
+        title: st.opt ? "Ligando os ajustes sem risco" : `Ligar ${plural(p.length, "ajuste", "ajustes")} sem risco`,
+        text: `Deixam o Windows mais leve para jogos. Dá para desfazer cada um.${boot ? " Alguns valem depois de reiniciar." : ""}` });
+    }
+    return list;
+  }
+  const icon = (s) => s.id.startsWith("disk:") || s.id === "full" ? "storage"
+    : ({ stutter: "fps", hot: "speed", reboot: "refresh", boot: "bolt", close: "apps", clean: "space", tweaks: "settings", startup: "bolt" })[s.id] || "heart";
+  const progress = (s) => s.id === "clean" ? st.cleaning : s.id === "tweaks" && st.opt
+    ? { pct: st.opt.n ? (st.opt.i / st.opt.n) * 100 : 0, text: st.opt.i ? `${st.opt.i} de ${st.opt.n}: ${st.opt.name}` : st.opt.name } : null;
+
+  function stepHtml(s, i) {
+    const run = progress(s);
+    const tone = s.id.startsWith("disk:") ? "bad" : s.kind === "problem" || s.id === "full" ? "care" : "";
+    const fail = s.id === "tweaks" && st.optRes && st.optRes.failed.length
+      ? ` <button class="link" data-a="fail">${st.optRes.failed.length} não ${st.optRes.failed.length === 1 ? "deu" : "deram"} certo da última vez</button>` : "";
+    return `<div class="card hm-step ${i === 0 ? "first" : ""}" data-id="${esc(s.id)}">
+      <span class="hm-badge ${tone}">${ICON(icon(s))}<em>${i + 1}</em></span>
+      <div class="hm-t"><b>${esc(s.title)}</b><div class="muted">${esc(run ? run.text : s.text)}${fail}</div>
+        ${run ? `<div class="bar" role="progressbar" aria-valuenow="${Math.round(run.pct)}"><i style="width:${run.pct}%"></i></div>` : ""}</div>
+      <div class="hm-act">${s.btn ? `<button class="${i === 0 ? "btn" : "ghost"}" data-a="do" ${run || st.opt || st.cleaning ? "disabled" : ""}>${esc(s.btn)}</button>` : ""}
+        ${run ? "" : '<button class="link" data-a="later">Agora não</button>'}</div></div>`;
   }
 
-  function paintScore() {
-    const box = $("#h-score");
+  function queueHtml() {
+    const d = st.data, list = queue(), scanning = !d || d.scanning || !ready();
+    const hero = (cls, ic, title, text) => `<div class="card hm-empty"><span class="hm-badge ${cls}">${ICON(ic)}</span><div><b>${title}</b><div class="muted">${text}</div></div></div>`;
+    if (!list.length) {
+      if (scanning) return hero("", "refresh", "Olhando o PC…", "Vendo o que dá para melhorar. Leva alguns segundos.");
+      return hero("ok", "check", "Tudo certo", "Nada para fazer agora." + (d.snoozed.length ? " Os passos que você adiou voltam em alguns dias." : ""));
+    }
+    const rest = list.length - MAX;
+    return list.slice(0, MAX).map(stepHtml).join("")
+      + (rest > 0 ? `<div class="muted hm-more">E mais ${plural(rest, "coisa", "coisas")}, que ${rest === 1 ? "aparece" : "aparecem"} quando você resolver as de cima.</div>` : "")
+      + (scanning ? '<div class="muted hm-more">Ainda olhando o PC…</div>' : "");
+  }
+
+  function dockHtml() {
+    const dock = st.data && st.data.dock;
+    if (!dock) return "";
+    const adopt = dock.mode === "adopt";
+    return `<div class="card hm-promo"><div class="hm-t"><b>${adopt ? "Você já usa a dock: deixe o WebDark cuidar dela" : "Dock e barra do topo estilo macOS"} <span class="tag q">Beta</span></b>
+        <div class="muted">${adopt ? "O WebDark pode trocar pela que vem junto, com os seus ajustes, e passar a mudar as opções na tela Dock." : "A Lumina vem dentro do WebDark. Ainda está em teste e só liga se você pedir."}</div></div>
+      <div class="hm-act"><button class="ghost sm" data-a="dock">${adopt ? "Ver" : "Conhecer"}</button><button class="link" data-a="dock_later">Agora não</button><button class="link" data-a="dock_never">Nunca sugerir</button></div></div>`;
+  }
+
+  // ---- os 4 cartões
+  function cardsHtml() {
+    const c = st.data && st.data.cards;
+    const card = (to, label, level, value, sub) => `<button class="card hm-card ${level}" data-to="${to}"><span>${label}</span><b>${value}</b><small>${esc(sub || "")}</small></button>`;
+    if (!c) return ["Temperatura", "Disco do Windows", "Travadas", "Para ligar o PC"].map((l) => card("", l, "off", "…", "Lendo")).join("");
+    const t = c.temp, deg = (n) => Math.round(n) + " °C";
+    const temp = t.cpu !== null && t.cpu !== undefined ? [deg(t.cpu), "processador" + (t.gpu != null ? ` · placa de vídeo ${deg(t.gpu)}` : "")]
+      : t.gpu !== null && t.gpu !== undefined ? [deg(t.gpu), "placa de vídeo"] : ["–", "este PC não informa"];
+    return card("protect/security", "Temperatura", t.level, temp[0], temp[1])
+      + card("space/dirs", "Disco do Windows", c.disk.level, c.disk.free != null ? fmt(c.disk.free) + " livres" : "–", c.disk.note)
+      + card("protect/travadas", "Travadas", c.stutter.level, String(c.stutter.week), c.stutter.week === 1 ? "nesta semana" : "nos últimos 7 dias")
+      + card("apps/start", "Para ligar o PC", c.boot.level, c.boot.s != null ? Math.round(c.boot.s) + " s" : "–", c.boot.s != null ? "última vez que ligou" : c.boot.msg || "lendo");
+  }
+
+  function paint() {
+    const box = $("#hm-queue");
     if (!box) return;
-    const loading = !ready();
-    const scanRadar = $("#h-scan-radar"), result = $("#h-radar");
-    const revealing = !loading && result.hidden && !scanRadar.hidden;
-    $("#h-scan").hidden = !loading;
-    result.hidden = loading;
-    box.parentElement.hidden = loading;
-    $("#h-weak").hidden = loading;
-    if (loading) {
-      scanRadar.hidden = false;
-      for (const key of ["user", "sys"]) {
-        const status = $("#h-scan-" + key);
-        const done = TW.state[key] !== null;
-        const message = done ? "Concluída" : "Verificando";
-        status.parentElement.classList.toggle("done", done);
-        if (status.textContent !== message) status.textContent = message;
-      }
-      return;
+    const hint = window.INFO && window.INFO.menu_hint && !window.INFO.full_menu;
+    const html = [hint ? '<div class="card hm-promo"><div class="hm-t"><b>O menu agora é curto</b><div class="muted">As outras telas continuam aqui: use “Menu completo” no pé do menu.</div></div><div class="hm-act"><button class="ghost sm" data-a="hint">Entendi</button></div></div>' : "",
+      queueHtml(), dockHtml()].join("");
+    const cards = cardsHtml();
+    if (st.html !== html + cards || !box.firstChild) {           // só redesenha quando muda (não pisca nem perde o foco)
+      st.html = html + cards;
+      box.innerHTML = html;
+      $("#hm-cards").innerHTML = cards;
     }
-    if (revealing && !reducedMotion.matches) {
-      result.classList.add("reveal");
-      const fade = scanRadar.animate([{ opacity: 1 }, { opacity: 0 }], { duration: 380, easing: motionEase });
-      fade.onfinish = () => { scanRadar.hidden = true; result.classList.remove("reveal"); };
-    } else if (reducedMotion.matches || !scanRadar.getAnimations().length) scanRadar.hidden = true;
-    const sc = scores(), valid = sc.filter((s) => s.score !== null);
-    const total = valid.length ? Math.round(valid.reduce((a, s) => a + s.score, 0) / valid.length) : 0;
-    const weak = [...valid].sort((a, b) => a.score - b.score)[0];
-    box.textContent = total;
-    $("#h-weak").innerHTML = weak && weak.score < 100
-      ? `Ponto mais fraco: <button class="link" data-go="${weak.to.join("/")}">${esc(weak.name)}</button>, com ${weak.score}.`
-      : "Todos os ajustes recomendados estão ligados.";
-    $("#h-areas").innerHTML = sc.map((s) => `<button class="area-row ${s === weak && s.score < 100 ? "weak" : ""}" data-go="${s.to.join("/")}">
-      <span>${esc(s.name)}</span><div class="meter"><i style="width:${s.score || 0}%"></i></div><b>${s.score === null ? "–" : s.score}</b></button>`).join("");
-    const chart = radar(sc);
-    if (result.dataset.chart !== chart) {
-      result.dataset.chart = chart;
-      result.innerHTML = chart;
-    }
-    paintOpt();
   }
 
-  // ---- Otimizar tudo
-  function paintProgress(bar, value) {
-    const pct = Math.max(0, Math.min(100, value));
-    $("i", bar).style.width = pct + "%";
-    bar.setAttribute("aria-valuenow", Math.round(pct));
+  async function load(again = "") {
+    st.data = await api.home_state(true, again);
+    paint();
   }
-  function paintOpt() {
-    const btn = $("#h-opt");
-    if (!btn) return;
-    const txt = $("#h-opt-txt"), bar = $("#h-opt-bar");
-    if (st.opt) {
-      btn.disabled = true; btn.textContent = "Otimizando…";
-      bar.hidden = false;
-      paintProgress(bar, st.opt.n ? (st.opt.i / st.opt.n) * 100 : 0);
-      txt.textContent = st.opt.i ? `${st.opt.i} de ${st.opt.n}: ${st.opt.name}` : st.opt.name;
-      return;
-    }
-    bar.hidden = true;
-    btn.textContent = "Otimizar tudo";
-    if (!ready()) { btn.disabled = true; txt.textContent = ""; return; }
-    const p = pending(), admin = isAdminNow(), mine = p.filter((t) => t.kind === "user");
-    btn.disabled = !p.length;
-    if (st.optRes) {
-      const r = st.optRes;
-      txt.innerHTML = `Pronto: ${r.applied.length} ${r.applied.length === 1 ? "ajuste ligado" : "ajustes ligados"}.${r.reboot ? " Reinicie o PC para alguns valerem." : ""}`
-        + (r.failed.length ? ` <button class="link" id="h-fail">${r.failed.length} não ${r.failed.length === 1 ? "deu" : "deram"} certo</button>` : "");
-      const f = $("#h-fail");
-      if (f) f.onclick = () => confirmBox({ title: "O que não deu certo", ok: "Fechar", cancel: "Voltar",
-        bodyHtml: r.failed.map((x) => `<p><b class="h">${esc(x.name)}</b>${esc(x.msg || "Sem detalhe.")}</p>`).join("") });
-      return;
-    }
-    txt.textContent = !p.length ? "Tudo o que não tem risco já está ligado."
-      : admin || mine.length === p.length ? `Liga ${p.length} ${p.length === 1 ? "ajuste" : "ajustes"} sem risco. Risco médio e alto ficam de fora.`
-      : `Liga ${p.length} ajustes sem risco (${p.length - mine.length} precisam de administrador).`;
-  }
+  const drop = (id) => { if (st.data) st.data.steps = st.data.steps.filter((s) => s.id !== id); };
 
+  // ---- cada passo mostra o que vai fazer e só age depois do "sim"
+  const PICK = {
+    close: { title: "Fechar programas", ok: "Fechar", warn: "O que não foi salvo neles se perde. Os que estão sem marca podem ter janela aberta: marque só o que pode fechar.",
+      gain: (l) => `Libera cerca de ${mb(l.reduce((a, x) => a + x.ram_mb, 0))} de memória.`, side: (x) => mb(x.ram_mb) },
+    clean: { title: "Limpar o disco", ok: "Limpar", warn: "Documentos, fotos e senhas não são tocados. O que sai daqui não volta.",
+      gain: (l) => `Libera ${fmt(l.reduce((a, x) => a + x.size, 0))}.`, side: (x) => fmt(x.size) },
+    startup: { title: "Tirar da inicialização", ok: "Tirar", warn: "Eles continuam instalados. Dá para religar no menu completo, em Apps, Inicialização.",
+      gain: (l) => `${plural(l.length, "programa deixa", "programas deixam")} de abrir junto com o PC.`, side: () => "" },
+  };
+  async function pick(s) {
+    const cfg = PICK[s.kind];
+    const rows = s.items.map((x, i) => `<div class="hm-row"><label><input type="checkbox" data-i="${i}" ${x.checked ? "checked" : ""}><span>${esc(x.name)}${x.note ? `<small>${esc(x.note)}</small>` : ""}</span></label>
+      <em>${cfg.side(x)}</em>${s.kind === "close" ? `<button class="link" data-never="${esc(x.exe)}">Nunca sugerir</button>` : ""}</div>`).join("");
+    const answer = confirmBox({ title: cfg.title, ok: cfg.ok, bodyHtml: `<div class="hm-list">${rows}</div><p class="hm-gain" id="hm-gain"></p><p class="muted">${cfg.warn}</p>` });
+    const m = $("#modal"), checked = () => $$("input[data-i]:checked", m).map((i) => s.items[+i.dataset.i]);
+    const sum = () => { const l = checked(); $("#hm-gain").textContent = l.length ? cfg.gain(l) : "Nada marcado."; $('[data-r="1"]', m).disabled = !l.length; };
+    m.onchange = sum;
+    $$("[data-never]", m).forEach((b) => (b.onclick = async () => {
+      await api.rec_act("heavy:" + b.dataset.never, "never");
+      const row = b.closest(".hm-row");
+      $("input", row).checked = false; row.remove(); sum(); load("close");
+    }));
+    sum();
+    const yes = await answer;
+    m.onchange = null;
+    if (!yes) return;
+    const list = checked();
+    if (s.kind === "clean") {
+      st.cleaning = { pct: 0, text: "Começando…" }; busy(1); paint();
+      return api.quick_clean(list.map((x) => x.key));
+    }
+    busy(1);
+    try {
+      const r = s.kind === "close" ? await api.home_close(list.map((x) => x.exe)) : await api.home_startup(list.map((x) => x.key));
+      toast(r.msg);
+      if (r.ok) drop(s.id);
+    } finally { busy(-1); }
+    paint();
+    load(s.kind);
+  }
+  on("home:state", (d) => { st.data = d; paint(); });
+  on("clean:step", (d) => { st.cleaning = { pct: (d.i / d.n) * 100, text: `Limpando: ${d.name}` }; paint(); });
+  on("clean:done", (d) => {
+    st.cleaning = null; busy(-1);
+    toast(d.error ? "A limpeza parou no meio. Tente de novo." : `${fmt(d.freed)} liberados.`);
+    if (!d.error) drop("clean");
+    paint();
+    load("junk");
+    api.info().then((i) => (window.INFO = i));
+  });
+
+  // ---- ajustes sem risco
   async function optimize() {
     const p = pending(), admin = isAdminNow(), mine = p.filter((t) => t.kind === "user");
     let list = p;
     if (!admin && mine.length < p.length) {
-      const c = await choiceBox({ title: "Otimizar tudo", body: `${p.length - mine.length} dos ${p.length} ajustes sem risco mexem no sistema e precisam de administrador.`,
+      const c = await choiceBox({ title: "Ligar os ajustes sem risco", body: `${p.length - mine.length} dos ${p.length} ajustes mexem no sistema e precisam de administrador.`,
         options: [{ id: "admin", label: "Reabrir como administrador", hint: `Recomendado: liga todos os ${p.length}.`, primary: true }]
           .concat(mine.length ? [{ id: "user", label: `Ligar só ${mine.length === 1 ? "o 1" : "os " + mine.length} do seu usuário`, hint: "Não precisam de administrador." }] : []) });
       if (!c) return;
@@ -143,62 +175,79 @@ Pages.home = (() => {
     }
     const by = AREAS.map(([id, name]) => [name, list.filter((t) => t.screen === id).length]).filter(([, n]) => n);
     const boot = list.filter((t) => t.reboot).length, sys = list.some((t) => t.kind === "sys");
-    const body = `<p>Vou ligar <b>${list.length} ${list.length === 1 ? "ajuste" : "ajustes"} sem risco</b>, um por um:</p>
+    const body = `<p>Vou ligar <b>${plural(list.length, "ajuste", "ajustes")} sem risco</b>, um por um:</p>
       <p>${by.map(([n, k]) => `${esc(n)} ${k}`).join(" · ")}</p>
       <p>Ajustes de risco médio ou alto não entram.${sys ? " Antes, crio um ponto de restauração." : ""}${boot ? ` ${boot} ${boot === 1 ? "pede" : "pedem"} reiniciar o PC.` : ""}
       Dá para desfazer cada um no botão dele, na tela de cada ajuste.</p>`.replace(/\s*\n\s*/g, " ");
-    if (!await confirmBox({ title: "Otimizar tudo", bodyHtml: body, ok: "Otimizar" })) return;
-    st.optRes = null; st.opt = { i: 0, n: list.length, name: "Começando…" }; busy(1); paintOpt();
-    if (!await api.optimize_all()) { st.opt = null; busy(-1); toast("Já tem uma otimização rodando."); paintOpt(); }
+    if (!await confirmBox({ title: "Ligar os ajustes sem risco", bodyHtml: body, ok: "Ligar" })) return;
+    st.optRes = null; st.opt = { i: 0, n: list.length, name: "Começando…" }; busy(1); paint();
+    if (!await api.optimize_all()) { st.opt = null; busy(-1); toast("Já tem uma otimização rodando."); paint(); }
   }
-  on("opt:progress", (d) => { st.opt = d; paintOpt(); });
+  on("opt:progress", (d) => { st.opt = d; paint(); });
   on("opt:done", (d) => {
     st.opt = null; st.optRes = d; busy(-1);
-    toast(`${d.applied.length} ${d.applied.length === 1 ? "ajuste ligado" : "ajustes ligados"}.${d.note ? " " + d.note : ""}`);
+    toast(`${plural(d.applied.length, "ajuste ligado", "ajustes ligados")}.${d.reboot ? " Reinicie o PC para alguns valerem." : ""}${d.note ? " " + d.note : ""}`);
     TW.load(true);
-    paintOpt();
+    paint();
   });
 
-  // ---- ações rápidas e faxina
-  function paintQuick() {
-    const s = st.sum || {};
-    const c = $("#q-clean");
-    if (!c) return;
-    c.textContent = st.cleaning || st.text ? st.text
-      : s.junk !== undefined ? `Temporários, cache e lixeira. Dá para limpar ${fmt(s.junk)}.` : "Temporários, cache e lixeira. Medindo…";
-    $("#q-start").textContent = s.startup !== undefined ? `${s.startup} ${s.startup === 1 ? "programa abre" : "programas abrem"} junto com o PC.` : "Lendo…";
-    $("#go").disabled = st.cleaning;
-    $("#q-bar").hidden = !st.cleaning;
-    paintProgress($("#q-bar"), st.pct);
-  }
-  function load() {
-    if (st.loading) return;
-    st.loading = true;
-    api.summary();
-  }
-  on("summary", (d) => {
-    st.sum = { ...(st.sum || {}), ...d };
-    if (d.done) { st.loading = false; st.loadedAt = Date.now(); }
-    paintQuick();
-  });
-  on("clean:step", (d) => { st.pct = Math.round((d.i / d.n) * 100); st.text = `Limpando: ${d.name} (${st.pct}%)`; paintQuick(); });
-  on("clean:done", (d) => {
-    st.cleaning = false; st.pct = 100; busy(-1);
-    st.text = d.error ? "A faxina parou no meio. Tente de novo." : `Pronto: ${fmt(d.freed)} liberados.`;
-    if (!d.error) toast(fmt(d.freed) + " liberados");
-    st.loadedAt = 0;
-    paintQuick();
-    load();
-    api.info().then((i) => (window.INFO = i));
-  });
-  async function quickClean() {
-    const ok = await confirmBox({ title: "Faxina rápida", ok: "Limpar agora",
-      body: "Vou limpar arquivos temporários, cache dos navegadores, lixeira e restos de atualização.\n\nFeche os navegadores antes para limpar mais. Seus documentos, fotos e senhas não são tocados." });
-    if (!ok) return;
-    st.cleaning = true; st.pct = 0; st.text = "Começando…"; busy(1); paintQuick();
-    api.quick_clean();
+  async function onClick(e) {
+    const to = e.target.closest("[data-to]");
+    if (to) { if (to.dataset.to) go(...to.dataset.to.split("/")); return; }
+    const b = e.target.closest("[data-a]");
+    if (!b) return;
+    const a = b.dataset.a;
+    if (a === "hint") { window.INFO.menu_hint = false; api.ui_hint_seen(); return paint(); }
+    if (a === "dock") return go("dock");
+    if (a === "dock_later" || a === "dock_never") {
+      await api.rec_act("dock:lumina", a === "dock_later" ? "dismiss" : "never");
+      st.data.dock = null;
+      return paint();
+    }
+    const row = b.closest("[data-id]"), s = row && queue().find((x) => x.id === row.dataset.id);
+    if (!s) return;
+    if (a === "later") {
+      drop(s.id);
+      if (s.id === "tweaks") st.data.snoozed = st.data.snoozed.concat("tweaks");
+      paint();
+      st.data = await api.home_snooze(s.id);
+      return paint();
+    }
+    if (a === "fail") return confirmBox({ title: "O que não deu certo", ok: "Fechar", cancel: "Voltar",
+      bodyHtml: st.optRes.failed.map((x) => `<p><b class="h">${esc(x.name)}</b>${esc(x.msg || "Sem detalhe.")}</p>`).join("") });
+    if (s.go) return go(...s.go);
+    if (s.id === "tweaks") return optimize();
+    pick(s);
   }
 
+  return {
+    mount(el) {
+      el.innerHTML = `
+        <div><h1>Início</h1><div class="muted">O que fazer agora para o PC ficar melhor, do mais importante para o menos.</div></div>
+        <div class="scroll hm"><div id="hm-cards" class="hm-cards"></div><div id="hm-queue" class="hm-queue"></div></div>`;
+      el.onclick = onClick;
+      st.html = "";
+      if (!st.watching) { st.watching = true; TW.watch(paint); }
+      paint();
+      // o que já foi lido aparece na hora; a leitura pesada espera a entrada da tela acabar
+      api.home_state(false).then((d) => { st.data = st.data && !st.data.scanning ? st.data : d; paint(); });
+      st.later = [later(() => load(), SETTLE + 600)];
+      st.timer = setInterval(() => { if (!document.hidden && !st.opt && !st.cleaning) load(); }, 30000);
+    },
+    show() { st.later.push(later(() => { if (!st.opt) TW.load(); }, SETTLE)); },
+    unmount() {
+      clearInterval(st.timer);
+      st.later.forEach((cancel) => cancel()); st.later = [];
+    },
+    info() { paint(); },
+  };
+})();
+
+// ================================================================== SAÚDE > AO VIVO
+// CPU, memória, disco e ping agora, e a ficha técnica do PC.
+Pages.live = (() => {
+  const st = { hist: { cpu: [], ram: [], disk: [], ping: [] }, lastIo: null, pinging: false, specs: null, later: [] };
+  const sparkMotion = new Map();
   // ---- ao vivo
   const SPARK_SIZE = 30;
   const sparkMax = (key, values) => key === "cpu" || key === "ram" ? 100 : Math.max(1, ...values);
@@ -272,93 +321,27 @@ Pages.home = (() => {
 
   const lv = (id, label, sub) => `<div class="card lv"><div class="k">${label}</div><b id="l-${id}">…</b><div class="s" id="l-${id}-s">${sub}</div>
     <svg class="spark" id="s-${id}" viewBox="0 0 100 30" preserveAspectRatio="none" aria-hidden="true"><polyline/></svg></div>`;
-  const qa = (q, title, subId, sub) => `<button class="qa-row" data-q="${q}" ${q === "clean" ? 'id="go"' : ""}><div><b>${title}</b><div class="muted" ${subId ? `id="${subId}"` : ""}>${sub}</div>
-    ${q === "clean" ? '<div class="bar" id="q-bar" role="progressbar" aria-label="Faxina rápida" hidden><i></i></div>' : ""}</div>${ICON("chev")}</button>`;
 
   return {
     mount(el) {
-      el.innerHTML = `
-        <div><h1>Início</h1><div class="muted">Como o seu PC está para jogos agora, e o que dá para melhorar sem risco.</div></div>
-        <div class="scroll">
-          <div class="home">
-            <section class="panel score">
-              <div class="sc-main">
-                <div class="sc-k">Nota de otimização</div>
-                <div class="sc-scan" id="h-scan">
-                  <strong>Verificando o PC</strong>
-                  <ul class="sc-checks" aria-live="polite">
-                    <li><span>Preferências do usuário</span><span id="h-scan-user"></span></li>
-                    <li><span>Ajustes do Windows</span><span id="h-scan-sys"></span></li>
-                  </ul>
-                </div>
-                <div class="sc-n" hidden><strong id="h-score"></strong><span>de 100</span></div>
-                <div class="sc-why" id="h-weak" hidden></div>
-                <div class="sc-act"><button class="btn" id="h-opt" disabled>Otimizar tudo</button><div class="muted" id="h-opt-txt"></div></div>
-                <div class="bar" id="h-opt-bar" role="progressbar" aria-label="Otimização" hidden><i></i></div>
-              </div>
-              <div class="sc-radar" id="h-radar" hidden></div>
-              <div class="sc-radar sc-scan-radar" id="h-scan-radar" aria-hidden="true" ${ready() ? "hidden" : ""}>
-                ${radar(AREAS.map(([id, name, to]) => ({ id, name, to, score: null })), true)}
-                <div class="sc-scan-circle">
-                  <div class="sc-scan-beam"></div>
-                  <i></i><i></i><i></i>
-                </div>
-              </div>
-              <div class="areas" id="h-areas"></div>
-              <div class="sc-foot">A nota é quanto dos ajustes recomendados de cada área já está ligado. Risco médio conta metade; risco alto não conta.</div>
-            </section>
-            <section class="panel quick">
-              <div class="ph"><b>Ações rápidas</b></div>
-              ${qa("clean", "Faxina rápida", "q-clean", "")}
-              ${qa("start", "O que abre com o Windows", "q-start", "Lendo…")}
-              ${qa("dns", "Achar o DNS mais rápido", "", "Testa servidores conhecidos e mostra o melhor para você.")}
-              ${qa("game", "Verificar os jogos", "", "Confere o que tira FPS nos jogos instalados.")}
-            </section>
-          </div>
-          <div class="live4">
-            ${lv("cpu", "Processador", "Uso agora")}
-            ${lv("ram", "Memória", "")}
-            ${lv("disk", "Disco do sistema", "")}
-            ${lv("ping", "Ping", "Medindo…")}
-          </div>
-          <h2>Ficha técnica</h2>
-          <div class="specs" id="specs"><div class="muted">Lendo as especificações… (leva alguns segundos)</div></div>
-        </div>`;
-      const goTo = (s) => { const [p, t] = s.split("/"); go(p, t); };
-      el.onclick = (e) => {
-        const g = e.target.closest("[data-go]");
-        if (g) return goTo(g.dataset.go);
-        const q = e.target.closest("[data-q]");
-        if (!q) return;
-        if (q.dataset.q === "clean") return !st.cleaning && quickClean();
-        goTo({ start: "apps/start", dns: "net/net", game: Pages.game ? "fps/game" : "fps/fpsadj" }[q.dataset.q]);
-      };
-      $("#h-opt").onclick = optimize;
-      if (!st.watching) { st.watching = true; TW.watch(paintScore); }
-      paintScore(); paintQuick();
+      el.innerHTML = head("Ao vivo", "Como o PC está agora e o que tem dentro dele.") + `<div class="scroll">
+        <div class="live4">${lv("cpu", "Processador", "Uso agora")}${lv("ram", "Memória", "")}${lv("disk", "Disco do sistema", "")}${lv("ping", "Ping", "Medindo…")}</div>
+        <h2>Ficha técnica</h2>
+        <div class="specs" id="specs"><div class="muted">Lendo as especificações… (leva alguns segundos)</div></div></div>`;
       for (const [key, values] of Object.entries(st.hist)) drawSpark($(`#s-${key} polyline`), values, sparkMax(key, values));
-      // Abertura em escada: só o barato (CPU/memória) sai na hora. O resto espera a entrada da tela acabar e vai um por vez
-      // (nota do PC, depois ping e faxina, por último a ficha técnica), para o Python não puxar tudo junto no 1º desenho.
-      pullLive();
-      st.timer = setInterval(pullLive, 2000);
-      st.later = [
-        later(() => { pullPing(); st.ptimer = setInterval(pullPing, 4000); }, SETTLE + 700),
-      ];
-      if (st.specs) paintSpecs(); else st.later.push(later(() => api.specs(), SETTLE + 2200));
     },
     show() {
-      st.later.push(
-        later(() => { if (!st.opt) TW.load(); }, SETTLE),
-        later(() => { if (Date.now() - st.loadedAt > 60000) load(); }, SETTLE + 1300),
-      );
+      pullLive();
+      st.timer = setInterval(pullLive, 2000);
+      st.later = [later(() => { pullPing(); st.ptimer = setInterval(pullPing, 4000); }, SETTLE + 700)];
+      if (st.specs) paintSpecs(); else st.later.push(later(() => api.specs(), SETTLE + 1200));
     },
     unmount() {
       clearInterval(st.timer); clearInterval(st.ptimer);
-      (st.later || []).forEach((cancel) => cancel()); st.later = [];
+      st.later.forEach((cancel) => cancel()); st.later = [];
       for (const cancel of sparkMotion.values()) cancel();
       sparkMotion.clear();
     },
-    info() { paintOpt(); },
   };
 })();
 

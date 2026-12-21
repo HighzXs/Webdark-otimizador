@@ -12,7 +12,7 @@ webapp.py  ──cria janela──►  web/index.html  (core.js + pages*.js)
 webapi.py: class Api  ◄───────────┘
     │  _emit("evento", dados) ──► window.__emit ──► on("evento", fn) no JS
     ▼
-módulos: backend, thermal, netopt, mem, svcopt, system, health, startup, cpu, tweaks, risk, updater
+módulos: backend, thermal, netopt, mem, svcopt, system, health, startup, cpu, tweaks, risk, updater, fila
 ```
 
 ## Regras que importam
@@ -29,7 +29,7 @@ módulos: backend, thermal, netopt, mem, svcopt, system, health, startup, cpu, t
 ## Dados no disco (%APPDATA%\FaxinaVarzea\)
 | Arquivo | Quem usa | Conteúdo |
 |---|---|---|
-| `preferences.json` | settings.py ([[Utilitários]]) | tema, ajuda, segundo plano, minutos, `mem_free_auto` (liberar memória sozinho) |
+| `preferences.json` | settings.py ([[Utilitários]]) | tema, ajuda, segundo plano, minutos, `mem_free_auto` (liberar memória sozinho), `full_menu` (menu completo), `menu_hint_seen`, `home_snooze` (passos adiados) |
 | `settings.json` | [[thermal.py]] | config do vigia de temperatura / curva |
 | `history.json` | [[backend.py]] | histórico do quanto foi limpo |
 | `services.json` | [[svcopt.py]] | como cada serviço estava antes de desligar |

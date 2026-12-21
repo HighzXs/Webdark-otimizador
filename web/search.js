@@ -4,7 +4,8 @@
 (() => {
   // [título, tela, aba, onde rolar ("#id" ou começo do texto de um título), outras palavras]
   const LUGARES = [
-    ["Início e nota do PC", "home", "", "", "resumo pontuacao otimizar tudo painel"],
+    ["Início: o que fazer agora", "home", "", "", "resumo otimizar tudo painel melhorar recomendacoes"],
+    ["Ao vivo e ficha técnica", "protect", "live", "", "processador memoria disco ping agora especificacoes grafico"],
     ["Ajustes de FPS", "fps", "fpsadj", "", "jogo travando engasgo desempenho placa de video"],
     ["Verificar os jogos instalados", "fps", "game", "", "compatibilidade requisitos roda"],
     ["Input Lag: mouse e teclado", "input", "", "", "atraso mira clique"],

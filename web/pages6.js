@@ -41,4 +41,5 @@ Pages.protect = makeGroup("Saúde", "Veja se o PC está bem, vigie a temperatura
   ["security", "Temperatura", Pages.security],
   ["proc", "Processos", Pages.proc],
   ["travadas", "Travadas", Pages.travadas],
+  ["live", "Ao vivo e ficha", Pages.live],
 ]);

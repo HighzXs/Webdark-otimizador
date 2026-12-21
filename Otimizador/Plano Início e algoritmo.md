@@ -4,7 +4,7 @@ atualizado: 2026-12-21
 ---
 # Plano: Início novo, modo simples e algoritmo
 
-Combinado com o dono em 2026-12-21. Nada disto está implementado ainda.
+Combinado com o dono em 2026-12-21. Fase 1 feita na branch claude/beta (2026-12-21); o dono ainda vai testar. Fase 2 não começou.
 
 **Por quê:** há tantas opções que ele não sabe para onde ir para otimizar o PC. O app precisa dizer o que fazer primeiro.
 

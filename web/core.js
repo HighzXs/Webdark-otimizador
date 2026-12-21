@@ -48,7 +48,7 @@ window.__emit = (event, payload) => (handlers[event] || []).slice().forEach((fn)
 // "current" é a tela (ou aba) aberta agora.
 // Dono pode ser uma lista quando duas telas usam o mesmo prefixo. "sys" não tem dono: as telas de ajustes conferem se estão abertas.
 const OWNER = { bloat: "bloat", progs: "progs", start: "start", proc: "proc", scan: "files", dirs: "dirs", dups: "dups", dl: "dl",
-  idle: "idleapps", cl: "clean", clean: "home", summary: "home", health: "health", perf: ["power", "storage"], sec: "security", net: "net", mem: "mem", game: "game" };
+  idle: "idleapps", cl: "clean", summary: "home", home: "home", health: "health", perf: ["power", "storage"], sec: "security", net: "net", mem: "mem", game: "game" };
 let current = null, curPage = null, INTAB = false, SETTLE = 350;
 const on = (event, fn) => {
   const owner = OWNER[event.split(":")[0]] || (event === "summary" ? "home" : null);
@@ -213,6 +213,7 @@ const Pages = {};
 const ICON = (() => {
   const P = {
     chev: '<path d="m9 6 6 6-6 6"/>',
+    check: '<path d="m5 12.5 4.5 4.5L19 7"/>',
     home: '<path d="M3 10.5 12 3l9 7.5"/><path d="M5 9.5V21h14V9.5"/><path d="M10 21v-6h4v6"/>',
     space: '<path d="M4 7h16"/><path d="M9 7V4h6v3"/><path d="M6 7l1 13h10l1-13"/><path d="M10 11v6M14 11v6"/>',
     apps: '<rect x="4" y="4" width="7" height="7" rx="1.5"/><rect x="13" y="4" width="7" height="7" rx="1.5"/><rect x="4" y="13" width="7" height="7" rx="1.5"/><rect x="13" y="13" width="7" height="7" rx="1.5"/>',
@@ -249,6 +250,7 @@ const ICON = (() => {
 // Menu: [id, rótulo, ícone]. Texto solto = título de seção; "-" = fio antes dos itens do fim.
 const NAV = [
   ["home", "Início"],
+  ["travadas", "Travadas", "protect"],        // só no menu simples; no completo é uma aba de Saúde
   "Otimização",
   ["fps", "FPS"], ["input", "Input Lag"], ["gamemode", "Modo game", "game"], ["system", "Sistema"], ["mem", "Memória"], ["net", "Rede"], ["storage", "Armazenamento"], ["bios", "BIOS"],
   "Sistema",
@@ -257,7 +259,11 @@ const NAV = [
   ["help", "Ajuda"], ["settings", "Configurações"],
 ];
 const NAV_ITEMS = NAV.filter((n) => Array.isArray(n));
+// Menu simples (o padrão): só o essencial. O botão no pé do menu mostra o completo; a escolha fica em preferences.json.
+const SIMPLE = ["home", "travadas", "settings"];
+let fullMenu = false;
 function go(id, tab) {
+  if (!fullMenu && id === "protect" && tab === "travadas") { id = "travadas"; tab = undefined; }
   const prev = curPage && Pages[curPage];
   if (prev && prev.unmount) prev.unmount();
   const page = Pages[id] || Pages._soon(id);
@@ -451,20 +457,39 @@ function frameSetup() {
   setInterval(() => { if (!done && !document.hidden && performance.now() - last > 60000) { done = true; api.shrink_self(); } }, 15000);
 })();
 
+// o que vem depois do "-" (Ajuda, Configurações) fica preso no pé do menu (#navfix): nunca some quando a janela é baixa
+function drawNav() {
+  const items = fullMenu ? NAV.filter((n) => n[0] !== "travadas") : NAV.filter((n) => n === "-" || (Array.isArray(n) && SIMPLE.includes(n[0])));
+  const cut = items.indexOf("-");
+  const navHtml = (list) => list.map((n) => typeof n === "string" ? `<div class="navsec"><span class="lbl">${n}</span></div>` :
+    `<button data-id="${n[0]}" aria-label="${n[1]}" class="${n[0] === curPage ? "on" : ""}">${ICON(n[2] || n[0])}<span class="lbl">${n[1]}</span>${Pages[n[0]] ? "" : '<span class="soon lbl">em breve</span>'}</button>`).join("");
+  $("#nav").innerHTML = navHtml(cut < 0 ? items : items.slice(0, cut));
+  $("#navfix").innerHTML = cut < 0 ? "" : navHtml(items.slice(cut + 1));
+  const b = $("#menumode"), label = fullMenu ? "Menu simples" : "Menu completo";
+  b.title = label;
+  b.innerHTML = ICON("apps") + `<span class="lbl">${label}</span>`;
+}
+
+function menuMode(full) {
+  fullMenu = full;
+  if (window.INFO) Object.assign(window.INFO, { full_menu: full, menu_hint: false });
+  api.ui_set(full);
+  drawNav();
+  if (full && curPage === "travadas") go("protect", "travadas");
+  else if (curPage === "home") Pages.home.info();
+}
+
 async function boot() {
   $("#app").classList.add("app-launch");
-  // o que vem depois do "-" (Ajuda, Configurações) fica preso no pé do menu (#navfix): nunca some quando a janela é baixa
-  const cut = NAV.indexOf("-");
-  const navHtml = (list) => list.map((n) => typeof n === "string" ? `<div class="navsec"><span class="lbl">${n}</span></div>` :
-    `<button data-id="${n[0]}" aria-label="${n[1]}">${ICON(n[2] || n[0])}<span class="lbl">${n[1]}</span>${Pages[n[0]] ? "" : '<span class="soon lbl">em breve</span>'}</button>`).join("");
-  $("#nav").innerHTML = navHtml(cut < 0 ? NAV : NAV.slice(0, cut));
-  $("#navfix").innerHTML = cut < 0 ? "" : navHtml(NAV.slice(cut + 1));
+  drawNav();
+  $("#menumode").onclick = () => menuMode(!fullMenu);
   for (const n of ["#nav", "#navfix"]) $(n).onclick = (e) => { const b = e.target.closest("button"); if (b) go(b.dataset.id); };
   dockSetup();
   frameSetup();
   go("home");
   const info = await api.info();
   window.INFO = info;
+  if (info.full_menu) { fullMenu = true; drawNav(); }
   applyTheme(info.theme || {});
   $("#ver").textContent = "v" + info.version;
   const pc = $("#pcname");

@@ -16,7 +16,7 @@ Scripts em ordem (importa!): `core.js` → `wait.js` (tela de espera `workWait`,
 
 | Arquivo | Telas |
 |---|---|
-| pages.js | [[Início]], Arquivos grandes, [[Configurações]] |
+| pages.js | [[Início]], Saúde > Ao vivo e ficha, Arquivos grandes, [[Configurações]] |
 | pages2.js | Bloatware, Programas, Inicialização, Processos |
 | pages3.js | Limpeza, Pastas, Duplicados, Downloads antigos |
 | pages4.js | Saúde, Energia e clock |
@@ -25,6 +25,6 @@ Scripts em ordem (importa!): `core.js` → `wait.js` (tela de espera `workWait`,
 | pagesmem.js | Memória |
 | pagesgame.js | FPS → Verificação |
 | pagestweaks.js | telas de ajustes (FPS, Input Lag, Sistema, Memória, Rede, Armazenamento, Privacidade) |
-| pagesrecs.js | [[Recomendações]]: opt-in em [[Configurações]], cartão no [[Início]] e aviso no canto (envolve `Pages.settings.mount` e `Pages.home.mount`; carrega depois de `pages.js` e `pages5.js`, antes de `pages6.js`) |
+| pagesrecs.js | [[Recomendações]]: opt-in em [[Configurações]], alternativas leves e aviso no canto (envolve `Pages.settings.mount`; carrega depois de `pages.js` e `pages5.js`, antes de `pages6.js`) |
 | pages6.js | grupos: FPS, Sistema, Memória, Rede ([[Otimização]]), [[Limpeza]], [[Apps]], [[Saúde]] |
 | pageshelp.js | [[Ajuda]] |

@@ -15,10 +15,11 @@ const TIPS = {
   netadj: ["Ajustes de rede", "Registro e placa de rede.", TW_TIPS],
   storage: ["Armazenamento", "SSD, NTFS e o disco do sistema.", TW_TIPS.concat([["Otimizar o disco (TRIM)", "Em SSD, avisa o disco o que sobrou livre. Mantém a velocidade com o tempo.", "#opt"]])],
   privacy: ["Privacidade", "Telemetria, serviços e Explorador de Arquivos.", TW_TIPS],
-  home: ["Início", "A nota do seu PC, o Otimizar tudo, ações rápidas e o PC ao vivo.", [
-    ["Nota de otimização", "Quanto dos ajustes recomendados de cada área já está ligado. Clique numa área para ir aos ajustes dela. Risco médio conta metade; risco alto não conta.", ".score"],
-    ["Otimizar tudo", "Liga de uma vez só os ajustes sem risco que estão desligados. Antes cria um ponto de restauração. Cada um dá para desfazer no botão dele, na tela de cada ajuste.", "#h-opt"],
-    ["Faxina rápida", "Apaga só o que é seguro: temporários, cache dos navegadores, lixeira e restos de atualização. Documentos, fotos e senhas não são tocados.", "#go"],
+  home: ["Início", "O que fazer agora para o PC ficar melhor, do mais importante para o menos.", [
+    ["A fila", "Cada passo tem um botão. Ele mostra o que vai fazer e o que você ganha, e só age depois do seu sim.", "#hm-queue"],
+    ["Agora não", "Esconde o passo por 7 dias.", "#hm-queue"],
+    ["Os cartões", "Temperatura, disco, travadas e tempo para ligar. Clique num para abrir a tela dele.", "#hm-cards"]]],
+  live: ["Ao vivo", "Como o PC está agora e o que tem dentro dele.", [
     ["Ao vivo", "Processador, memória, disco do sistema e ping, atualizados a cada poucos segundos.", ".live4"],
     ["Ficha técnica", "Modelo, processador, placa de vídeo, memória e discos do seu PC.", "#specs"]]],
   hw: ["Hardware e BIOS", "O que dá para ler da placa, da BIOS e das peças. Esta tela só lê: nada é mudado.", [
@@ -110,10 +111,10 @@ const TIPS = {
 
 // ---- plano de otimização (a ordem sugerida pra quem não sabe por onde começar)
 const PLAN = [
-  { k: "quick", icon: "", t: "Faça a faxina rápida", where: ["home"], sel: "#go", level: "Seguro", time: "1 min",
+  { k: "quick", icon: "", t: "Faça a limpeza", where: ["space", "clean"], sel: "#clrun", level: "Seguro", time: "1 min",
     d: "Limpa temporários, lixeira e sobras do Windows Update.", why: "É o jeito mais rápido de liberar espaço sem risco.", care: "Seus arquivos pessoais não são tocados." },
-  { k: "optall", icon: "", t: "Ligue os ajustes sem risco", where: ["home"], sel: "#h-opt", level: "Seguro", time: "2 min",
-    d: "O botão Otimizar tudo liga, de uma vez, os ajustes que não têm risco.", why: "É a forma mais rápida de subir a nota do PC.", care: "Cria um ponto de restauração antes, e cada ajuste dá para desfazer no botão dele." },
+  { k: "optall", icon: "", t: "Ligue os ajustes sem risco", where: ["home"], sel: "#hm-queue", level: "Seguro", time: "2 min",
+    d: "O passo “Ligar ajustes sem risco” do Início liga todos de uma vez.", why: "É a forma mais rápida de deixar o Windows leve para jogos.", care: "Cria um ponto de restauração antes, e cada ajuste dá para desfazer no botão dele." },
   { k: "bloat", icon: "", t: "Tire o bloatware", where: ["apps", "bloat"], sel: "#rec", level: "Seguro", time: "3 min",
     d: "Remove apps de fábrica que ninguém usa.", why: "Libera espaço e tira coisa rodando à toa.", care: "Dá pra reinstalar pela Microsoft Store." },
   { k: "progs", icon: "", t: "Desinstale o que você não usa", where: ["apps", "progs"], sel: "#marksus", level: "Cuidado", time: "5 min",
@@ -134,7 +135,7 @@ const PLAN = [
 
 // ---- otimização guiada (professor): o que a ferramenta faz em uma frase + o que clicar. A chave é a mesma do PLAN.
 const TUTOR = {
-  quick: ["Apaga temporários, lixeira e sobras do Windows Update. Seus arquivos pessoais não são tocados.", "Clique em Faxina rápida."],
+  quick: ["Apaga temporários, lixeira e sobras do Windows Update. Seus arquivos pessoais não são tocados.", "Clique em Limpar marcados."],
   bloat: ["São apps que vêm no Windows e quase ninguém usa. Tirar libera espaço e deixa o PC mais leve.", "Clique em Marcar recomendados e depois em Remover marcados."],
   progs: ["Lista seus programas, os maiores primeiro. O que você não usa só ocupa espaço.", "Marque só o que você reconhece e desinstale."],
   start: ["São os programas que ligam junto com o Windows. Menos coisas ligando = PC que liga mais rápido.", "Clique em Desligar os recomendados."],
@@ -203,7 +204,7 @@ const TOPICS = [
   ["Posso desligar a hibernação?", "Pode. O arquivo dela ocupa vários GB. Você perde o Iniciar Rápido e a hibernação, mas desligar e suspender continuam normais."],
   ["O que é TRIM?", "Um aviso que o Windows manda pro SSD dizendo quais partes estão livres. Com ele ligado o SSD mantém a velocidade com o tempo."],
   ["Meu PC está esquentando. E agora?", "Limpe a poeira, deixe as saídas de ar livres e use a aba Temperatura (em Saúde): ela baixa o clock sozinho quando passa da temperatura que você definir (vem desligada)."],
-  ["A Faxina rápida é segura?", "Sim. Ela só apaga temporários, cache, lixeira e restos de atualização. Nunca toca em documentos, fotos, senhas ou programas instalados."],
+  ["A limpeza do Início é segura?", "Sim. Ela mostra a lista antes, só apaga temporários, cache, lixeira e restos de atualização. Nunca toca em documentos, fotos, senhas ou programas instalados."],
   ["Uma pasta ou arquivo está como “NÃO APAGUE”. Por quê?", "O app reconheceu que ele é parte do Windows ou de um programa em uso. Apagar pode quebrar o sistema, por isso fica trancado."],
 ];
 

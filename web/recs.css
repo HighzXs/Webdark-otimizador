@@ -1,4 +1,4 @@
-/* Recomendações (web/pagesrecs.js): cartão no Início e aviso pequeno no canto.
+/* Recomendações (web/pagesrecs.js): alternativas leves (tela Memória) e aviso pequeno no canto.
    Mesmo visual das outras telas: camadas por claridade, sem borda nem sombra. Cor de destaque só no dado (MB que dá pra liberar). */
 
 .rc .ph .meta { font-size: 13px; }

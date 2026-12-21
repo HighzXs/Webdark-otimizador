@@ -7,9 +7,12 @@ Emitidos em [[webapi.py]] por `self._emit(...)`. Escutados com `on("evento", fn)
 
 | Prefixo | Tela dona | Eventos | JS |
 |---|---|---|---|
-| `summary`, `clean:*`, `specs` | home | `summary`, `clean:step`, `clean:done`, `specs` | pages.js ([[Início]]) |
+| `home:*` | home | `home:state` (fila e cartões) | pages.js ([[Início]]) |
+| `clean:*` | (sem dono: o aviso sai em qualquer tela) | `clean:step`, `clean:done` | pages.js ([[Início]]) |
+| `specs` | (sem dono) | `specs` | pages.js (Saúde > Ao vivo e ficha, `Pages.live`) |
+| `summary` | home | `summary` (nenhuma tela usa mais) | — |
 | `hw:*` | (sem dono; a tela confere se `#hwbox`/`#hwsteps` existem) | `hw:state` (dados de `hwcheck.read()`) | pagesbios.js ([[Hardware e BIOS]]) |
-| `opt:*` | (sem dono; o Início confere se a tela existe) | `opt:progress` {i, n, name}, `opt:done` {applied, failed, reboot, admin, note} | pages.js ([[Início]], Otimizar tudo) |
+| `opt:*` | (sem dono; o Início confere se a tela existe) | `opt:progress` {i, n, name}, `opt:done` {applied, failed, reboot, admin, note} | pages.js ([[Início]], passo dos ajustes sem risco) |
 | `scan:*` | files | `scan:progress` {n, dir} (n = -1: avaliando o risco), `scan:done` | pages.js (Arquivos grandes) |
 | `cl:*` | clean | `cl:list`, `cl:size`, `cl:sized`, `cl:step`, `cl:log`, `cl:done`, `cl:dism_done` | pages3.js (Limpeza) |
 | `dirs:*` | dirs | `dirs:list` | pages3.js |

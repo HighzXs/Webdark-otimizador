@@ -5,10 +5,10 @@ Pages.travadas = (() => {
   const KINDS = [["engasgo", "Engasgos", "Engasgou"], ["congelou", "Congelamentos", "Congelou"], ["desligou", "Desligamentos", "Desligou sozinho"]];
   // categoria pela frase da causa (travadas.verdict): [teste, ícone, nome curto, o que fazer]
   const CATS = [
-    [/mem[óo]ria/i, "mem", "Memória RAM", "Feche os programas pesados antes de jogar (aba Processos)."],
+    [/mem[óo]ria/i, "mem", "Memória RAM", "Feche os programas pesados antes de jogar (no Início, passo Fechar programas)."],
     [/v[íi]deo/i, "game", "Placa de vídeo", "Baixe a qualidade gráfica ou atualize o driver de vídeo."],
     [/disco/i, "storage", "Disco", "Pause sincronização e downloads enquanto joga."],
-    [/esquentou|clock/i, "bolt", "Temperatura", "Limpe a ventoinha e ligue o vigia na aba Temperatura."],
+    [/esquentou|clock/i, "bolt", "Temperatura", "Limpe a ventoinha e ligue o vigia na tela Temperatura (no menu completo, em Saúde)."],
     [/driver segurou/i, "settings", "Driver", "Atualize os drivers de rede, áudio e vídeo."],
     [/hardware/i, "shield", "Hardware", "Tire o overclock. Se continuar, teste memória e fonte."],
     [/disputou|muito o disco/i, "apps", "Outro programa", "Feche o programa indicado antes de jogar."],

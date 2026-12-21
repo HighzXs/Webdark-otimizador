@@ -22,6 +22,7 @@ import psutil
 
 import autopt
 import travadas
+import fila
 import winclose
 import betaswap
 import gamequiet
@@ -126,6 +127,10 @@ class Api:
         self._travadas = travadas.Detector(self._gm.current_game, lambda: self._prefs.get("travadas_on", True) is True,
                                            thermal.QuickTemp(self._sensor).read, bk.is_admin)
         self._travadas.start()
+        self._home = {}                                       # Início: o que já foi lido nesta abertura (peça -> (quando, valor))
+        self._home_busy, self._home_lock = False, threading.Lock()
+        self._home_close, self._home_start = set(), {}        # só dá para fechar/desligar o que a fila mostrou
+        self._home_temp = thermal.QuickTemp(self._sensor)
 
     # ------------------------------------------------------------------ infra
     def _emit(self, event, payload=None):
@@ -204,7 +209,172 @@ class Api:
     def info(self):
         return {"name": TITLE, "version": VERSION + (" beta" if BETA else ""), "admin": bk.is_admin(), "drives": bk.fixed_drives(),
                 "theme": self._prefs.get("theme", {}), "history_total": bk.history_total(),
-                "pc": os.environ.get("COMPUTERNAME", "")}
+                "pc": os.environ.get("COMPUTERNAME", ""),
+                "full_menu": bool(self._prefs.get("full_menu")), "menu_hint": not self._prefs.get("menu_hint_seen")}
+
+    def ui_set(self, full):
+        """Menu simples (Início, Travadas, Configurações) ou completo."""
+        self._prefs["full_menu"] = bool(full)
+        self._prefs["menu_hint_seen"] = True
+        self._save_prefs()
+        return True
+
+    def ui_hint_seen(self):
+        self._prefs["menu_hint_seen"] = True
+        self._save_prefs()
+        return True
+
+    # ------------------------------------------------------------------ Início: fila do que fazer (fila.py)
+    _HOME_TTL = {"close": 45, "startup": 600, "junk": 600, "disks": 86400, "boot": 43200}   # segundos
+    _HOME_DISK = ("junk", "disks", "boot")                    # guardadas entre aberturas (cache.py)
+
+    def _home_get(self, key):
+        """(valor ou None, está velho?)"""
+        item = self._home.get(key)
+        if item is None and key in self._HOME_DISK:
+            saved = cache.get("home_" + key)
+            if isinstance(saved, dict) and saved.get("admin") == bk.is_admin():
+                item = self._home[key] = (saved.get("t", 0), saved.get("v"))
+        if item is None:
+            return None, True
+        return item[1], time.time() - item[0] > self._HOME_TTL[key]
+
+    def _home_put(self, key, value):
+        self._home[key] = (time.time(), value)
+        if key in self._HOME_DISK:
+            cache.put("home_" + key, {"t": time.time(), "admin": bk.is_admin(), "v": value})
+
+    def _home_read_close(self):
+        """Programas escondidos pesando (marcados) e, se a observação estiver ligada, os esquecidos (desmarcados:
+        podem ter janela aberta com coisa não salva)."""
+        never = self._prefs.get("rec_never") or []
+        rows = [{"exe": r["exe"], "name": recs.nice(r["exe"]), "ram_mb": round(r["ram_mb"]), "checked": True}
+                for r in usage.closable_now(self._gm.current_game, never)[:6]]
+        if self._prefs.get("usage_on") is True:
+            have = {r["exe"] for r in rows}
+            rows += [{"exe": r["exe"], "name": r["name"], "ram_mb": r["ram_mb"], "checked": False}
+                     for r in self.rec_state()["recs"]
+                     if r["kind"] in ("heavy", "forgotten") and "close" in r["actions"] and r["running"] and r["exe"] not in have]
+        return rows
+
+    def _home_read_startup(self):
+        admin = bk.is_admin()
+        never = {x.lower() for x in self._prefs.get("rec_never") or []}
+        unused = set()
+        if self._prefs.get("usage_on") is True:
+            unused = {r["exe"] for r in self.rec_state()["recs"] if r["kind"] == "startup"}
+        out, found = [], {}
+        for it in startup.list_startup_fast():
+            exe = recs.exe_of_command(it.command)
+            if (not it.enabled or (it.admin and not admin) or exe in never or it.advice == "keep"
+                    or not (it.advice == "off" or exe in unused)):
+                continue
+            found[it.name] = it
+            out.append({"key": it.name, "name": it.name, "note": it.note if it.advice == "off" else "você quase não usa", "checked": True})
+        self._home_start = found
+        return out
+
+    def _home_read_junk(self):
+        out = []
+        for c in self._quick_cleaners():
+            n = bk.measure(c)
+            if n > 0:
+                out.append({"key": c.key, "name": c.name, "size": n, "checked": True})
+        return out
+
+    def _home_read_boot(self):
+        r = boottime.read()
+        if not r.get("ok") or not r.get("boots"):
+            return {"s": None, "msg": "abra como administrador para medir" if not bk.is_admin() else "o Windows ainda não mediu"}
+        slow = r["slow"][0]["name"] if r.get("slow") else ""
+        return {"s": r["boots"][0]["total_s"], "slow": slow, "msg": ""}
+
+    def _home_refresh(self, keys):
+        readers = {"close": self._home_read_close, "startup": self._home_read_startup, "junk": self._home_read_junk,
+                   "boot": self._home_read_boot,
+                   "disks": lambda: [{"name": d.name, "level": d.level, "headline": d.headline} for d in health.disk_health()]}
+
+        def work():
+            try:
+                for key in keys:
+                    try:
+                        if key in ("junk", "disks", "boot"):              # disco e PowerShell: um por vez
+                            with self._heavy:
+                                self._home_put(key, readers[key]())
+                        else:
+                            self._home_put(key, readers[key]())
+                    except Exception:
+                        bugreport.log(traceback.format_exc())
+                        self._home_put(key, None)
+                    self._emit("home:state", self._home_build())
+            finally:
+                self._home_busy = False
+                self._emit("home:state", self._home_build())
+
+        self._thread(work)
+
+    def _home_build(self):
+        now = time.time()
+        facts = {k: self._home_get(k)[0] for k in self._HOME_TTL}
+        facts["stutter"] = fila.stutter(self._travadas.report()["events"], now)
+        facts["temp"] = self._home_temp.read()
+        t = usage.stats(self._usage.data(), now).get("temp") or {}
+        facts["peak"] = {"cpu": t.get("g_cpu_max"), "gpu": t.get("g_gpu_max")}
+        total, _, free = bk.disk_usage((os.environ.get("SystemDrive") or "C:") + "\\")
+        facts["drive"] = {"free": free, "total": total}
+        facts["reboot"], facts["uptime"] = health._reboot_pending(), health.uptime_days()
+        snoozed = {k: v for k, v in (self._prefs.get("home_snooze") or {}).items() if v > now}
+        return {"steps": fila.steps(facts, snoozed, now), "cards": fila.cards(facts), "snoozed": sorted(snoozed),
+                "scanning": self._home_busy, "admin": bk.is_admin(), "dock": self._dock_promo(now)}
+
+    def home_state(self, scan=True, again=""):
+        """O Início agora, com o que já foi lido; o que está velho é lido por trás e chega em "home:state".
+        again: peça que mudou por uma ação ("close", "startup" ou "junk"), para ler de novo."""
+        if again in self._HOME_TTL:
+            self._home[again] = (0, None)                  # o valor velho mostraria de novo o passo já feito
+        with self._home_lock:
+            stale = [k for k in ("close", "startup", "junk", "disks", "boot") if self._home_get(k)[1]]
+            start = bool(scan and stale and not self._home_busy)
+            if start:
+                self._home_busy = True
+        out = self._home_build()
+        if start:
+            self._home_refresh(stale)
+        return out
+
+    def home_snooze(self, sid):
+        now = time.time()
+        d = {k: v for k, v in (self._prefs.get("home_snooze") or {}).items() if v > now}
+        d[str(sid)[:80]] = now + fila.SNOOZE_DAYS * 86400
+        self._prefs["home_snooze"] = d
+        self._save_prefs()
+        return self.home_state(False)
+
+    def home_close(self, exes):
+        shown = {a["exe"] for a in self._home_get("close")[0] or []}
+        done, freed, errors = 0, 0, []
+        for exe in [e for e in exes or [] if e in shown]:
+            r = self._rec_close(exe)
+            if r["ok"]:
+                done, freed = done + 1, freed + r.get("freed_mb", 0)
+            else:
+                errors.append(f"{recs.nice(exe)}: {r['msg']}")
+        msg = f"{done} {'programa fechado' if done == 1 else 'programas fechados'}, {freed} MB livres." if done else "Nenhum programa fechado."
+        return {"ok": bool(done), "msg": msg + (" " + errors[0] if errors else "")}
+
+    def home_startup(self, names):
+        done, errors = 0, []
+        for name in names or []:
+            it = self._home_start.get(name)
+            if it is None:
+                continue
+            ok, msg = startup.set_enabled(it, False)
+            if ok:
+                done += 1
+            else:
+                errors.append(f"{name}: {msg}")
+        msg = f"{done} {'programa tirado' if done == 1 else 'programas tirados'} da inicialização." if done else "Não mudei nada."
+        return {"ok": bool(done), "msg": msg + (" Dá para religar no menu completo, em Apps, Inicialização." if done else "") + (" " + errors[0] if errors else "")}
 
     def set_theme(self, theme):
         self._prefs["theme"] = theme
@@ -397,9 +567,12 @@ class Api:
         except Exception:
             return False
 
-    def quick_clean(self):
+    def _quick_cleaners(self):
+        return [c for c in bk.make_cleaners() if c.default and (bk.is_admin() or not c.admin)]
+
+    def quick_clean(self, keys=None):
         def work():
-            cleaners = [c for c in bk.make_cleaners() if c.default and (bk.is_admin() or not c.admin)]
+            cleaners = [c for c in self._quick_cleaners() if keys is None or c.key in keys]
             before = bk.disk_usage("C:\\")[2]
             total = 0
             for i, c in enumerate(cleaners):

@@ -1,0 +1,44 @@
+/* Início: a fila do que fazer (.hm-step) e os 4 cartões (.hm-card). Mesmo jeito da tela Travadas: o resumo grande,
+   o detalhe só quando clica. A página tem altura fixa, então quem rola é o .hm (filhos sem encolher). */
+.hm { display: flex; flex-direction: column; gap: 12px; flex: 1; min-height: 0; overflow-y: auto; }
+.hm > * { flex: none; }
+.hm-queue { display: flex; flex-direction: column; gap: 8px; }
+.hm-step, .hm-empty, .hm-promo { display: flex; align-items: center; gap: 16px; padding: 11px 18px; }
+.hm-step.first, .hm-empty { padding: 17px 22px; }
+.hm-badge { position: relative; flex: none; width: 42px; height: 42px; border-radius: 12px; display: grid; place-items: center; color: var(--accent); background: color-mix(in srgb, var(--accent) 14%, transparent); }
+.hm-badge .ico { width: 21px; height: 21px; }
+.hm-badge.care { color: var(--care); background: #2b2414; }
+.hm-badge.bad { color: var(--danger); background: color-mix(in srgb, var(--danger) 16%, transparent); }
+.hm-badge em { position: absolute; top: -6px; left: -6px; min-width: 18px; height: 18px; border-radius: 9px; background: var(--panel-2); color: var(--soft); font-size: 11px; font-weight: 600; line-height: 18px; font-style: normal; text-align: center; }
+.first .hm-badge, .hm-empty .hm-badge { width: 60px; height: 60px; border-radius: 17px; }
+.first .hm-badge .ico, .hm-empty .hm-badge .ico { width: 30px; height: 30px; }
+.hm-t { flex: 1; min-width: 0; }
+.hm-t > b, .hm-empty b { font-size: 15px; font-weight: 600; }
+.hm-t .muted { font-size: 13px; line-height: 1.5; margin-top: 2px; }
+.first .hm-t > b, .hm-empty b { font-size: 21px; font-weight: 650; line-height: 1.25; }
+.first .hm-t .muted { font-size: 14px; margin-top: 4px; }
+.hm-t .bar { margin: 8px 0 0; height: 4px; }
+.hm-act { display: flex; align-items: center; gap: 14px; flex: none; }
+.hm-act > .btn, .hm-act > .ghost:not(.sm) { min-width: 96px; }
+.hm-act .link { font-size: 13px; color: var(--muted); }
+.hm-act .link:hover { color: var(--text); }
+.hm-more { font-size: 13px; padding: 4px 2px 0; }
+.hm-cards { display: grid; grid-template-columns: repeat(4, minmax(0, 1fr)); gap: 10px; }
+.hm-card { display: flex; flex-direction: column; gap: 1px; align-items: flex-start; text-align: left; border: 0; font: inherit; color: var(--text); padding: 10px 16px; cursor: pointer; min-width: 0; }
+.hm-card:hover { background: var(--panel-2); }
+.hm-card span { font-size: 12px; color: var(--muted); }
+.hm-card b { font-size: 20px; font-weight: 650; letter-spacing: -.02em; }
+.hm-card small { max-width: 100%; font-size: 12px; color: var(--faint); white-space: nowrap; overflow: hidden; text-overflow: ellipsis; }
+.hm-card.care b { color: var(--care); }
+.hm-card.bad b { color: var(--danger); }
+@media (max-width: 900px) { .hm-cards { grid-template-columns: repeat(2, minmax(0, 1fr)); } .hm-step { flex-wrap: wrap; } }
+/* janela de "mostra e confirma" */
+.hm-list { max-height: 260px; overflow-y: auto; margin-top: 2px; }
+.hm-row { display: flex; align-items: center; gap: 12px; padding: 7px 0; }
+.hm-row + .hm-row { border-top: 1px solid var(--line-2); }
+.hm-row label { display: flex; align-items: center; gap: 10px; flex: 1; min-width: 0; cursor: pointer; color: var(--text); }
+.hm-row input { accent-color: var(--accent); width: 16px; height: 16px; flex: none; }
+.hm-row small { display: block; font-size: 12px; color: var(--faint); }
+.hm-row em { font-style: normal; font-size: 13px; color: var(--muted); white-space: nowrap; }
+.hm-row .link { font-size: 12px; color: var(--faint); white-space: nowrap; }
+.hm-gain { font-weight: 600; color: var(--text); }

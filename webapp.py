@@ -43,6 +43,7 @@ def selftest(out_path):
         import netopt
         res["dns"] = len(netopt.DNS_SERVERS)
         res["help"] = api.help_state()
+        res["fila"] = sorted(api.home_state(False)["cards"])
         import autopt, modelo, paths, popup
         import travadas
         res["travadas"] = [travadas.presentmon_path() is not None, len(travadas.snapshot()) > 20]
