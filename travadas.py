@@ -30,10 +30,13 @@ import memwatch
 import paths
 
 NO_WINDOW = 0x08000000
+NORMAL_PRIORITY = 0x00000020
 MB = 1024 * 1024
 
 HITCH_MS = 50            # quadro mais lento que isso (e que 3x o normal do jogo) conta como engasgo
 FREEZE_MS = 1000         # acima disso é congelamento
+GRACE = 20               # s ignorados (só engasgos) no começo do jogo e ao voltar para ele: carregamento
+MERGE = 6                # s: momentos mais próximos que isso viram um registro só
 BOX_EVERY = 5
 BOX_KEEP = 24            # 24 x 5 s = últimos 2 minutos na caixa-preta
 KEEP_EVENTS = 200
@@ -41,8 +44,6 @@ KEEP_DAYS = 14
 
 COUNTERS = {
     "cpu": r"\Processor Information(_Total)\% Processor Time",
-    "dpc": r"\Processor Information(_Total)\% DPC Time",
-    "irq": r"\Processor Information(_Total)\% Interrupt Time",
     "perf": r"\Processor Information(_Total)\% Processor Performance",
     "disk_ms": r"\PhysicalDisk(_Total)\Avg. Disk sec/Transfer",
     "disk_queue": r"\PhysicalDisk(_Total)\Current Disk Queue Length",
@@ -77,6 +78,40 @@ class _Counters(memwatch.Counters):
             self._q = None
 
 
+class _Cores:
+    """DPC + interrupções do núcleo mais preso. A média dos núcleos esconde o caso comum: um driver segurando um só."""
+
+    def __init__(self):
+        self._q, self._c = None, []
+        try:
+            import win32pdh
+            self._pdh = win32pdh
+            self._q = win32pdh.OpenQuery()
+            self._c = [win32pdh.AddEnglishCounter(self._q, rf"\Processor Information(*)\% {n} Time") for n in ("DPC", "Interrupt")]
+            win32pdh.CollectQueryData(self._q)
+        except Exception:
+            self._q = None
+
+    def read(self):
+        if self._q is None:
+            return None
+        try:
+            self._pdh.CollectQueryData(self._q)
+            total = collections.Counter()
+            for c in self._c:
+                for core, v in self._pdh.GetFormattedCounterArray(c, self._pdh.PDH_FMT_DOUBLE).items():
+                    if "_Total" not in core:
+                        total[core] += v
+            return round(max(total.values(), default=0), 1)
+        except Exception:
+            return None
+
+    def close(self):
+        if self._q is not None:
+            self._pdh.CloseQuery(self._q)
+            self._q = None
+
+
 # ------------------------------------------------------------------ quadros
 def presentmon_path():
     base = getattr(sys, "_MEIPASS", os.path.dirname(os.path.abspath(__file__)))
@@ -101,7 +136,8 @@ class FrameReader:
             self._p = subprocess.Popen(
                 [exe, "--process_id", str(pid), "--output_stdout", "--no_console_stats", "--stop_existing_session",
                  "--session_name", "WebDarkTravadas", "--terminate_on_proc_exit"],
-                stdout=subprocess.PIPE, stderr=subprocess.DEVNULL, text=True, errors="replace", creationflags=NO_WINDOW)
+                stdout=subprocess.PIPE, stderr=subprocess.DEVNULL, text=True, errors="replace",
+                creationflags=NO_WINDOW | NORMAL_PRIORITY)   # sem herdar prioridade baixa do WebDark
         except OSError:
             return False
         threading.Thread(target=self._read, args=(self._p,), daemon=True, name="travadas-quadros").start()
@@ -302,16 +338,15 @@ def verdict(sample, busy=None, windows=(), frame=None):
     paging = (s.get("pages_in") or 0) >= 1000 and avail is not None and total and avail < total * 0.10
     if "sem_memoria" in windows or low or paging or (s.get("commit") or 0) >= 95:
         return "Faltou memória RAM", f"{avail} MB livres; quem mais ocupava: {top_ram[0]} ({top_ram[1]} MB)"
-    drivers = (s.get("dpc") or 0) + (s.get("irq") or 0)
-    if drivers >= 10:
-        return "Um driver segurou o processador", f"{round(drivers)}% do processador em DPC e interrupções (rede, áudio, vídeo ou USB)"
+    if (s.get("drivers") or 0) >= 20:
+        return "Um driver segurou o processador", f"{round(s['drivers'])}% de um núcleo em DPC e interrupções (rede, áudio, vídeo ou USB)"
     hot = (s.get("cpu_temp") or 0) >= 92 or (s.get("gpu_temp") or 0) >= 86
     slow = (s.get("perf") or 100) < 70 and (s.get("cpu") or 0) >= 70
     if hot or slow:
         temps = f"CPU {s.get('cpu_temp', '?')} °C, GPU {s.get('gpu_temp', '?')} °C"
         return "Esquentou e reduziu o clock" if hot else "Processador reduziu o clock", f"{temps}; {round(s.get('perf') or 0)}% do clock"
     cpu = busy.get("cpu") or []
-    if cpu and cpu[0][1] >= 20:
+    if cpu and cpu[0][1] >= 15:
         return f"{cpu[0][0]} disputou o processador", f"usou {cpu[0][1]}% do processador"
     io = busy.get("io") or []
     if io and io[0][1] >= 50:
@@ -340,6 +375,8 @@ def worst(samples):
 
 # ------------------------------------------------------------------ o detector
 class Detector:
+    GRACE = GRACE
+
     def __init__(self, game_fn=lambda: None, on_fn=lambda: True, temp_fn=lambda: None, admin_fn=lambda: False):
         self._game_fn, self._on_fn, self._temp_fn, self._admin_fn = game_fn, on_fn, temp_fn, admin_fn
         self._lock = threading.RLock()
@@ -391,15 +428,18 @@ class Detector:
             pass
         return None
 
-    def _sample(self, counters, temps):
+    def _sample(self, counters, cores, temps):
         c = counters.read()
         vm = psutil.virtual_memory()
         s = {"t": round(time.time(), 1), "avail_mb": vm.available // MB, "total_mb": vm.total // MB}
-        for k in ("cpu", "dpc", "irq", "perf", "pages_in", "commit", "disk_queue"):
+        for k in ("cpu", "perf", "pages_in", "commit", "disk_queue"):
             if k in c:
                 s[k] = round(c[k], 1)
         if "disk_ms" in c:
             s["disk_ms"] = round(c["disk_ms"] * 1000, 1)
+        drivers = cores.read()
+        if drivers is not None:
+            s["drivers"] = drivers
         if temps:
             s["cpu_temp"], s["gpu_temp"] = temps.get("cpu"), temps.get("gpu")
         return s
@@ -407,7 +447,7 @@ class Detector:
     def _watch(self, game):
         pid, name = game["pid"], game["name"]
         proc = psutil.Process(pid)
-        counters, reader = _Counters(), FrameReader()
+        counters, cores, reader = _Counters(), _Cores(), FrameReader()
         self.running = name
         self.frames_on = bool(self._admin_fn()) and reader.start(pid)
         samples = collections.deque(maxlen=10)
@@ -415,6 +455,7 @@ class Detector:
         session, start = [], time.time()
         temps, procs, procs_t = None, snapshot(), time.time()
         front, hung, tick, last = False, False, 0, time.time()
+        since = time.time()                  # quando o jogo ganhou o foco
         try:
             while not self._stop.wait(1) and proc.is_running() and self._on_fn():
                 now = time.time()
@@ -425,19 +466,23 @@ class Detector:
                         temps = self._temp_fn()
                     except Exception:
                         temps = None
-                s = self._sample(counters, temps)
+                s = self._sample(counters, cores, temps)
                 samples.append(s)
                 was_front, front = front, mem._foreground_pid() == pid
+                if front and not was_front:
+                    since = now
                 spikes = reader.take()
                 is_hung = _is_hung()
                 kind = frame = None
-                if front and was_front and spikes:            # fora de foco o jogo cai de FPS de propósito
+                stalled = max((x[1] for x in spikes), default=0)
+                if front and was_front and spikes and (now - since >= self.GRACE or stalled >= FREEZE_MS):   # fora de foco o jogo cai de FPS de propósito
                     t, ms, cpu_ms, gpu_ms = max(spikes, key=lambda x: x[1])
                     kind = "congelou" if ms >= FREEZE_MS else "engasgo"
                     frame, dur, count = (ms, cpu_ms, gpu_ms), ms, len(spikes)
                 if is_hung and not hung and front:
                     kind, dur, count = "congelou", 5000, 1
-                elif gap >= 3 and was_front:                  # nem este programa rodou: o PC inteiro parou
+                elif 3 <= gap < 120 and was_front and (not self.frames_on or stalled >= gap * 500):
+                    # nem este programa rodou. Com os quadros ligados, o jogo tem que ter parado junto; 2 min+ é suspensão
                     kind, dur, count = "congelou", gap * 1000, 1
                 hung = is_hung
                 if kind:
@@ -445,9 +490,13 @@ class Detector:
                     busy = busiest(procs, now_procs, now - procs_t, skip_pids={pid, os.getpid()})
                     near = worst(list(samples)[-4:])
                     cause, detail = verdict(near, busy, frame=frame)
-                    session.append({"t": now, "game": name, "kind": kind, "ms": round(dur), "count": count, "cause": cause,
-                                    "detail": detail, "sample": near, "busy": busy, "frame": frame})
-                    self._add(session[-1])
+                    event = {"t": now, "game": name, "kind": kind, "ms": round(dur), "count": count, "cause": cause,
+                             "detail": detail, "sample": near, "busy": busy, "frame": frame}
+                    if session and now - session[-1]["t"] <= MERGE:
+                        self._merge(session[-1], event)
+                    else:
+                        session.append(event)
+                        self._add(event)
                 if tick % BOX_EVERY == 0:
                     now_procs = snapshot()
                     box.append({**worst(list(samples)[-BOX_EVERY:]), "t": now,
@@ -457,6 +506,7 @@ class Detector:
         finally:
             reader.stop()
             counters.close()
+            cores.close()
             self.running, self.frames_on = None, False
             _save("travadas_caixa.json", {"game": name, "open": False, "rows": []})
             if session:
@@ -482,11 +532,12 @@ class Detector:
         rows = box["rows"]
         end = rows[-1].get("t", 0)
         found = windows_events(end - 120)
-        if psutil.boot_time() > end and any(k == "desligou" for _, k in found):     # o 41 é gravado no boot seguinte, por isso só o "depois"
+        boot = psutil.boot_time()
+        if boot > end and any(k == "desligou" and t > end for t, k in found):     # o 41 é gravado no boot seguinte, por isso só o "depois"
             last = rows[-6:]
             busy = last[-1].get("busy") or {}
             near = worst([{k: v for k, v in r.items() if k != "busy"} for r in last])
-            kinds = {k for t, k in found if t >= end - 120 and k != "desligou"}
+            kinds = {k for t, k in found if end - 120 <= t <= boot + 120 and k != "desligou"}
             cause, detail = verdict(near, busy, kinds)
             self._add({"t": end, "game": box.get("game"), "kind": "desligou", "ms": 0, "count": 1, "cause": cause,
                        "detail": detail, "sample": near, "busy": busy, "frame": None})
@@ -497,6 +548,18 @@ class Detector:
         with self._lock:
             cut = time.time() - KEEP_DAYS * 86400
             self._events = [e for e in self._events if e.get("t", 0) >= cut][-(KEEP_EVENTS - 1):] + [event]
+            _save("travadas.json", self._events)
+
+    def _merge(self, old, new):
+        """Uma sequência (tela de carregamento, troca de partida) é um momento só, com o pior de cada coisa."""
+        with self._lock:
+            old["t"], old["count"] = new["t"], old["count"] + new["count"]
+            if "congelou" in (old["kind"], new["kind"]):
+                old["kind"] = "congelou"
+            if new["ms"] >= old["ms"]:
+                old["ms"], old["frame"], old["busy"] = new["ms"], new["frame"], new["busy"]
+            old["sample"] = worst([old["sample"], new["sample"]])
+            old["cause"], old["detail"] = verdict(old["sample"], old["busy"], frame=old["frame"])
             _save("travadas.json", self._events)
 
     def report(self):
@@ -513,7 +576,7 @@ class Detector:
 
 
 def _is_hung():
-    u32 = ctypes.windll.user32
+    u32 = ctypes.WinDLL("user32")        # próprio: mudar os tipos no ctypes.windll vale para o app todo
     u32.GetForegroundWindow.restype = wintypes.HWND
     u32.IsHungAppWindow.argtypes = [wintypes.HWND]
     return bool(u32.IsHungAppWindow(u32.GetForegroundWindow()))

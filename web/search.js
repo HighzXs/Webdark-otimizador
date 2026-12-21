@@ -42,6 +42,7 @@
     ["Saúde do PC e diagnóstico", "protect", "health", "", "disco problema atualizacoes drivers"],
     ["Consertar o Windows", "protect", "health", "Consertar o Windows", "sfc dism chkdsk reparar erro corrompido"],
     ["Temperatura", "protect", "security", "", "esquentando superaquecendo calor cpu gpu"],
+    ["Travadas", "protect", "travadas", "", "travando travou engasgo lag stutter congelou desligou sozinho jogo"],
     ["Processos", "protect", "proc", "", "gerenciador de tarefas travado fechar programa pesado"],
     ["Ajuda", "help", "", "", "duvidas como funciona"],
     ["Aparência do WebDark", "settings", "", "Aparência", "cor destaque fonte tema"],

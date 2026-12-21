@@ -26,7 +26,7 @@ MIN_MB = 30                # programas menores que isso nem entram (a menos que 
 VERSION = 1
 
 # Nunca entram no histórico nem nas recomendações: antivírus, drivers de vídeo e áudio, anti-cheat, o próprio WebDark.
-PROTECTED = set(system.PROTECTED_NAMES) | {"webdark.exe", "steam.exe", "steamservice.exe"}
+PROTECTED = set(system.PROTECTED_NAMES) | {"webdark.exe", "presentmon.exe", "steam.exe", "steamservice.exe"}
 PROTECTED_PARTS = ("antivir", "defender", "avast", "avg", "avira", "kaspersky", "avp.exe", "avpui", "mbam", "malwarebytes", "norton",
                    "mcafee", "egui.exe", "ekrn", "bdagent", "bitdefender", "sophos", "nvcontainer", "nvdisplay", "nvidia", "nvtray",
                    "amdrs", "radeon", "amddvr", "igfx", "intelcp", "realtek", "rtkaud", "rthd", "wavessys", "easyanticheat", "eac_",
