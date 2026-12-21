@@ -374,7 +374,7 @@ class Api:
             else:
                 errors.append(f"{name}: {msg}")
         msg = f"{done} {'programa tirado' if done == 1 else 'programas tirados'} da inicialização." if done else "Não mudei nada."
-        return {"ok": bool(done), "msg": msg + (" Dá para religar no menu completo, em Apps, Inicialização." if done else "") + (" " + errors[0] if errors else "")}
+        return {"ok": bool(done), "msg": msg + (" Dá para religar em Apps, Inicialização." if done else "") + (" " + errors[0] if errors else "")}
 
     def set_theme(self, theme):
         self._prefs["theme"] = theme

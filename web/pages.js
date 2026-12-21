@@ -116,7 +116,7 @@ Pages.home = (() => {
       gain: (l) => `Libera cerca de ${mb(l.reduce((a, x) => a + x.ram_mb, 0))} de memória.`, side: (x) => mb(x.ram_mb) },
     clean: { title: "Limpar o disco", ok: "Limpar", warn: "Documentos, fotos e senhas não são tocados. O que sai daqui não volta.",
       gain: (l) => `Libera ${fmt(l.reduce((a, x) => a + x.size, 0))}.`, side: (x) => fmt(x.size) },
-    startup: { title: "Tirar da inicialização", ok: "Tirar", warn: "Eles continuam instalados. Dá para religar no menu completo, em Apps, Inicialização.",
+    startup: { title: "Tirar da inicialização", ok: "Tirar", warn: "Eles continuam instalados. Dá para religar em Apps, Inicialização.",
       gain: (l) => `${plural(l.length, "programa deixa", "programas deixam")} de abrir junto com o PC.`, side: () => "" },
   };
   async function pick(s) {

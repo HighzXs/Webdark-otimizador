@@ -216,6 +216,7 @@ const ICON = (() => {
     check: '<path d="m5 12.5 4.5 4.5L19 7"/>',
     home: '<path d="M3 10.5 12 3l9 7.5"/><path d="M5 9.5V21h14V9.5"/><path d="M10 21v-6h4v6"/>',
     space: '<path d="M4 7h16"/><path d="M9 7V4h6v3"/><path d="M6 7l1 13h10l1-13"/><path d="M10 11v6M14 11v6"/>',
+    menu: '<path d="M4 7h16M4 12h16M4 17h16"/>',
     apps: '<rect x="4" y="4" width="7" height="7" rx="1.5"/><rect x="13" y="4" width="7" height="7" rx="1.5"/><rect x="4" y="13" width="7" height="7" rx="1.5"/><rect x="13" y="13" width="7" height="7" rx="1.5"/>',
     speed: '<path d="M13 3 5 13.5h6L10 21l8-10.5h-6L13 3Z"/>',
     protect: '<path d="M12 3 5 6v5.5c0 4.4 2.9 8.2 7 9.5 4.1-1.3 7-5.1 7-9.5V6l-7-3Z"/><path d="M9 12h2l1-2.5 2 5 1-2.5h1"/>',
@@ -250,7 +251,6 @@ const ICON = (() => {
 // Menu: [id, rótulo, ícone]. Texto solto = título de seção; "-" = fio antes dos itens do fim.
 const NAV = [
   ["home", "Início"],
-  ["travadas", "Travadas", "protect"],        // só no menu simples; no completo é uma aba de Saúde
   "Otimização",
   ["fps", "FPS"], ["input", "Input Lag"], ["gamemode", "Modo game", "game"], ["system", "Sistema"], ["mem", "Memória"], ["net", "Rede"], ["storage", "Armazenamento"], ["bios", "BIOS"],
   "Sistema",
@@ -260,10 +260,9 @@ const NAV = [
 ];
 const NAV_ITEMS = NAV.filter((n) => Array.isArray(n));
 // Menu simples (o padrão): só o essencial. O botão no pé do menu mostra o completo; a escolha fica em preferences.json.
-const SIMPLE = ["home", "travadas", "settings"];
+const SIMPLE = ["home", "mem", "storage", "space", "apps", "protect", "settings"];
 let fullMenu = false;
 function go(id, tab) {
-  if (!fullMenu && id === "protect" && tab === "travadas") { id = "travadas"; tab = undefined; }
   const prev = curPage && Pages[curPage];
   if (prev && prev.unmount) prev.unmount();
   const page = Pages[id] || Pages._soon(id);
@@ -459,7 +458,7 @@ function frameSetup() {
 
 // o que vem depois do "-" (Ajuda, Configurações) fica preso no pé do menu (#navfix): nunca some quando a janela é baixa
 function drawNav() {
-  const items = fullMenu ? NAV.filter((n) => n[0] !== "travadas") : NAV.filter((n) => n === "-" || (Array.isArray(n) && SIMPLE.includes(n[0])));
+  const items = fullMenu ? NAV : NAV.filter((n) => n === "-" || (Array.isArray(n) && SIMPLE.includes(n[0])));
   const cut = items.indexOf("-");
   const navHtml = (list) => list.map((n) => typeof n === "string" ? `<div class="navsec"><span class="lbl">${n}</span></div>` :
     `<button data-id="${n[0]}" aria-label="${n[1]}" class="${n[0] === curPage ? "on" : ""}">${ICON(n[2] || n[0])}<span class="lbl">${n[1]}</span>${Pages[n[0]] ? "" : '<span class="soon lbl">em breve</span>'}</button>`).join("");
@@ -467,7 +466,7 @@ function drawNav() {
   $("#navfix").innerHTML = cut < 0 ? "" : navHtml(items.slice(cut + 1));
   const b = $("#menumode"), label = fullMenu ? "Menu simples" : "Menu completo";
   b.title = label;
-  b.innerHTML = ICON("apps") + `<span class="lbl">${label}</span>`;
+  b.innerHTML = ICON("menu") + `<span class="lbl">${label}</span>`;
 }
 
 function menuMode(full) {
@@ -475,8 +474,7 @@ function menuMode(full) {
   if (window.INFO) Object.assign(window.INFO, { full_menu: full, menu_hint: false });
   api.ui_set(full);
   drawNav();
-  if (full && curPage === "travadas") go("protect", "travadas");
-  else if (curPage === "home") Pages.home.info();
+  if (curPage === "home") Pages.home.info();
 }
 
 async function boot() {

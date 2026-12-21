@@ -24,12 +24,11 @@ Mapa do código para agentes (e pessoas): diz **onde fica cada coisa** para alte
 - [[Legado]]: arquivos antigos (Tk) que **não** fazem parte do app
 
 ## Telas (menu lateral, em seções desde 2026-12-04)
-Desde 2026-12-21 o padrão é o **menu curto** (Início, Travadas, Configurações); "Menu completo", no pé, mostra o resto. Ver [[core.js]].
+Desde 2026-12-21 o padrão é o **menu curto** (Início, Memória, Armazenamento, Limpeza, Apps, Saúde, Configurações); "Menu completo", no pé, mostra o resto. Ver [[core.js]].
 
 | Seção | Menu (id) | Nota | Abas |
 |---|---|---|---|
 | | Início (`home`) | [[Início]] | (sem abas) |
-| | Travadas (`travadas`) | [[Saúde]] | (sem abas; só no menu curto) |
 | Otimização | FPS (`fps`) | [[Otimização]] | Ajustes, Verificação |
 | | Input Lag (`input`) | [[Otimização]] | (sem abas) |
 | | Sistema (`system`) | [[Otimização]] | Ajustes, Energia e clock |

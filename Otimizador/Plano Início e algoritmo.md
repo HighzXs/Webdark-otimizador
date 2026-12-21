@@ -12,12 +12,11 @@ Combinado com o dono em 2026-12-21. Fase 1 feita na branch claude/beta (2026-12-
 - **Início** = fila do que fazer + 4 cartões pequenos (temperatura, disco, travadas, tempo para ligar). Saem do Início o radar, a nota 0-100, os gráficos ao vivo e a ficha técnica.
 - **Fila** com quatro fontes: fechar programas ([[recs.py]]), limpar o disco, ajustes seguros e inicialização, problemas vistos (travadas, temperatura, disco com defeito, reinício pendente, demora para ligar).
 - **Botão de cada passo** abre uma janela curta (o que vai fazer e o ganho esperado) e só executa depois do clique de confirmar, sem sair do Início.
-- **Modo simples** (padrão para todos): menu com Início, Travadas e Configurações. Uma chave no pé do menu mostra o completo; a escolha é lembrada.
+- **Modo simples** (padrão para todos): menu com Início, Memória, Armazenamento, Limpeza, Apps, Saúde e Configurações (mudado em 2026-12-21: só Início e Travadas era pouco). Uma chave no pé do menu mostra o completo; a escolha é lembrada.
 - Depois que ele testar: as telas do modo avançado são refeitas **uma por vez**, no estilo da aba Travadas (resumo em cima, detalhe ao clicar).
 
 ### Escolhas do Claude (o dono pode mudar)
 - Ordem da fila: problemas primeiro, depois maior ganho estimado. No máximo 5 passos. Sem passos: "Tudo certo".
-- No modo simples, "Travadas" mostra só essa tela, sem as outras abas de Saúde.
 - Link para tela escondida (fila, pesquisa, dicas) abre a tela mesmo assim; o menu continua simples.
 - Aviso único para quem já usa: onde fica a chave do menu completo.
 - Gráficos ao vivo e ficha técnica vão para Saúde. "Otimizar tudo" vira o passo de ajustes seguros.
