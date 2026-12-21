@@ -248,6 +248,16 @@ class _SPS(ctypes.Structure):
                 ("Life", ctypes.c_ulong), ("Full", ctypes.c_ulong)]
 
 
+def is_laptop():
+    """Notebook, mesmo sem bateria (tirada ou morta): o firmware diz o tipo do PC (2 = móvel)."""
+    try:
+        if ctypes.windll.powrprof.PowerDeterminePlatformRoleEx(2) == 2:
+            return True
+    except (OSError, AttributeError):
+        pass
+    return has_battery()
+
+
 def has_battery():
     s = _SPS()
     if ctypes.windll.kernel32.GetSystemPowerStatus(ctypes.byref(s)):

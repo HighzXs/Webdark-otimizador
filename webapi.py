@@ -280,7 +280,10 @@ class Api:
         for c in self._quick_cleaners():
             if c.key in ("browsers", "appcache"):        # cache de navegador e de app: nunca no Início (faz relogar)
                 continue
-            n = bk.measure(c) - left.get(c.key, 0)        # o que a última limpeza não conseguiu apagar não volta
+            size = bk.measure(c)
+            if size < left.get(c.key, 0):                    # o que estava preso saiu: não esconder lixo novo
+                left[c.key] = size
+            n = size - left.get(c.key, 0)                     # o que a última limpeza não conseguiu apagar não volta
             if n > 0:
                 out.append({"key": c.key, "name": c.name, "size": n, "checked": True})
         return out
@@ -1340,7 +1343,7 @@ class Api:
     @staticmethod
     def _laptop():
         try:
-            return bool(health.has_battery())
+            return bool(health.is_laptop())
         except Exception:
             return False
 

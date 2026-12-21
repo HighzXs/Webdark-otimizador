@@ -60,6 +60,9 @@ COUNTERS = {
     "disk_queue": r"\PhysicalDisk(_Total)\Current Disk Queue Length",
     "pages_in": r"\Memory\Pages Input/sec",
     "commit": r"\Memory\% Committed Bytes In Use",
+    "free": r"\Memory\Free & Zero Page List Bytes",
+    "standby": r"\Memory\Standby Cache Normal Priority Bytes",
+    "standby_low": r"\Memory\Standby Cache Reserve Bytes",
 }
 
 
@@ -332,11 +335,26 @@ def windows_events(since):
 
 
 # ------------------------------------------------------------------ veredito
-def refill(s):
-    """Muita página voltando do disco com RAM sobrando: é o que acontece depois de esvaziar a memória (RAMMap, limpadores)."""
+def heavy_paging(s):
+    """Muita página vindo do disco com RAM sobrando."""
     avail, total = s.get("avail_mb") or 0, s.get("total_mb") or 0
     return bool(total and avail > total * 0.2 and (s.get("pages_in") or 0) >= 2000
                 and ((s.get("disk_queue") or 0) >= 8 or (s.get("disk_ms") or 0) >= 100))
+
+
+def purged(before, after):
+    """A memória foi esvaziada entre duas leituras: o cache em espera despencou e a livre subiu junto."""
+    a, b = before.get("standby_mb"), after.get("standby_mb")
+    fa, fb = before.get("free_mb"), after.get("free_mb")
+    if None in (a, b, fa, fb):
+        return False
+    return a - b >= max(800, a * 0.5) and fb - fa >= 800
+
+
+def refill(s):
+    """Memória esvaziada (RAMMap, limpadores) voltando do disco. Sem os contadores novos (registro antigo), vale a
+    leitura pesada sozinha; com eles, só se a limpeza foi vista: jogo carregando também lê muito do disco."""
+    return heavy_paging(s) and ("standby_mb" not in s or bool(s.get("purged")))
 
 
 def verdict(sample, busy=None, windows=(), frame=None):
@@ -351,6 +369,9 @@ def verdict(sample, busy=None, windows=(), frame=None):
         return ("Programas trazendo a memória de volta do disco",
                 f"{round(s['pages_in'])} páginas por segundo lidas do disco, com {s.get('avail_mb')} MB de RAM livres. "
                 "Costuma acontecer depois de esvaziar a memória")
+    if "disco" not in windows and heavy_paging(s):
+        return ("O disco ficou ocupado trazendo dados para a memória",
+                f"{round(s['pages_in'])} páginas por segundo lidas do disco, com {s.get('avail_mb')} MB de RAM livres")
     if "disco" in windows or (s.get("disk_ms") or 0) >= 100:
         io = busy.get("io") or []
         who = f"; quem mais usava o disco: {io[0][0]} ({io[0][1]} MB/s)" if io else ""
@@ -382,6 +403,12 @@ def verdict(sample, busy=None, windows=(), frame=None):
         if cpu_ms is not None and cpu_ms >= ms * 0.8:
             return "O próprio jogo demorou no processador", f"{round(cpu_ms)} ms de processador no quadro (carregamento ou shaders)"
     return "Não deu para saber", "nenhum dos sinais medidos saiu do normal"
+
+
+def _saw_rammap(sample, procs):
+    """RAMMap aberto na hora da travada com leitura pesada: conta como limpeza mesmo sem ver a queda."""
+    if any(v[0].lower().startswith("rammap") for v in procs.values()):
+        sample["purged"] = 1
 
 
 def judge(event, windows=()):
@@ -421,6 +448,7 @@ class Detector:
             if e.get("sample") and refill(e["sample"]):
                 e.setdefault("busy", {}), e.setdefault("frame", None)
                 e["cause"], e["detail"] = judge(e)
+        self._last_mem, self._purged_at = None, 0.0
         self._temps = collections.deque()       # (hora, cpu, gpu) dos últimos 5 minutos
         self._heat = _load("calor.json", {})
         self.running = None          # nome do jogo sendo vigiado
@@ -482,6 +510,14 @@ class Detector:
                 s[k] = round(c[k], 1)
         if "disk_ms" in c:
             s["disk_ms"] = round(c["disk_ms"] * 1000, 1)
+        if "free" in c and "standby" in c:
+            s["free_mb"] = int(c["free"] // MB)
+            s["standby_mb"] = int((c["standby"] + c.get("standby_low", 0)) // MB)
+            if self._last_mem and purged(self._last_mem, s):
+                self._purged_at = s["t"]
+            self._last_mem = s
+            if s["t"] - self._purged_at <= 120:
+                s["purged"] = 1
         drivers = cores.read()
         if drivers is not None:
             s["drivers"] = drivers
@@ -537,6 +573,7 @@ class Detector:
                     now_procs = snapshot()
                     busy = busiest(procs, now_procs, max(now - procs_t, 1.0), skip_pids={os.getpid()})
                     near = worst(list(samples)[-4:])
+                    _saw_rammap(near, now_procs)
                     front = app or _front_name()
                     event = {"t": now, "game": f"{AWAY}, com {front} na frente" if front else AWAY, "kind": "congelou",
                              "ms": round(secs * 1000), "count": 1, "what": what, "app": app, "sample": near, "busy": busy,
@@ -612,6 +649,7 @@ class Detector:
                     now_procs = snapshot()
                     busy = busiest(procs, now_procs, now - procs_t, skip_pids={pid, os.getpid()})
                     near = worst(list(samples)[-4:])
+                    _saw_rammap(near, now_procs)
                     cause, detail = verdict(near, busy, frame=frame)
                     event = {"t": now, "game": name, "kind": kind, "ms": round(dur), "count": count, "cause": cause,
                              "detail": detail, "sample": near, "busy": busy, "frame": frame}

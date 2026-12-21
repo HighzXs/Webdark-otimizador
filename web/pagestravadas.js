@@ -5,7 +5,8 @@ Pages.travadas = (() => {
   const KINDS = [["engasgo", "Engasgos", "Engasgou"], ["congelou", "Congelamentos", "Congelou"], ["desligou", "Desligamentos", "Desligou sozinho"]];
   // categoria pela frase da causa (travadas.verdict): [teste, ícone, nome curto, o que fazer]
   const CATS = [
-    [/trazendo a mem[óo]ria/i, "mem", "Memória esvaziada", "Não use limpadores de memória (RAMMap e parecidos): o PC engasga trazendo tudo de volta."],
+    [/trazendo a mem[óo]ria/i, "mem", "Memória esvaziada", "Evite esvaziar a memória (RAMMap, limpadores) com o PC em uso: ele engasga trazendo tudo de volta."],
+    [/trazendo dados/i, "storage", "Leitura do disco", "Espere terminar de carregar. Se for sempre, veja qual programa está aberto."],
     [/mem[óo]ria/i, "mem", "Memória RAM", "Feche os programas pesados (no Início, passo Fechar programas)."],
     [/v[íi]deo/i, "game", "Placa de vídeo", "Baixe a qualidade gráfica ou atualize o driver de vídeo."],
     [/disco/i, "storage", "Disco", "Pause sincronização e downloads."],

@@ -168,9 +168,10 @@ def recommend(st, cfg, live, startup, catalog, now, total_mb, never=(), dismisse
 
     # 4) esquenta demais jogando (precisa de pelo menos 30 min de partida com leitura)
     t = st.get("temp") or {}
-    gc, gg = t.get("g_cpu_max") or 0, t.get("g_gpu_max") or 0
+    gc, gg = t.get("g_cpu_avg") or 0, t.get("g_gpu_avg") or 0        # pela média: um pico solto não conta
     if (gc >= HOT_CPU or gg >= HOT_GPU) and "_pc" not in never and dismissed.get("hot:_pc", 0) <= now:
-        parts = ([f"a CPU chegou a {gc:.0f} °C (média {t['g_cpu_avg']:.0f} °C)"] if gc >= HOT_CPU and t.get("g_cpu_avg") else []) +                 ([f"a placa de vídeo chegou a {gg:.0f} °C (média {t['g_gpu_avg']:.0f} °C)"] if gg >= HOT_GPU and t.get("g_gpu_avg") else [])
+        parts = ([f"a CPU ficou em média a {gc:.0f} °C"] if gc >= HOT_CPU else []) + \
+                ([f"a placa de vídeo ficou em média a {gg:.0f} °C"] if gg >= HOT_GPU else [])
         if parts:
             out.append({"id": "hot:_pc", "kind": "hot", "exe": "_pc", "name": "PC", "title": "Seu PC esquenta muito enquanto você joga",
                         "text": "Nos últimos 7 dias, " + " e ".join(parts) + ". Quente assim o processador baixa o clock e o jogo "

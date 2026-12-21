@@ -362,8 +362,8 @@ def make_cleaners():
                 "Os sites ficam mais lentos na primeira visita depois, até o cache encher de novo.",
                 default=False, getter=_browser_caches),
         Cleaner("appcache", "Cache de apps (Discord, Spotify, Steam, Teams, VS Code, Adobe)",
-                "Só cache, não apaga contas nem músicas baixadas. Feche esses apps antes.",
-                getter=_app_caches),
+                "Só cache, não apaga contas nem músicas baixadas. Alguns apps podem pedir para entrar de novo. Feche antes.",
+                default=False, getter=_app_caches),
         Cleaner("shaders", "Cache de shaders dos jogos (Steam)",
                 "Shaders já compilados dos jogos da Steam. Depois de apagar, os jogos recompilam tudo e engasgam nas "
                 "primeiras partidas. Só vale para liberar espaço de jogos que você já desinstalou.",

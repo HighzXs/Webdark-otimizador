@@ -995,7 +995,7 @@ class GameMode:
             self._ptried = True
             try:
                 import health
-                laptop = health.has_battery()
+                laptop = health.is_laptop()
             except Exception:
                 laptop = True                                  # na dúvida, o caminho que não esquenta
             with self._lock:
