@@ -19,6 +19,7 @@ Mapa do código para agentes (e pessoas): diz **onde fica cada coisa** para alte
 - [[Receitas]]: passo a passo para mudanças comuns
 - [[Build e release]]: gerar o .exe, versão, atualizador
 - [[Recomendações]]: dicas pelo seu uso (cartão no Início, aviso no canto, opt-in em Configurações)
+- [[Plano Início e algoritmo]]: redesenho combinado em 2026-12-21 (ainda não feito)
 - Modo game por dentro: [[gamemode.py]] (apps), [[gamequiet.py]] (serviços e apps fechados no jogo), [[gamepower.py]] (energia de jogo), [[selflean.py]] (o WebDark em repouso)
 - [[Legado]]: arquivos antigos (Tk) que **não** fazem parte do app
 
