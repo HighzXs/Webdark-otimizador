@@ -44,6 +44,8 @@ def selftest(out_path):
         res["dns"] = len(netopt.DNS_SERVERS)
         res["help"] = api.help_state()
         import autopt, modelo, paths, popup
+        import travadas
+        res["travadas"] = [travadas.presentmon_path() is not None, len(travadas.snapshot()) > 20]
         res["beta"] = [paths.FOLDER, round(modelo.score({"ram_used": .95, "cpu_total": .3, "ram_mb": 500, "cpu": 0, "gpu": 0,
                                                          "idle_min": 600, "week_min": 0}), 2),
                        len(popup.ask_page([{"exe": "a.exe", "name": "A", "ram_mb": 100}], [], False)) > 500,

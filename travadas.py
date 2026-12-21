@@ -1,0 +1,541 @@
+"""Detector de travadas: enquanto há jogo, anota o que o PC fazia quando ele engasgou, congelou ou desligou.
+
+- Quadros do jogo pelo PresentMon (Intel, MIT; ETW, sem injetar nada no jogo). Precisa de administrador.
+- Uma leitura por segundo dos contadores do Windows (PDH próprio: o do memwatch mede média desde a última leitura).
+- A lista de processos só a cada 5 s e no pico, para o monitor não virar a causa.
+- "Caixa-preta" gravada no disco a cada 5 s: se o PC travar de vez, a próxima abertura lê o que acontecia antes.
+- A causa é sempre "provável" e vem com os números; sem sinal nenhum, diz que não deu para saber.
+"""
+import collections
+import ctypes
+import json
+import os
+import re
+import statistics
+import struct
+import subprocess
+import sys
+import threading
+import time
+import traceback
+from ctypes import wintypes
+from datetime import datetime, timezone
+
+import psutil
+
+import backend as bk
+import bugreport
+import mem
+import memwatch
+import paths
+
+NO_WINDOW = 0x08000000
+MB = 1024 * 1024
+
+HITCH_MS = 50            # quadro mais lento que isso (e que 3x o normal do jogo) conta como engasgo
+FREEZE_MS = 1000         # acima disso é congelamento
+BOX_EVERY = 5
+BOX_KEEP = 24            # 24 x 5 s = últimos 2 minutos na caixa-preta
+KEEP_EVENTS = 200
+KEEP_DAYS = 14
+
+COUNTERS = {
+    "cpu": r"\Processor Information(_Total)\% Processor Time",
+    "dpc": r"\Processor Information(_Total)\% DPC Time",
+    "irq": r"\Processor Information(_Total)\% Interrupt Time",
+    "perf": r"\Processor Information(_Total)\% Processor Performance",
+    "disk_ms": r"\PhysicalDisk(_Total)\Avg. Disk sec/Transfer",
+    "disk_queue": r"\PhysicalDisk(_Total)\Current Disk Queue Length",
+    "pages_in": r"\Memory\Pages Input/sec",
+    "commit": r"\Memory\% Committed Bytes In Use",
+}
+
+
+class _Counters(memwatch.Counters):
+    """Mesma leitura PDH do memwatch, com a lista de contadores deste módulo."""
+
+    def __init__(self):
+        self._lock = threading.Lock()
+        self._q, self._c, self._last = None, {}, {}
+        try:
+            self._pdh = ctypes.WinDLL("pdh")
+            q = ctypes.c_void_p()
+            if self._pdh.PdhOpenQueryW(None, None, ctypes.byref(q)) != 0:
+                return
+            self._q = q
+            for key, path in COUNTERS.items():
+                h = ctypes.c_void_p()
+                if self._pdh.PdhAddEnglishCounterW(q, ctypes.c_wchar_p(path), None, ctypes.byref(h)) == 0:
+                    self._c[key] = h
+            self._pdh.PdhCollectQueryData(q)
+        except (OSError, AttributeError):
+            self._q = None
+
+    def close(self):
+        if self._q is not None:
+            self._pdh.PdhCloseQuery(self._q)
+            self._q = None
+
+
+# ------------------------------------------------------------------ quadros
+def presentmon_path():
+    base = getattr(sys, "_MEIPASS", os.path.dirname(os.path.abspath(__file__)))
+    p = os.path.join(base, "presentmon", "PresentMon.exe")
+    return p if os.path.isfile(p) else None
+
+
+class FrameReader:
+    """Lê os quadros do jogo. `spikes` recebe (hora, ms, ms_cpu, ms_gpu) de cada quadro lento."""
+
+    def __init__(self):
+        self.spikes = collections.deque(maxlen=500)
+        self.normal = 16.7
+        self.frames = 0
+        self._p = None
+
+    def start(self, pid):
+        exe = presentmon_path()
+        if not exe:
+            return False
+        try:
+            self._p = subprocess.Popen(
+                [exe, "--process_id", str(pid), "--output_stdout", "--no_console_stats", "--stop_existing_session",
+                 "--session_name", "WebDarkTravadas", "--terminate_on_proc_exit"],
+                stdout=subprocess.PIPE, stderr=subprocess.DEVNULL, text=True, errors="replace", creationflags=NO_WINDOW)
+        except OSError:
+            return False
+        threading.Thread(target=self._read, args=(self._p,), daemon=True, name="travadas-quadros").start()
+        return True
+
+    def _read(self, p):
+        head = None
+        recent = collections.deque(maxlen=300)
+        try:
+            for line in p.stdout:
+                row = line.rstrip("\r\n").split(",")
+                if head is None:
+                    if "Application" in row:
+                        head = {name: i for i, name in enumerate(row)}
+                    continue
+                self.feed(head, row, recent)
+        except (OSError, ValueError):
+            pass
+
+    def feed(self, head, row, recent):
+        def num(*names):
+            for n in names:
+                i = head.get(n)
+                if i is not None and i < len(row):
+                    try:
+                        return float(row[i])
+                    except ValueError:
+                        return None
+            return None
+
+        ms = num("FrameTime", "MsBetweenAppStart", "MsBetweenPresents")
+        if ms is None:
+            return
+        self.frames += 1
+        if len(recent) >= 60 and self.frames % 60 == 0:
+            self.normal = statistics.median(recent)
+        if len(recent) >= 60 and ms >= HITCH_MS and ms >= 3 * self.normal:
+            self.spikes.append((time.time(), ms, num("CPUBusy", "MsCPUBusy"), num("GPUBusy", "MsGPUBusy")))
+        else:
+            recent.append(ms)
+
+    def take(self):
+        out = []
+        while self.spikes:
+            out.append(self.spikes.popleft())
+        return out
+
+    def alive(self):
+        return self._p is not None and self._p.poll() is None
+
+    def stop(self):
+        p, self._p = self._p, None
+        if p and p.poll() is None:
+            try:
+                p.kill()
+                p.wait(3)
+            except (OSError, subprocess.SubprocessError):
+                pass
+            # matar o processo não encerra a sessão ETW: encerra para não ficar gravando sozinha
+            try:
+                subprocess.run(["logman", "stop", "WebDarkTravadas", "-ets"], capture_output=True, timeout=10,
+                               creationflags=NO_WINDOW)
+            except (OSError, subprocess.SubprocessError):
+                pass
+
+
+# ------------------------------------------------------------------ processos
+def snapshot():
+    """{pid: (nome, segundos de CPU, bytes lidos+gravados, memória)} numa chamada só ao Windows
+    (NtQuerySystemInformation). O psutil custava 350 ms de processador por lista: o monitor viraria a travada."""
+    ntdll = ctypes.windll.ntdll
+    size = 1 << 20
+    while True:
+        buf = ctypes.create_string_buffer(size)
+        need = wintypes.ULONG()
+        status = ntdll.NtQuerySystemInformation(5, buf, size, ctypes.byref(need)) & 0xFFFFFFFF
+        if status != 0xC0000004:                  # STATUS_INFO_LENGTH_MISMATCH: a lista não coube
+            break
+        size = max(need.value + (1 << 17), size * 2)
+    if status:
+        return {}
+    base, raw, off, out = ctypes.addressof(buf), buf.raw, 0, {}
+    while True:                                   # SYSTEM_PROCESS_INFORMATION (Windows 64 bits)
+        nxt = struct.unpack_from("<I", raw, off)[0]
+        user, kernel = struct.unpack_from("<qq", raw, off + 40)
+        length, ptr = struct.unpack_from("<H6xQ", raw, off + 56)
+        pid = struct.unpack_from("<Q", raw, off + 80)[0]
+        rss = struct.unpack_from("<Q", raw, off + 144)[0]
+        read, write = struct.unpack_from("<qq", raw, off + 232)
+        if pid not in (0, 4) and ptr and length:
+            start = ptr - base
+            out[pid] = (raw[start:start + length].decode("utf-16le", "replace"), (user + kernel) / 1e7, read + write, rss)
+        if not nxt:
+            return out
+        off += nxt
+
+
+def busiest(before, after, seconds, skip_pids=(), cpus=None):
+    """Quem mais usou CPU, disco e RAM entre duas listas, somando os processos de cada programa."""
+    cpus = cpus or psutil.cpu_count() or 1
+    seconds = max(seconds, 0.5)
+    by = collections.defaultdict(lambda: [0.0, 0.0, 0])
+    for pid, (name, cpu, io, rss) in after.items():
+        if pid in skip_pids:
+            continue
+        old = before.get(pid)
+        e = by[name]
+        if old and old[0] == name:
+            e[0] += max(cpu - old[1], 0) * 100 / seconds / cpus
+            e[1] += max(io - old[2], 0) / MB / seconds
+        e[2] += rss
+
+    def top(i, floor, digits):
+        rows = sorted(by.items(), key=lambda kv: -kv[1][i])
+        return [[k, round(v[i], digits)] for k, v in rows[:3] if v[i] >= floor]
+
+    return {"cpu": top(0, 3, 1), "io": top(1, 5, 1), "ram": [[k, round(v[2] / MB)] for k, v in
+                                                            sorted(by.items(), key=lambda kv: -kv[1][2])[:3]]}
+
+
+# ------------------------------------------------------------------ eventos do Windows
+_PROVIDERS = {
+    ("Display", "4101"): "gpu_reset", ("nvlddmkm", "153"): "gpu_reset", ("amdkmdag", "4101"): "gpu_reset",
+    ("disk", "153"): "disco", ("disk", "51"): "disco", ("stornvme", "129"): "disco", ("storahci", "129"): "disco",
+    ("Microsoft-Windows-WHEA-Logger", "17"): "hardware", ("Microsoft-Windows-WHEA-Logger", "18"): "hardware",
+    ("Microsoft-Windows-WHEA-Logger", "19"): "hardware",
+    ("Microsoft-Windows-Resource-Exhaustion-Detector", "2004"): "sem_memoria",
+    ("Microsoft-Windows-Kernel-Power", "41"): "desligou",
+}
+
+
+def _fixed_disks():
+    """Números dos discos internos (os que têm uma letra fixa). Leitor de cartão e pendrive dão erro de disco à toa."""
+    k32 = ctypes.windll.kernel32
+    k32.CreateFileW.restype = wintypes.HANDLE
+    k32.DeviceIoControl.argtypes = [wintypes.HANDLE, wintypes.DWORD, ctypes.c_void_p, wintypes.DWORD, ctypes.c_void_p,
+                                    wintypes.DWORD, ctypes.c_void_p, ctypes.c_void_p]
+    k32.CloseHandle.argtypes = [wintypes.HANDLE]
+    out = set()
+    for letter in bk.fixed_drives():
+        h = k32.CreateFileW("\\\\.\\" + letter[:2], 0, 3, None, 3, 0, None)
+        if h in (None, wintypes.HANDLE(-1).value):
+            continue
+        info = (wintypes.DWORD * 3)()              # STORAGE_DEVICE_NUMBER
+        got = wintypes.DWORD()
+        if k32.DeviceIoControl(h, 0x2D1080, None, 0, info, ctypes.sizeof(info), ctypes.byref(got), None):
+            out.add(info[1])
+        k32.CloseHandle(h)
+    return out
+
+
+def parse_events(xml, disks=None):
+    """XML do wevtutil -> [(hora, tipo)] só do que interessa aqui. `disks`: números dos discos internos."""
+    out = []
+    for e in xml.split("</Event>"):
+        p = re.search(r"Provider Name=['\"]([^'\"]+)", e)
+        i = re.search(r"<EventID[^>]*>(\d+)<", e)
+        t = re.search(r"SystemTime=['\"]([^'\"]{19})", e)
+        if not (p and i and t):
+            continue
+        kind = _PROVIDERS.get((p[1], i[1]))
+        number = re.search(r"Harddisk(\d+)", e)
+        if kind == "disco" and disks and number and int(number[1]) not in disks:
+            continue
+        if kind:
+            when = datetime.strptime(t[1], "%Y-%m-%dT%H:%M:%S").replace(tzinfo=timezone.utc)
+            out.append((when.timestamp(), kind))
+    return out
+
+
+def windows_events(since):
+    ms = int(max(time.time() - since, 0) * 1000) + 60000
+    ids = " or ".join(f"EventID={i}" for i in sorted({i for _, i in _PROVIDERS}))
+    query = f"*[System[({ids}) and TimeCreated[timediff(@SystemTime) <= {ms}]]]"
+    try:
+        r = subprocess.run(["wevtutil", "qe", "System", f"/q:{query}", "/c:200", "/rd:true", "/f:xml"],
+                           capture_output=True, timeout=20, creationflags=NO_WINDOW)
+    except (OSError, subprocess.SubprocessError):
+        return []
+    return parse_events(r.stdout.decode("utf-8", "replace"), _fixed_disks())
+
+
+# ------------------------------------------------------------------ veredito
+def verdict(sample, busy=None, windows=(), frame=None):
+    """(causa, detalhe). `sample` é a pior leitura em volta do momento."""
+    s, busy = sample or {}, busy or {}
+    top_ram = (busy.get("ram") or [["?", 0]])[0]
+    if "gpu_reset" in windows:
+        return "Driver de vídeo reiniciou", "o Windows registrou o reinício do driver"
+    if "hardware" in windows:
+        return "Erro de hardware", "o Windows registrou um erro de hardware (WHEA)"
+    if "disco" in windows or (s.get("disk_ms") or 0) >= 100:
+        io = busy.get("io") or []
+        who = f"; quem mais usava o disco: {io[0][0]} ({io[0][1]} MB/s)" if io else ""
+        return "Disco demorou a responder", f"resposta de {round(s.get('disk_ms') or 0)} ms{who}"
+    avail, total = s.get("avail_mb"), s.get("total_mb")
+    low = avail is not None and total and avail < max(500, total * 0.05)
+    paging = (s.get("pages_in") or 0) >= 1000 and avail is not None and total and avail < total * 0.10
+    if "sem_memoria" in windows or low or paging or (s.get("commit") or 0) >= 95:
+        return "Faltou memória RAM", f"{avail} MB livres; quem mais ocupava: {top_ram[0]} ({top_ram[1]} MB)"
+    drivers = (s.get("dpc") or 0) + (s.get("irq") or 0)
+    if drivers >= 10:
+        return "Um driver segurou o processador", f"{round(drivers)}% do processador em DPC e interrupções (rede, áudio, vídeo ou USB)"
+    hot = (s.get("cpu_temp") or 0) >= 92 or (s.get("gpu_temp") or 0) >= 86
+    slow = (s.get("perf") or 100) < 70 and (s.get("cpu") or 0) >= 70
+    if hot or slow:
+        temps = f"CPU {s.get('cpu_temp', '?')} °C, GPU {s.get('gpu_temp', '?')} °C"
+        return "Esquentou e reduziu o clock" if hot else "Processador reduziu o clock", f"{temps}; {round(s.get('perf') or 0)}% do clock"
+    cpu = busy.get("cpu") or []
+    if cpu and cpu[0][1] >= 20:
+        return f"{cpu[0][0]} disputou o processador", f"usou {cpu[0][1]}% do processador"
+    io = busy.get("io") or []
+    if io and io[0][1] >= 50:
+        return f"{io[0][0]} usou muito o disco", f"{io[0][1]} MB/s"
+    if (s.get("cpu") or 0) >= 92:
+        return "Processador no limite", f"{round(s['cpu'])}% de uso"
+    if frame:
+        ms, cpu_ms, gpu_ms = frame
+        if gpu_ms is not None and gpu_ms >= ms * 0.8:
+            return "Placa de vídeo no limite", f"o quadro levou {round(ms)} ms e a placa trabalhou {round(gpu_ms)} ms"
+        if cpu_ms is not None and cpu_ms >= ms * 0.8:
+            return "O próprio jogo demorou no processador", f"{round(cpu_ms)} ms de processador no quadro (carregamento ou shaders)"
+    return "Não deu para saber", "nenhum dos sinais medidos saiu do normal"
+
+
+def worst(samples):
+    """Junta leituras num "pior caso": maior de tudo, menor RAM livre e menor clock."""
+    out = {}
+    for s in samples:
+        for k, v in s.items():
+            if v is None or k == "t":
+                continue
+            out[k] = v if k not in out else (min if k in ("avail_mb", "perf") else max)(out[k], v)
+    return out
+
+
+# ------------------------------------------------------------------ o detector
+class Detector:
+    def __init__(self, game_fn=lambda: None, on_fn=lambda: True, temp_fn=lambda: None, admin_fn=lambda: False):
+        self._game_fn, self._on_fn, self._temp_fn, self._admin_fn = game_fn, on_fn, temp_fn, admin_fn
+        self._lock = threading.RLock()
+        self._stop = threading.Event()
+        self._thread = None
+        self._events = _load("travadas.json", [])
+        self.running = None          # nome do jogo sendo vigiado
+        self.frames_on = False
+
+    # ---- ciclo
+    def start(self):
+        if self._thread is None:
+            self._thread = threading.Thread(target=self._loop, daemon=True, name="travadas")
+            self._thread.start()
+
+    def stop(self):
+        self._stop.set()
+        if self._thread:
+            self._thread.join(5)
+
+    def _loop(self):
+        try:
+            self._recover()
+        except Exception:
+            bugreport.log(traceback.format_exc())
+        while not self._stop.wait(3):
+            try:
+                g = self._on_fn() and self._game()
+                if g:
+                    self._watch(g)
+            except Exception:
+                bugreport.log(traceback.format_exc())
+                self._stop.wait(30)
+
+    def _game(self):
+        """O jogo do Modo game; sem ele, o programa da frente se estiver numa pasta de jogos."""
+        try:
+            g = self._game_fn()
+            if g and g.get("pid"):
+                return {"pid": g["pid"], "name": g.get("name") or g.get("exe")}
+        except Exception:
+            pass
+        try:
+            p = psutil.Process(mem._foreground_pid())
+            name = p.name().lower()
+            if name not in mem.NOT_GAMES and any(gp in p.exe().lower() for gp in mem.GAME_PATHS):
+                return {"pid": p.pid, "name": p.name()}
+        except (psutil.Error, OSError):
+            pass
+        return None
+
+    def _sample(self, counters, temps):
+        c = counters.read()
+        vm = psutil.virtual_memory()
+        s = {"t": round(time.time(), 1), "avail_mb": vm.available // MB, "total_mb": vm.total // MB}
+        for k in ("cpu", "dpc", "irq", "perf", "pages_in", "commit", "disk_queue"):
+            if k in c:
+                s[k] = round(c[k], 1)
+        if "disk_ms" in c:
+            s["disk_ms"] = round(c["disk_ms"] * 1000, 1)
+        if temps:
+            s["cpu_temp"], s["gpu_temp"] = temps.get("cpu"), temps.get("gpu")
+        return s
+
+    def _watch(self, game):
+        pid, name = game["pid"], game["name"]
+        proc = psutil.Process(pid)
+        counters, reader = _Counters(), FrameReader()
+        self.running = name
+        self.frames_on = bool(self._admin_fn()) and reader.start(pid)
+        samples = collections.deque(maxlen=10)
+        box = collections.deque(maxlen=BOX_KEEP)
+        session, start = [], time.time()
+        temps, procs, procs_t = None, snapshot(), time.time()
+        front, hung, tick, last = False, False, 0, time.time()
+        try:
+            while not self._stop.wait(1) and proc.is_running() and self._on_fn():
+                now = time.time()
+                gap, last = now - last, now
+                tick += 1
+                if tick % 5 == 1:
+                    try:
+                        temps = self._temp_fn()
+                    except Exception:
+                        temps = None
+                s = self._sample(counters, temps)
+                samples.append(s)
+                was_front, front = front, mem._foreground_pid() == pid
+                spikes = reader.take()
+                is_hung = _is_hung()
+                kind = frame = None
+                if front and was_front and spikes:            # fora de foco o jogo cai de FPS de propósito
+                    t, ms, cpu_ms, gpu_ms = max(spikes, key=lambda x: x[1])
+                    kind = "congelou" if ms >= FREEZE_MS else "engasgo"
+                    frame, dur, count = (ms, cpu_ms, gpu_ms), ms, len(spikes)
+                if is_hung and not hung and front:
+                    kind, dur, count = "congelou", 5000, 1
+                elif gap >= 3 and was_front:                  # nem este programa rodou: o PC inteiro parou
+                    kind, dur, count = "congelou", gap * 1000, 1
+                hung = is_hung
+                if kind:
+                    now_procs = snapshot()
+                    busy = busiest(procs, now_procs, now - procs_t, skip_pids={pid, os.getpid()})
+                    near = worst(list(samples)[-4:])
+                    cause, detail = verdict(near, busy, frame=frame)
+                    session.append({"t": now, "game": name, "kind": kind, "ms": round(dur), "count": count, "cause": cause,
+                                    "detail": detail, "sample": near, "busy": busy, "frame": frame})
+                    self._add(session[-1])
+                if tick % BOX_EVERY == 0:
+                    now_procs = snapshot()
+                    box.append({**worst(list(samples)[-BOX_EVERY:]), "t": now,
+                                "busy": busiest(procs, now_procs, now - procs_t, skip_pids={pid, os.getpid()})})
+                    procs, procs_t = now_procs, now
+                    _save("travadas_caixa.json", {"game": name, "open": True, "rows": list(box)}, sync=True)
+        finally:
+            reader.stop()
+            counters.close()
+            self.running, self.frames_on = None, False
+            _save("travadas_caixa.json", {"game": name, "open": False, "rows": []})
+            if session:
+                self._match_windows(session, start)
+
+    def _match_windows(self, session, since):
+        """Cruza com o que o Windows registrou (driver de vídeo, disco, hardware) até 30 s em volta de cada momento."""
+        found = windows_events(since)
+        if not found:
+            return
+        with self._lock:
+            for e in session:
+                kinds = {k for t, k in found if abs(t - e["t"]) <= 30 and k != "desligou"}
+                if kinds:
+                    e["cause"], e["detail"] = verdict(e["sample"], e["busy"], kinds, e["frame"])
+            _save("travadas.json", self._events)
+
+    def _recover(self):
+        """A caixa-preta ficou aberta: o WebDark não fechou direito. Só vira registro se o Windows confirmar o desligamento."""
+        box = _load("travadas_caixa.json", {})
+        if not isinstance(box, dict) or not box.get("open") or not box.get("rows"):
+            return
+        rows = box["rows"]
+        end = rows[-1].get("t", 0)
+        found = windows_events(end - 120)
+        if psutil.boot_time() > end and any(k == "desligou" for _, k in found):     # o 41 é gravado no boot seguinte, por isso só o "depois"
+            last = rows[-6:]
+            busy = last[-1].get("busy") or {}
+            near = worst([{k: v for k, v in r.items() if k != "busy"} for r in last])
+            kinds = {k for t, k in found if t >= end - 120 and k != "desligou"}
+            cause, detail = verdict(near, busy, kinds)
+            self._add({"t": end, "game": box.get("game"), "kind": "desligou", "ms": 0, "count": 1, "cause": cause,
+                       "detail": detail, "sample": near, "busy": busy, "frame": None})
+        _save("travadas_caixa.json", {"open": False, "rows": []})
+
+    # ---- leitura
+    def _add(self, event):
+        with self._lock:
+            cut = time.time() - KEEP_DAYS * 86400
+            self._events = [e for e in self._events if e.get("t", 0) >= cut][-(KEEP_EVENTS - 1):] + [event]
+            _save("travadas.json", self._events)
+
+    def report(self):
+        with self._lock:
+            events = [{k: e.get(k) for k in ("t", "game", "kind", "ms", "count", "cause", "detail")} for e in self._events]
+        top = collections.Counter(e["cause"] for e in events).most_common(5)
+        return {"running": self.running, "frames": self.frames_on, "events": events[::-1][:60], "total": len(events),
+                "top": [{"cause": c, "count": n} for c, n in top]}
+
+    def clear(self):
+        with self._lock:
+            self._events = []
+            _save("travadas.json", self._events)
+
+
+def _is_hung():
+    u32 = ctypes.windll.user32
+    u32.GetForegroundWindow.restype = wintypes.HWND
+    u32.IsHungAppWindow.argtypes = [wintypes.HWND]
+    return bool(u32.IsHungAppWindow(u32.GetForegroundWindow()))
+
+
+def _load(name, default):
+    try:
+        with open(os.path.join(paths.data_dir(), name), encoding="utf-8") as f:
+            data = json.load(f)
+        return data if isinstance(data, type(default)) else default
+    except (OSError, ValueError):
+        return default
+
+
+def _save(name, data, sync=False):
+    path = os.path.join(paths.data_dir(), name)
+    try:
+        with open(path + ".tmp", "w", encoding="utf-8") as f:
+            json.dump(data, f)
+            if sync:                       # se o PC travar agora, o que já foi escrito tem que estar no disco
+                f.flush()
+                os.fsync(f.fileno())
+        os.replace(path + ".tmp", path)
+    except OSError:
+        pass

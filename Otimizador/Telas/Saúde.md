@@ -1,7 +1,7 @@
 ---
 tags: [tela, grupo]
 id: protect
-js: [web/pages4.js, web/pages5.js, web/pages2.js]
+js: [web/pages4.js, web/pages5.js, web/pages2.js, web/pagestravadas.js]
 ---
 # Saúde (`Pages.protect`)
 
@@ -15,3 +15,6 @@ Api (seção "segurança"): `sec_state`, `sec_open`, `sec_save`, `sec_preset`, `
 
 ## Processos (`proc`) — `Pages.proc` em pages2.js
 Api: `proc_list`, `proc_close`, `bg_list`, `bg_close`. O cartão **Dá para fechar agora** (`loadBg`/`closeBg`, lido ao abrir a aba e no Atualizar) usa [[usage.py]] `closable_now`; `bg_close` só fecha o que o cartão mostrou, pelo `_rec_close`. `refresh` só desenha com `current === "proc"`: `#list` existe também em Apps e Limpeza. Python: [[system.py]] `process_groups`, `close_group`, `PROTECTED_NAMES`.
+
+## Travadas (`travadas`) — `Pages.travadas` em pagestravadas.js
+Api: `travadas_state`, `travadas_set`, `travadas_clear`. Python: [[travadas.py]] (`Detector`). Sem eventos: a tela relê a cada 5 s.

@@ -36,7 +36,7 @@ Mapa do código para agentes (e pessoas): diz **onde fica cada coisa** para alte
 | Sistema | Limpeza (`space`) | [[Limpeza]] | Limpeza, Pastas, Arquivos grandes, Duplicados, Downloads antigos |
 | | Apps (`apps`) | [[Apps]] | Programas instalados, Sem uso, Bloatware, Inicialização |
 | | Privacidade (`privacy`) | [[Otimização]] | (sem abas) |
-| | Saúde (`protect`) | [[Saúde]] | Saúde, Temperatura, Processos |
+| | Saúde (`protect`) | [[Saúde]] | Saúde, Temperatura, Processos, Travadas |
 | | Dock (`dock`) | [[Dock]] | (sem abas) |
 | | Ajuda (`help`) | [[Ajuda]] | (sem abas) |
 | | Configurações (`settings`) | [[Configurações]] | (sem abas) |
@@ -44,7 +44,7 @@ Mapa do código para agentes (e pessoas): diz **onde fica cada coisa** para alte
 Decisões da UI nova e das fases: ver `PRODUCT.md` na raiz.
 
 ## Backend (Python)
-[[webapi.py]] · [[webapp.py]] · [[backend.py]] · [[thermal.py]] · [[netopt.py]] · [[mem.py]] · [[memwatch.py]] · [[svcopt.py]] · [[system.py]] · [[health.py]] · [[startup.py]] · [[boottime.py]] · [[bgcalm.py]] · [[cpu.py]] · [[tweaks.py]] · [[regtweaks.py]] · [[risk.py]] · [[updater.py]] · [[installer.py]] · [[gamecheck.py]] · [[hwcheck.py]] · [[winframe.py]] · [[gamemode.py]] · [[gamequiet.py]] · [[autopt.py]] · [[modelo.py]] · [[betaswap.py]] · [[dock.py]] · [[bugreport.py]] · [[usage.py]] · [[recs.py]] · [[lastuse.py]] · [[Utilitários]] (settings, cache, memtrim, single, tray, overlay, version)
+[[webapi.py]] · [[webapp.py]] · [[backend.py]] · [[thermal.py]] · [[netopt.py]] · [[mem.py]] · [[memwatch.py]] · [[svcopt.py]] · [[system.py]] · [[health.py]] · [[startup.py]] · [[boottime.py]] · [[bgcalm.py]] · [[cpu.py]] · [[tweaks.py]] · [[regtweaks.py]] · [[risk.py]] · [[updater.py]] · [[installer.py]] · [[gamecheck.py]] · [[hwcheck.py]] · [[winframe.py]] · [[gamemode.py]] · [[gamequiet.py]] · [[autopt.py]] · [[modelo.py]] · [[travadas.py]] · [[betaswap.py]] · [[dock.py]] · [[bugreport.py]] · [[usage.py]] · [[recs.py]] · [[lastuse.py]] · [[Utilitários]] (settings, cache, memtrim, single, tray, overlay, version)
 
 ## Frontend (web/)
 [[core.js]] · [[search.js]] (pesquisa) · [[CSS]] · [[index.html]] · telas de ajustes em `web/pagestweaks.js` ([[Otimização]])

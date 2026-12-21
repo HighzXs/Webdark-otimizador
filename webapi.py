@@ -21,6 +21,7 @@ from dataclasses import asdict
 import psutil
 
 import autopt
+import travadas
 import winclose
 import betaswap
 import gamequiet
@@ -122,6 +123,9 @@ class Api:
         self._memwatch = memwatch.PressureWatch(self._gm.current_game,   # guarda apertos de RAM e programas que só crescem
                                                 lambda: self._prefs.get("mem_free_auto") if bk.is_admin() else None)
         self._memwatch.start()
+        self._travadas = travadas.Detector(self._gm.current_game, lambda: self._prefs.get("travadas_on", True) is True,
+                                           thermal.QuickTemp(self._sensor).read, bk.is_admin)
+        self._travadas.start()
 
     # ------------------------------------------------------------------ infra
     def _emit(self, event, payload=None):
@@ -182,6 +186,19 @@ class Api:
         """Erro da tela (core.js), guardado para o relatório."""
         bugreport.log(f"tela: {text}")
         return True
+
+    # ------------------------------------------------------------------ travadas
+    def travadas_state(self):
+        return {**self._travadas.report(), "on": self._prefs.get("travadas_on", True) is True, "admin": bk.is_admin()}
+
+    def travadas_set(self, on):
+        self._prefs["travadas_on"] = bool(on)
+        settings.save(self._prefs)
+        return self.travadas_state()
+
+    def travadas_clear(self):
+        self._travadas.clear()
+        return self.travadas_state()
 
     # ------------------------------------------------------------------ geral
     def info(self):
@@ -635,6 +652,7 @@ class Api:
             self._usage.stop()                                 # grava o histórico de uso
             self._freezer.shutdown()                           # nada fica congelado depois que o WebDark fecha
             self._memwatch.stop()                              # grava um aperto de RAM que ainda estava aberto
+            self._travadas.stop()                              # fecha o PresentMon e a caixa-preta
             self._guard.restore()
             self._sensor.stop()
             if self._tray:
