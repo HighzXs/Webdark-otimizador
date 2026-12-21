@@ -33,6 +33,8 @@ import webview
 
 import backend as bk
 import bench
+import score
+import undo
 import cache
 import recs
 import boottime
@@ -135,8 +137,86 @@ class Api:
         self._home_close, self._home_start = set(), {}        # só dá para fechar/desligar o que a fila mostrou
         self._home_temp = thermal.QuickTemp(self._sensor)
         self._bench = bench.Runner(thermal.QuickTemp(self._sensor).read)
+        self._score = score.Runner(thermal.QuickTemp(self._sensor).read)
         if bench.ARG in sys.argv and bk.is_admin():          # reaberto pela tarefa agendada: continua o teste
             self._bench.resume()
+
+    # ------------------------------------------------------------------ voltar tudo
+    def undo_list(self):
+        return [x["name"] for x in undo.pending()]
+
+    def undo_all(self):
+        if self._bench.running or self._opt_running:
+            return {"done": [], "failed": [], "busy": True}
+        result = undo.run(bk.is_admin(), lambda p: self._emit("undo:progress", p))
+        self._scan_last = None
+        return result
+
+    # ------------------------------------------------------------------ o próprio app
+    def app_state(self):
+        return {"installed": installer.is_installed_copy(), "frozen": installer.is_frozen(), "beta": BETA}
+
+    def app_repair(self):
+        if BETA or not installer.is_installed_copy():
+            return {"ok": False, "msg": "Só no WebDark instalado."}
+        installer.register(desktop=True)
+        installer.autostart_set(True)
+        return {"ok": True, "msg": "Atalhos, registro e início com o Windows refeitos."}
+
+    def app_reinstall(self):
+        """Baixa o último lançamento de novo, mesmo sendo a mesma versão, e troca o .exe."""
+        if BETA or not installer.is_installed_copy():
+            return {"ok": False, "msg": "Só no WebDark instalado."}
+        up = updater.check(current="0")
+        if up is None or not self._self_ok(up):
+            return {"ok": False, "msg": "Não consegui falar com o GitHub agora."}
+        try:
+            self._apply_update(updater.download(up), up)
+        except Exception as e:
+            return {"ok": False, "msg": str(e)[:200]}
+        threading.Timer(0.6, self.quit).start()
+        return {"ok": True, "msg": "Baixado. O WebDark vai fechar e abrir de novo."}
+
+    def app_uninstall(self):
+        if BETA or not installer.is_installed_copy():
+            return {"ok": False, "msg": "Só no WebDark instalado."}
+        subprocess.Popen([sys.executable, "--uninstall"], env=bk.fresh_start_env(), creationflags=bk.CREATE_NO_WINDOW,
+                         stdin=subprocess.DEVNULL, stdout=subprocess.DEVNULL, stderr=subprocess.DEVNULL)
+        threading.Timer(0.6, self.quit).start()
+        return {"ok": True, "msg": "Confirme na janela que vai abrir."}
+
+    # ------------------------------------------------------------------ nota do PC
+    def score_start(self):
+        if not self._bench.running:
+            self._score.start()
+        return self.score_state()
+
+    def score_finish(self):
+        parts = dict(self._score.parts)
+        if {"cpu", "mem", "disk"} <= parts.keys() and not self._score.running:
+            score.save_run(parts, self._score.renderer)
+            self._score.parts = {}
+        return self.score_state()
+
+    def score_state(self):
+        data = score.load()
+        results = bench.load().get("results") or []
+
+        def state_of(key):
+            try:
+                kind, t = bench._find(key)
+                if kind == "reg":
+                    return regtweaks.state(t)
+                return system.tweak_state(t, system.service_states())
+            except Exception:
+                return None
+
+        last = data.get("last") or {}
+        return {"running": self._score.running, "now": self._score.now,
+                "error": self._score.error or ("O benchmark dos ajustes está rodando." if self._bench.running else ""),
+                "points": score.points(last), "parts": last, "renderer": data.get("renderer", ""),
+                "each": {k: round(1000 * v / score.REF[k]) for k, v in last.items() if k in score.REF},
+                "percent": None if self._score.running or not last else score.percent(data, score.missing(results, state_of), bool(results))}
 
     # ------------------------------------------------------------------ benchmark
     def bench_state(self):
@@ -1279,6 +1359,7 @@ class Api:
             return False
         try:
             t.apply(bool(on))
+            undo.mark(key, bool(on))
             return True
         except Exception:
             return False
@@ -1364,6 +1445,7 @@ class Api:
                     ok, note = bk.create_restore_point("WebDark - antes de ajustes de sistema")
                     self._restore_done = ok
                 ok, msg = regtweaks.apply(rt, bool(on)) if rt else system.apply_tweak(t, bool(on), mode == "Manual")
+                undo.mark(key, bool(on), ok)
                 self._scan_last = None                  # a leitura guardada ficou velha: a próxima varredura lê de novo
                 if ok and t.reboot:
                     note = (note + "  " if note else "") + "Reinicie o PC para valer."
@@ -1468,6 +1550,7 @@ class Api:
                             ok, msg = system.apply_tweak(t, True)
                     except Exception as e:
                         ok, msg = False, str(e)
+                    undo.mark(t.key, True, ok)
                     (applied if ok else failed).append({"key": t.key, "name": t.name, "msg": msg})
                     reboot = reboot or (ok and bool(getattr(t, "reboot", False)))
                 self._emit("opt:done", {"applied": applied, "failed": failed, "reboot": reboot, "admin": admin, "note": note})

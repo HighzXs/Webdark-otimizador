@@ -248,11 +248,16 @@ Pages.home = (() => {
     mount(el) {
       el.innerHTML = `
         <div><h1>Início</h1><div class="muted">O que fazer agora para o PC ficar melhor, do mais importante para o menos.</div></div>
-        <div class="scroll hm"><div id="hm-cards" class="hm-cards"></div><div id="hm-queue" class="hm-queue"></div></div>`;
+        <div class="scroll hm"><div id="hm-score"></div><div id="hm-cards" class="hm-cards"></div><div id="hm-queue" class="hm-queue"></div></div>`;
       el.onclick = onClick;
       st.html = "";
       if (!st.watching) { st.watching = true; TW.watch(paint); }
       paint();
+      api.score_state().then((s) => {
+        const box = $("#hm-score", el);
+        if (box && s) box.innerHTML = Score.card(s).replace(/<\/div>$/, `<div><button class="ghost sm" id="hm-measure">${s.points ? "Medir de novo" : "Medir agora"}</button></div></div>`);
+        if (box && s) $("#hm-measure", box).onclick = () => go("protect", "bench");
+      });
       // o que já foi lido aparece na hora; a leitura pesada espera a entrada da tela acabar
       api.home_state(false).then((d) => { st.data = st.data && !st.data.scanning ? st.data : d; paint(); });
       st.later = [later(() => load(), SETTLE + 600)];

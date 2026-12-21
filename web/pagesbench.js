@@ -69,8 +69,13 @@ Pages.bench = (() => {
   return {
     mount(el) {
       seen = "";
-      el.innerHTML = head("Benchmark", "Mede cada ajuste ligado e desligado neste PC: velocidade, calor, limitação e travadas.") + `<div id="bn-body" class="tv-body"></div>`;
+      el.innerHTML = head("Benchmark", "Dá uma nota ao PC e mede cada ajuste ligado e desligado.") + `<div class="tv-body">
+        <div id="bn-score"></div><div><button class="btn sm" id="bn-measure">Medir a nota do PC</button></div><div id="bn-body" class="tv-body"></div></div>`;
       $("#bn-body").onclick = onClick;
+      const box = $("#bn-score", el);
+      const draw = async () => { const s = await api.score_state(); if (box.isConnected) box.innerHTML = Score.card(s); };
+      $("#bn-measure", el).onclick = async (e) => { e.target.disabled = true; await Score.run(box); if (box.isConnected) { await draw(); e.target.disabled = false; } };
+      draw();
     },
     show() {
       load();

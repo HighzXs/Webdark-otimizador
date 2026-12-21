@@ -85,6 +85,10 @@ def main():
         import netmon
         netmon.main()
         os._exit(0)
+    if len(sys.argv) > 2 and sys.argv[1] == "--gpu3d":     # janela do teste 3D (gpu3d.py)
+        import gpu3d
+        gpu3d.window(sys.argv[2], resource(os.path.join("web", "gpu3d.html")))
+        os._exit(0)
     if len(sys.argv) > 2 and sys.argv[1] == "--selftest":
         selftest(sys.argv[2])
         os._exit(0)

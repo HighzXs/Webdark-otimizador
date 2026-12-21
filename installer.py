@@ -194,7 +194,7 @@ def uninstall():
     """Chamado por "Aplicativos instalados" (UninstallString). Apaga atalhos, registro e a pasta do programa.
     As configurações em %APPDATA%\\FaxinaVarzea ficam (se reinstalar, volta como estava)."""
     import single
-    if not single.acquire(0):
+    if not single.acquire(10):                 # pedido de dentro do app: ele ainda está fechando
         _tell("Feche o WebDark antes de desinstalar (inclusive pelo ícone perto do relógio).", True)
         return
     if not _ask("Desinstalar o WebDark Otimizador?"):

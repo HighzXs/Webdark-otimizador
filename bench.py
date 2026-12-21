@@ -22,6 +22,7 @@ import bugreport
 import limite
 import paths
 import regtweaks
+import svcopt
 import system
 import tweakstore
 
@@ -74,6 +75,10 @@ def _find(key):
     return "sys", next(t for t in system.SYS_TWEAKS if t.key == key)
 
 
+def _keys(key):
+    return ["applied:" + key, "reg:" + key, "svcmode:" + key, key]
+
+
 def candidates():
     """Os ajustes sem risco que existem neste PC, com o estado de agora. Os que pedem reiniciar vão para o fim."""
     out = []
@@ -91,8 +96,26 @@ def candidates():
         if on is None:
             continue
         out.append({"key": t.key, "name": t.name, "on0": bool(on), "reboot": bool(getattr(t, "reboot", False)),
-                    "manual": tweakstore.get("svcmode:" + t.key) == "Manual"})
+                    "manual": tweakstore.get("svcmode:" + t.key) == "Manual",
+                    "store": {k: tweakstore.get(k) for k in _keys(t.key)},
+                    "svc": {n: v for n, v in svcopt._load_orig().items() if n in getattr(t, "on_modes", {})},
+                    "names": list(getattr(t, "on_modes", {}))})
     return sorted(out, key=lambda x: x["reboot"])
+
+
+def restore_records(item):
+    """Depois de voltar ao estado original: o que o WebDark "lembra" ter mudado volta a ser o de antes do teste."""
+    for k, v in (item.get("store") or {}).items():
+        if v is None:
+            tweakstore.drop(k)
+        else:
+            tweakstore.set_value(k, v)
+    if item.get("names"):
+        orig = svcopt._load_orig()
+        for n in item["names"]:
+            orig.pop(n, None)
+        orig.update(item.get("svc") or {})
+        svcopt._save_orig(orig)
 
 
 def set_tweak(item, on):
@@ -310,6 +333,7 @@ class Runner:
         ok, msg = set_tweak(item, on)
         if on == item["on0"]:
             if ok:
+                restore_records(item)
                 s["changed"] = None
             else:
                 s.setdefault("failed", []).append(item["name"])

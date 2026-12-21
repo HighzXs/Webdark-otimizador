@@ -1,0 +1,9 @@
+<!doctype html><meta charset="utf-8"><title>WebDark: teste 3D</title>
+<body style="margin:0;background:#0c0d0f;overflow:hidden"><canvas width="960" height="540" style="width:100vw;height:100vh"></canvas>
+<script src="gpu.js"></script>
+<script>
+addEventListener("pywebviewready", async () => {
+  const r = await gpu(document.querySelector("canvas")).catch(() => null);
+  pywebview.api.done(r ? r.fps : 0, r ? r.gpu : "");
+});
+</script>
