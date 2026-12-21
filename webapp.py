@@ -101,6 +101,9 @@ def main():
     autostart = installer.AUTOSTART_ARG in sys.argv        # aberto pelo Windows no login: sobe escondido na bandeja
     # sempre como administrador: sem isso não fecha nem pausa o que roda elevado. No login (autostart) fica sem, porque o
     # aviso do Windows apareceria toda vez que o PC ligasse. Se você recusar o aviso, abre normal.
+    import bench
+    if autostart and bench.pending():
+        return                                 # a tarefa do benchmark abre a cópia elevada
     if not autostart and "--elevated" not in sys.argv and not bk.is_admin() and bk.relaunch_as_admin():
         os._exit(0)
     import betaswap
@@ -109,7 +112,7 @@ def main():
             return
     elif betaswap.beta_running():
         return                                 # a beta está no lugar; ela reabre este quando fechar
-    if not single.acquire(wait=12 if "--elevated" in sys.argv else 0):
+    if not single.acquire(wait=12 if "--elevated" in sys.argv or bench.ARG in sys.argv else 0):
         if not autostart:
             single.focus_existing(TITLE)
         return

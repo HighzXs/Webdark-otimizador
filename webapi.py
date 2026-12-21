@@ -32,6 +32,7 @@ import popup
 import webview
 
 import backend as bk
+import bench
 import cache
 import recs
 import boottime
@@ -133,6 +134,34 @@ class Api:
         self._home_busy, self._home_lock = False, threading.Lock()
         self._home_close, self._home_start = set(), {}        # só dá para fechar/desligar o que a fila mostrou
         self._home_temp = thermal.QuickTemp(self._sensor)
+        self._bench = bench.Runner(thermal.QuickTemp(self._sensor).read)
+        if bench.ARG in sys.argv and bk.is_admin():          # reaberto pela tarefa agendada: continua o teste
+            self._bench.resume()
+
+    # ------------------------------------------------------------------ benchmark
+    def bench_state(self):
+        return {**self._bench.state(), "admin": bk.is_admin()}
+
+    def bench_plan(self):
+        return self._bench.plan()
+
+    def bench_start(self, reboots):
+        if self._cfg.enabled:                                 # o vigia baixa o clock quando esquenta e estragaria a medição
+            return dict(self.bench_state(), phase="error", error="Desligue o vigia de temperatura (aba Temperatura) e comece de novo.")
+        if bk.is_admin():
+            self._bench.start(bool(reboots))
+        return self.bench_state()
+
+    def bench_resume(self):
+        if bk.is_admin():
+            self._bench.resume()
+        return self.bench_state()
+
+    def bench_cancel(self):
+        if bk.is_admin():
+            self._bench.cancel()
+        self._scan_last = None
+        return self.bench_state()
 
     # ------------------------------------------------------------------ infra
     def _emit(self, event, payload=None):
@@ -985,6 +1014,8 @@ class Api:
     def _apply_update(self, path, up, args="", restart=True):
         """updater.apply uma vez só, mesmo com a saída e a instalação automática ao mesmo tempo. Se falhar, apaga o
         arquivo baixado (na próxima checagem baixa de novo) e libera para tentar outra vez."""
+        if self._bench.running:
+            raise RuntimeError("O benchmark está rodando. Atualize depois.")
         with self._upd_lock:
             if self._upd_applied:
                 raise RuntimeError("A atualização já está sendo instalada.")

@@ -94,6 +94,8 @@ const TIPS = {
     ["Interruptor do vigia", "Liga ou desliga o vigia. Desligado, o app não mexe em nada.", "#sw-on"],
     ["Curva de temperatura", "Arraste os pontos: em cada temperatura, quanto do clock o PC pode usar.", "#curve"],
     ["Sugerir pra mim", "Monta uma curva sob medida pro seu processador.", "#sug"]]],
+  bench: ["Benchmark", "Mede cada ajuste sem risco ligado e desligado neste PC.", [
+    ["Começar", "Testa um por um e volta ao que era. Só muda de vez o que você mandar.", "#bn-start"]]],
   travadas: ["Travadas", "O que o PC fazia quando engasgou, congelou ou desligou.", [
     ["Vigiar o PC", "Anota os momentos ruins, no jogo e fora dele, com o WebDark aberto. A causa mostrada é a mais provável.", "#tv-on"]]],
   proc: ["Processos", "Quem está pesando agora.", [
