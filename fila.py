@@ -12,6 +12,7 @@ MIN_CLOSE_MB = 300       # fechar programas: só vale mostrar a partir daqui
 MIN_JUNK = 200 * 1024 ** 2
 LOW_DISK = 0.10          # fração livre do disco do Windows
 HOT_CPU, HOT_GPU = 90, 85
+HEAT_KEEP = 3 * 86400    # o aviso de calor fica este tempo depois da última vez
 SLOW_BOOT_S = 90
 UPTIME_DAYS = 14
 WEEK = 7 * 86400
@@ -29,8 +30,9 @@ def stutter(events, now):
     return {"week": len(week), "cause": causes.most_common(1)[0][0] if causes else None}
 
 
-def _hot(t):
-    return (t.get("cpu") or 0) >= HOT_CPU or (t.get("gpu") or 0) >= HOT_GPU
+def _hot(heat, now):
+    """heat: travadas.Detector.heat() (média de 5 minutos acima do limite)."""
+    return bool(heat) and now - heat.get("t", 0) <= HEAT_KEEP
 
 
 def _low_disk(drive):
@@ -48,7 +50,7 @@ def _plural(n, one, many):
 
 
 def steps(f, snoozed=None, now=0.0):
-    """f: {"stutter", "limit", "temp", "peak", "disks", "drive", "reboot", "uptime", "boot", "close", "junk", "startup"}
+    """f: {"stutter", "limit", "temp", "heat", "disks", "drive", "reboot", "uptime", "boot", "close", "junk", "startup"}
     (o que ainda não foi lido vem None). snoozed: {id: até quando}. -> lista de passos, já na ordem."""
     out = []
 
@@ -76,13 +78,12 @@ def steps(f, snoozed=None, now=0.0):
         add(2.5, "limit", "problem", "O PC segurou o processador nesta semana",
             f"O Windows anotou isso em {lim['last']}, por um bom tempo." + tip, "Ver temperatura", go=["protect", "security"])
 
-    now_t, peak = f.get("temp") or {}, f.get("peak") or {}
-    if _hot(now_t) or _hot(peak):
-        t = now_t if _hot(now_t) else peak
-        when = "agora" if _hot(now_t) else "jogando, nos últimos dias"
-        part = f"processador a {t['cpu']:.0f} °C" if (t.get("cpu") or 0) >= HOT_CPU else f"placa de vídeo a {t['gpu']:.0f} °C"
-        add(3, "hot", "problem", "O PC está esquentando demais", f"Vi o {part} {when}. Quente assim ele perde desempenho.",
-            "Ver temperatura", go=["protect", "security"])
+    heat = f.get("heat") or {}
+    if _hot(heat, now):
+        part = f"processador em {heat['cpu']}" if heat.get("cpu") else f"placa de vídeo em {heat['gpu']}"
+        add(3, "hot", "problem", "O PC está esquentando demais",
+            f"Vi o {part} °C de média por 5 minutos. Quente assim ele perde desempenho.", "Ver temperatura",
+            go=["protect", "security"])
 
     if f.get("reboot"):
         add(5, "reboot", "problem", "Reinicie o PC", "O Windows está esperando reiniciar para terminar uma atualização. "
@@ -131,12 +132,12 @@ def steps(f, snoozed=None, now=0.0):
     return out
 
 
-def cards(f):
+def cards(f, now=0.0):
     """Os 4 cartões. level: ok | care | bad | off (sem leitura)."""
     t = f.get("temp") or {}
     limited = _limited(f.get("limit"))
     temp = {"cpu": t.get("cpu"), "gpu": t.get("gpu"), "limited": limited,
-            "level": "bad" if _hot(t) else "care" if limited
+            "level": "bad" if _hot(f.get("heat"), now) else "care" if limited
             else "off" if t.get("cpu") is None and t.get("gpu") is None else "ok"}
     d = f.get("drive") or {}
     bad = any(x.get("level") == "bad" for x in f.get("disks") or [])

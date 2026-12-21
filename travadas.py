@@ -49,6 +49,7 @@ TICK = 0.25              # s entre olhadas
 STALL = 1.0              # s a mais que o esperado sem o monitor rodar = o PC parou
 PING_MS = 1200           # a janela da frente não responde nisso = programa travado
 ACTIVE = 300             # s: sem mexer no PC há mais que isso, não conta (ninguém viu, ou é o Windows dormindo)
+HEAT_SECS, HEAT_CPU, HEAT_GPU = 300, 90, 85      # calor só conta pela média de 5 minutos
 MATCH_AFTER = 35         # s: espera o Windows gravar o que aconteceu antes de cruzar
 AWAY = "Fora do jogo"
 
@@ -331,6 +332,13 @@ def windows_events(since):
 
 
 # ------------------------------------------------------------------ veredito
+def refill(s):
+    """Muita página voltando do disco com RAM sobrando: é o que acontece depois de esvaziar a memória (RAMMap, limpadores)."""
+    avail, total = s.get("avail_mb") or 0, s.get("total_mb") or 0
+    return bool(total and avail > total * 0.2 and (s.get("pages_in") or 0) >= 2000
+                and ((s.get("disk_queue") or 0) >= 8 or (s.get("disk_ms") or 0) >= 100))
+
+
 def verdict(sample, busy=None, windows=(), frame=None):
     """(causa, detalhe). `sample` é a pior leitura em volta do momento."""
     s, busy = sample or {}, busy or {}
@@ -339,6 +347,10 @@ def verdict(sample, busy=None, windows=(), frame=None):
         return "Driver de vídeo reiniciou", "o Windows registrou o reinício do driver"
     if "hardware" in windows:
         return "Erro de hardware", "o Windows registrou um erro de hardware (WHEA)"
+    if "disco" not in windows and refill(s):
+        return ("Programas trazendo a memória de volta do disco",
+                f"{round(s['pages_in'])} páginas por segundo lidas do disco, com {s.get('avail_mb')} MB de RAM livres. "
+                "Costuma acontecer depois de esvaziar a memória")
     if "disco" in windows or (s.get("disk_ms") or 0) >= 100:
         io = busy.get("io") or []
         who = f"; quem mais usava o disco: {io[0][0]} ({io[0][1]} MB/s)" if io else ""
@@ -405,6 +417,12 @@ class Detector:
         self._stop = threading.Event()
         self._thread = None
         self._events = _load("travadas.json", [])
+        for e in self._events:       # registros de antes desta regra
+            if e.get("sample") and refill(e["sample"]):
+                e.setdefault("busy", {}), e.setdefault("frame", None)
+                e["cause"], e["detail"] = judge(e)
+        self._temps = collections.deque()       # (hora, cpu, gpu) dos últimos 5 minutos
+        self._heat = _load("calor.json", {})
         self.running = None          # nome do jogo sendo vigiado
         self.frames_on = False
         self.desktop = False         # vigiando fora de jogo
@@ -490,7 +508,7 @@ class Detector:
                     break
                 if tick % 20 == 1:
                     try:
-                        temps = self._temp_fn()
+                        temps = self._read_temps()
                     except Exception:
                         temps = None
                 stall = STALL <= gap < 120 and _idle() < ACTIVE
@@ -568,7 +586,7 @@ class Detector:
                 tick += 1
                 if tick % 5 == 1:
                     try:
-                        temps = self._temp_fn()
+                        temps = self._read_temps()
                     except Exception:
                         temps = None
                 s = self._sample(counters, cores, temps)
@@ -647,6 +665,38 @@ class Detector:
             self._add({"t": end, "game": box.get("game"), "kind": "desligou", "ms": 0, "count": 1, "cause": cause,
                        "detail": detail, "sample": near, "busy": busy, "frame": None})
         _save("travadas_caixa.json", {"open": False, "rows": []})
+
+    # ---- calor
+    def _read_temps(self):
+        """Lê a temperatura e anota quando a MÉDIA de 5 minutos passa do limite (um pico solto não conta)."""
+        t = self._temp_fn()
+        if t:
+            self._note_temp(time.time(), t.get("cpu"), t.get("gpu"))
+        return t
+
+    def _note_temp(self, now, cpu, gpu):
+        q = self._temps
+        if q and now - q[-1][0] > 60:          # ficou sem ler (suspensão, monitor desligado): recomeça
+            q.clear()
+        q.append((now, cpu, gpu))
+        while now - q[0][0] > HEAT_SECS:
+            q.popleft()
+        if now - q[0][0] < HEAT_SECS * 0.9:
+            return
+        avg = {}
+        for k, i, limit in (("cpu", 1, HEAT_CPU), ("gpu", 2, HEAT_GPU)):
+            v = [x[i] for x in q if x[i] is not None]
+            if v and sum(v) / len(v) >= limit:
+                avg[k] = round(sum(v) / len(v))
+        if avg:
+            save = now - self._heat.get("t", 0) >= 60
+            self._heat = dict(avg, t=now)
+            if save:
+                _save("calor.json", self._heat)
+
+    def heat(self):
+        """{"cpu"|"gpu": média, "t": quando} da última vez que ficou quente por 5 minutos, ou {}."""
+        return dict(self._heat)
 
     # ---- leitura
     def _add(self, event):

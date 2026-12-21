@@ -10,6 +10,8 @@ js: web/pages.js
 ## O que tem na tela (desde 2026-12-21, ver [[Plano Início e algoritmo]])
 - **4 cartões** no topo (`cardsHtml`): temperatura (com "CPU sem limite" ou "CPU limitada agora"), disco do Windows, travadas da semana, tempo para ligar. Cada um abre a tela dele (`data-to`).
 - **Fila do que fazer** (`queueHtml`): no máximo 5 passos; o resto vira "E mais N coisas". Sem passos: "Tudo certo". Cada passo tem um botão e "Agora não" (adia 7 dias, `home_snooze`).
+- **"Saber mais"** em cada passo (`more`, textos em `MORE`).
+- A limpeza do Início nunca inclui `browsers` nem `appcache`; o que a última limpeza não conseguiu apagar (`prefs.junk_left`) não volta a ser oferecido. Ajuste já tentado (`prefs.opt_tried`, `home_state().tried`) fica 30 dias sem ser oferecido.
 - **Dica do dock** (`dockHtml`), abaixo da fila: `home_state().dock`. Ver [[Dock]].
 - **Aviso único** do menu curto (`INFO.menu_hint`, `ui_hint_seen`).
 
@@ -19,7 +21,7 @@ A nota 0-100 e o radar saíram. Gráficos ao vivo e ficha técnica foram para Sa
 | id | De onde vem | Botão faz |
 |---|---|---|
 | `disk:*`, `full` | `health.disk_health`, espaço livre no C: | abre a tela |
-| `stutter`, `hot`, `reboot`, `boot` | [[travadas.py]], picos de `usage.stats`, `health`, [[boottime.py]] | abre a tela |
+| `stutter`, `hot`, `reboot`, `boot` | [[travadas.py]], `travadas.Detector.heat()` (média de 5 min), `health`, [[boottime.py]] | abre a tela |
 | `limit` | `limite.py`: contador "% Performance Limit" agora e evento 37 (Kernel-Processor-Power) dos últimos 7 dias, só os de 60 s ou mais | abre Temperatura |
 | `close` | `usage.closable_now` (marcados) + dicas de `rec_state` (desmarcados) | lista → `home_close` |
 | `clean` | `Api._quick_cleaners` + `backend.measure` | lista → `quick_clean(keys)` |

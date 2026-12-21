@@ -5,6 +5,7 @@ import glob
 import heapq
 import json
 import os
+import sys
 import re
 import shutil
 import subprocess
@@ -425,6 +426,11 @@ def measure(c, cancel=None, progress=None, step=None):
         total = 0
         for k, p in enumerate(paths):
             total += path_size(p, cancel, progress)
+            if os.path.isdir(p):                     # não promete o que a limpeza vai pular
+                try:
+                    total -= sum(path_size(e.path) for e in os.scandir(p) if e.name.startswith("_MEI") and _busy_mei(e.path))
+                except OSError:
+                    pass
             if step is not None:
                 step(k + 1, len(paths))
         c.size = total
@@ -485,6 +491,22 @@ def _wipe(p):
         pass
 
 
+def _busy_mei(d):
+    """Pasta _MEI* (arquivos de um .exe do PyInstaller) que ainda pode estar em uso. Sobra de programa fechado à força: False."""
+    if os.path.normcase(d) == os.path.normcase(getattr(sys, "_MEIPASS", "")):
+        return True
+    try:
+        if time.time() - os.path.getmtime(d) < 3600:
+            return True
+        dlls = [e.path for e in os.scandir(d) if e.name.lower().endswith(".dll")]
+        for p in dlls:
+            with open(p, "r+b"):        # DLL carregada não abre para escrita; não escreve nada
+                pass
+    except OSError:
+        return True
+    return not dlls
+
+
 def run_cleaner(c):
     before = measure(c)
     stopped = []
@@ -505,7 +527,7 @@ def run_cleaner(c):
                         continue
                     for ch in children:
                         # pasta _MEI* = arquivos do próprio programa (e de outros .exe do PyInstaller) em uso
-                        if os.path.basename(ch).startswith("_MEI"):
+                        if os.path.basename(ch).startswith("_MEI") and _busy_mei(ch):
                             continue
                         _wipe(ch)
                 else:

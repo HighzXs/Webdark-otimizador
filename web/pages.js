@@ -18,7 +18,8 @@ Pages.home = (() => {
   const MAX = 5;
   const ready = () => TW.state.user !== null && TW.state.sys !== null;
   // o que o passo dos ajustes ligaria agora (mesma regra do Python: sem risco, existe no PC, desligado)
-  const pending = () => AREAS.flatMap(([id]) => TW.items(id)).filter((t) => !t.risk && t.auto !== false && t.available && !t.on);
+  const pending = () => AREAS.flatMap(([id]) => TW.items(id)).filter((t) => !t.risk && t.auto !== false && t.available && !t.on
+    && !(st.data && st.data.tried && st.data.tried.includes(t.key)));      // já tentado pelo Início e não ficou: não insiste
   const plural = (n, one, many) => `${n} ${n === 1 ? one : many}`;
   const mb = (n) => (n >= 1024 ? (n / 1024).toFixed(1).replace(".", ",") + " GB" : Math.round(n) + " MB");
 
@@ -51,7 +52,7 @@ Pages.home = (() => {
       <div class="hm-t"><b>${esc(s.title)}</b><div class="muted">${esc(run ? run.text : s.text)}${fail}</div>
         ${run ? `<div class="bar" role="progressbar" aria-valuenow="${Math.round(run.pct)}"><i style="width:${run.pct}%"></i></div>` : ""}</div>
       <div class="hm-act">${s.btn ? `<button class="${i === 0 ? "btn" : "ghost"}" data-a="do" ${run || st.opt || st.cleaning ? "disabled" : ""}>${esc(s.btn)}</button>` : ""}
-        ${run ? "" : '<button class="link" data-a="later">Agora não</button>'}</div></div>`;
+        <button class="link" data-a="more">Saber mais</button>${run ? "" : '<button class="link" data-a="later">Agora não</button>'}</div></div>`;
   }
 
   function queueHtml() {
@@ -193,6 +194,26 @@ Pages.home = (() => {
     paint();
   });
 
+  // ---- "Saber mais": o que é, o que o botão faz e o que pode dar errado
+  const MORE = {
+    stutter: "O WebDark anota o que o PC fazia em cada travada. O botão só abre a lista, com a causa mais provável e o que fazer. Não muda nada.",
+    limit: "O próprio Windows avisa quando o PC segura a velocidade do processador, quase sempre por calor ou falta de energia. Limpar a ventoinha e usar o carregador costuma resolver. O botão só abre a tela de temperatura.",
+    hot: "Só aparece quando a média de 5 minutos passa de 90 °C no processador ou 85 °C na placa de vídeo. Um pico rápido não conta. O botão só abre a tela de temperatura.",
+    reboot: "Reiniciar termina atualizações pendentes e limpa o que foi se acumulando. O WebDark não reinicia sozinho.",
+    boot: "O tempo é medido pelo Windows. O botão mostra o que abre junto com ele.",
+    close: "Fecha só o que você deixar marcado, depois de confirmar. O que não foi salvo nesses programas se perde. Eles continuam instalados.",
+    clean: "Apaga só os itens marcados: temporários, lixeira e sobras do Windows. Cache de navegador e de aplicativos não entra. O que sai não volta.",
+    tweaks: "Ajustes do Windows marcados como sem risco. Cada um pode ser desfeito na tela dele. O que não ficar ligado não é oferecido de novo por 30 dias.",
+    startup: "Tira da inicialização, sem desinstalar. Dá para religar em Apps, Inicialização.",
+    full: "Mostra quais pastas ocupam mais espaço. Não apaga nada.",
+  };
+  function more(s) {
+    const names = s.id === "tweaks" ? pending().map((t) => t.name) : (s.items || []).map((x) => x.name);
+    confirmBox({ title: s.title, ok: "Entendi", cancel: "Voltar",
+      bodyHtml: `<p>${esc(s.text)}</p><p>${esc(MORE[s.id] || "O Windows avisou sobre o disco. O botão só abre os detalhes. Vale guardar uma cópia do que é importante.")}</p>`
+        + (names.length ? `<p class="muted">${names.map(esc).join(" · ")}</p>` : "") });
+  }
+
   async function onClick(e) {
     const to = e.target.closest("[data-to]");
     if (to) { if (to.dataset.to) go(...to.dataset.to.split("/")); return; }
@@ -208,6 +229,7 @@ Pages.home = (() => {
     }
     const row = b.closest("[data-id]"), s = row && queue().find((x) => x.id === row.dataset.id);
     if (!s) return;
+    if (a === "more") return more(s);
     if (a === "later") {
       drop(s.id);
       if (s.id === "tweaks") st.data.snoozed = st.data.snoozed.concat("tweaks");

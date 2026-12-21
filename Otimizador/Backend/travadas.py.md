@@ -15,6 +15,8 @@ Roda enquanto o WebDark está aberto (inclusive na bandeja). Preferência `trava
 | Programas | `snapshot` (NtQuerySystemInformation, ~6 ms; psutil custava 350 ms), `busiest` |
 | Causa | `verdict` (regras, com os números), `judge` (junta o que houve fora de jogo); `windows_events` (System: driver de vídeo, disco interno, WHEA, falta de memória, Kernel-Power 41) |
 | Travou de vez | caixa-preta `travadas_caixa.json` a cada 5 s; `_recover` na abertura só registra se o Windows confirmar o desligamento |
+| Memória esvaziada | `refill`: muita página lida do disco com RAM sobrando (RAMMap, limpadores) |
+| Calor | `_note_temp`/`heat()`: só conta se a média de 5 min passar de 90 °C (CPU) ou 85 °C (GPU); `calor.json` |
 | Histórico | `travadas.json` (200 registros, 14 dias) |
 
 O build leva `--add-data "presentmon;presentmon"` ([[Build e release]]). Tela: Saúde > Travadas ([[Saúde]]).

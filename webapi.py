@@ -276,9 +276,11 @@ class Api:
         return out
 
     def _home_read_junk(self):
-        out = []
+        out, left = [], self._prefs.get("junk_left") or {}
         for c in self._quick_cleaners():
-            n = bk.measure(c)
+            if c.key in ("browsers", "appcache"):        # cache de navegador e de app: nunca no Início (faz relogar)
+                continue
+            n = bk.measure(c) - left.get(c.key, 0)        # o que a última limpeza não conseguiu apagar não volta
             if n > 0:
                 out.append({"key": c.key, "name": c.name, "size": n, "checked": True})
         return out
@@ -319,13 +321,13 @@ class Api:
         facts = {k: self._home_get(k)[0] for k in self._HOME_TTL}
         facts["stutter"] = fila.stutter(self._travadas.report()["events"], now)
         facts["temp"] = self._home_temp.read()
-        t = usage.stats(self._usage.data(), now).get("temp") or {}
-        facts["peak"] = {"cpu": t.get("g_cpu_max"), "gpu": t.get("g_gpu_max")}
+        facts["heat"] = self._travadas.heat()
         total, _, free = bk.disk_usage((os.environ.get("SystemDrive") or "C:") + "\\")
         facts["drive"] = {"free": free, "total": total}
         facts["reboot"], facts["uptime"] = health._reboot_pending(), health.uptime_days()
         snoozed = {k: v for k, v in (self._prefs.get("home_snooze") or {}).items() if v > now}
-        return {"steps": fila.steps(facts, snoozed, now), "cards": fila.cards(facts), "snoozed": sorted(snoozed),
+        return {"steps": fila.steps(facts, snoozed, now), "cards": fila.cards(facts, now),
+                "tried": [k for k, v in (self._prefs.get("opt_tried") or {}).items() if v > now - 30 * 86400], "snoozed": sorted(snoozed),
                 "scanning": self._home_busy, "admin": bk.is_admin(), "dock": self._dock_promo(now)}
 
     def home_state(self, scan=True, again=""):
@@ -580,6 +582,8 @@ class Api:
                 self._emit("clean:step", {"i": i, "n": len(cleaners), "name": c.name})
                 freed = bk.run_cleaner(c)
                 total += freed
+                self._prefs.setdefault("junk_left", {})[c.key] = c.size      # sobrou (em uso)
+            self._save_prefs()
             bk.history_add("Faxina rápida", total)
             self._emit("clean:done", {"freed": total, "before": before, "after": bk.disk_usage("C:\\")[2]})
 
@@ -1396,6 +1400,9 @@ class Api:
                                 elif laptop and t.key in self._OPT_BATTERY:
                                     battery_skip += 1
                 n, note = len(todo), ""
+                tried = self._prefs.setdefault("opt_tried", {})     # o Início não oferece de novo o que já foi tentado
+                tried.update({t.key: time.time() for _, t in todo})
+                self._save_prefs()
                 if any(k != "user" for k, _ in todo) and not self._restore_done:
                     self._emit("opt:progress", {"i": 0, "n": n, "name": "Criando um ponto de restauração"})
                     ok, note = bk.create_restore_point("WebDark - antes de Otimizar tudo")
