@@ -33,6 +33,7 @@ import webview
 
 import backend as bk
 import bench
+import famous
 import score
 import undo
 import cache
@@ -138,6 +139,7 @@ class Api:
         self._home_temp = thermal.QuickTemp(self._sensor)
         self._bench = bench.Runner(thermal.QuickTemp(self._sensor).read)
         self._score = score.Runner(thermal.QuickTemp(self._sensor).read)
+        self._famous = famous.Runner(thermal.QuickTemp(self._sensor).read)
         if bench.ARG in sys.argv and bk.is_admin():          # reaberto pela tarefa agendada: continua o teste
             self._bench.resume()
 
@@ -185,9 +187,29 @@ class Api:
         threading.Timer(0.6, self.quit).start()
         return {"ok": True, "msg": "Confirme na janela que vai abrir."}
 
+    # ------------------------------------------------------------------ benchmarks conhecidos
+    def famous_state(self):
+        return self._famous.state()
+
+    def famous_install(self):
+        self._famous.install()
+        return {}
+
+    def famous_start(self, stress):
+        if self._cfg.enabled:                                 # o vigia baixa o clock e mudaria a pontuação
+            return {"msg": "Desligue o vigia de temperatura (aba Temperatura) e comece de novo."}
+        if self._bench.running or self._score.running:
+            return {"msg": "Espere o outro teste terminar."}
+        self._famous.start(stress)
+        return {}
+
+    def famous_cancel(self):
+        self._famous.cancel()
+        return {}
+
     # ------------------------------------------------------------------ nota do PC
     def score_start(self):
-        if not self._bench.running:
+        if not (self._bench.running or self._famous.running):
             self._score.start()
         return self.score_state()
 
@@ -941,6 +963,7 @@ class Api:
 
     def _shutdown(self):
         self._quitting = True
+        self._famous.cancel()
         try:
             self._popup.close()
             self._lean.shutdown()                              # a página precisa estar acordada para fechar
