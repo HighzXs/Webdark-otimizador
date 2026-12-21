@@ -1,5 +1,6 @@
 /* Saúde > Travadas (pagestravadas.js). Cores dos três tipos conferidas para daltonismo sobre o cartão escuro. */
-.tv-body { display: flex; flex-direction: column; gap: 10px; flex: none; }
+.tv-body { display: flex; flex-direction: column; gap: 10px; flex: 1; min-height: 0; overflow-y: auto; }   /* a página tem altura fixa: rola aqui */
+.tv-body > * { flex: none; }
 .tv-engasgo { background: #c98500; }
 .tv-congelou { background: #3987e5; }
 .tv-desligou { background: #e34948; }
