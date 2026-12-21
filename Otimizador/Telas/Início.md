@@ -8,7 +8,7 @@ js: web/pages.js
 **JS**: `web/pages.js` → `Pages.home`. **CSS**: `web/home.css` (`.hm-*`). **Python**: `fila.py` (ordem e textos) e `Api.home_*` em [[webapi.py]]. Banner de atualização: `updBanner` em `web/pages5.js`.
 
 ## O que tem na tela (desde 2026-12-21, ver [[Plano Início e algoritmo]])
-- **4 cartões** no topo (`cardsHtml`): temperatura, disco do Windows, travadas da semana, tempo para ligar. Cada um abre a tela dele (`data-to`).
+- **4 cartões** no topo (`cardsHtml`): temperatura (com "CPU sem limite" ou "CPU limitada agora"), disco do Windows, travadas da semana, tempo para ligar. Cada um abre a tela dele (`data-to`).
 - **Fila do que fazer** (`queueHtml`): no máximo 5 passos; o resto vira "E mais N coisas". Sem passos: "Tudo certo". Cada passo tem um botão e "Agora não" (adia 7 dias, `home_snooze`).
 - **Dica do dock** (`dockHtml`), abaixo da fila: `home_state().dock`. Ver [[Dock]].
 - **Aviso único** do menu curto (`INFO.menu_hint`, `ui_hint_seen`).
@@ -20,6 +20,7 @@ A nota 0-100 e o radar saíram. Gráficos ao vivo e ficha técnica foram para Sa
 |---|---|---|
 | `disk:*`, `full` | `health.disk_health`, espaço livre no C: | abre a tela |
 | `stutter`, `hot`, `reboot`, `boot` | [[travadas.py]], picos de `usage.stats`, `health`, [[boottime.py]] | abre a tela |
+| `limit` | `limite.py`: contador "% Performance Limit" agora e evento 37 (Kernel-Processor-Power) dos últimos 7 dias, só os de 60 s ou mais | abre Temperatura |
 | `close` | `usage.closable_now` (marcados) + dicas de `rec_state` (desmarcados) | lista → `home_close` |
 | `clean` | `Api._quick_cleaners` + `backend.measure` | lista → `quick_clean(keys)` |
 | `tweaks` | montado no JS com o estado de `TW` ([[Otimização]]): sem risco, existe, desligado | `optimize()` → `optimize_all` |

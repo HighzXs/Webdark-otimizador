@@ -1,5 +1,7 @@
-"""Detector de travadas: enquanto há jogo, anota o que o PC fazia quando ele engasgou, congelou ou desligou.
+"""Detector de travadas: anota o que o PC fazia quando ele engasgou, congelou ou desligou, no jogo e fora dele.
 
+- Fora de jogo (_watch_desktop) não há quadros para medir. Dois sinais: o próprio monitor ficou sem rodar (o PC inteiro
+  parou) ou a janela da frente não respondeu (o programa travou).
 - Quadros do jogo pelo PresentMon (Intel, MIT; ETW, sem injetar nada no jogo). Precisa de administrador.
 - Uma leitura por segundo dos contadores do Windows (PDH próprio: o do memwatch mede média desde a última leitura).
 - A lista de processos só a cada 5 s e no pico, para o monitor não virar a causa.
@@ -41,6 +43,14 @@ BOX_EVERY = 5
 BOX_KEEP = 24            # 24 x 5 s = últimos 2 minutos na caixa-preta
 KEEP_EVENTS = 200
 KEEP_DAYS = 14
+
+# fora de jogo
+TICK = 0.25              # s entre olhadas
+STALL = 1.0              # s a mais que o esperado sem o monitor rodar = o PC parou
+PING_MS = 1200           # a janela da frente não responde nisso = programa travado
+ACTIVE = 300             # s: sem mexer no PC há mais que isso, não conta (ninguém viu, ou é o Windows dormindo)
+MATCH_AFTER = 35         # s: espera o Windows gravar o que aconteceu antes de cruzar
+AWAY = "Fora do jogo"
 
 COUNTERS = {
     "cpu": r"\Processor Information(_Total)\% Processor Time",
@@ -362,6 +372,18 @@ def verdict(sample, busy=None, windows=(), frame=None):
     return "Não deu para saber", "nenhum dos sinais medidos saiu do normal"
 
 
+def judge(event, windows=()):
+    """Causa e detalhe de um momento. `what` e `app` só existem fora de jogo."""
+    cause, detail = verdict(event["sample"], event["busy"], windows, event["frame"])
+    if event.get("what"):
+        if cause == "Não deu para saber":
+            detail = "nada mais saiu do normal"
+            if event.get("app"):
+                cause = f"{event['app']} parou de responder"
+        detail = f"{event['what']}; {detail}"
+    return cause, detail
+
+
 def worst(samples):
     """Junta leituras num "pior caso": maior de tudo, menor RAM livre e menor clock."""
     out = {}
@@ -385,6 +407,7 @@ class Detector:
         self._events = _load("travadas.json", [])
         self.running = None          # nome do jogo sendo vigiado
         self.frames_on = False
+        self.desktop = False         # vigiando fora de jogo
 
     # ---- ciclo
     def start(self):
@@ -404,9 +427,13 @@ class Detector:
             bugreport.log(traceback.format_exc())
         while not self._stop.wait(3):
             try:
-                g = self._on_fn() and self._game()
+                if not self._on_fn():
+                    continue
+                g = self._game()
                 if g:
                     self._watch(g)
+                else:
+                    self._watch_desktop()
             except Exception:
                 bugreport.log(traceback.format_exc())
                 self._stop.wait(30)
@@ -443,6 +470,84 @@ class Detector:
         if temps:
             s["cpu_temp"], s["gpu_temp"] = temps.get("cpu"), temps.get("gpu")
         return s
+
+    def _watch_desktop(self):
+        """Fora de jogo, até abrir um jogo ou o monitor ser desligado."""
+        counters, cores = _Counters(), _Cores()
+        samples = collections.deque(maxlen=10)
+        box = collections.deque(maxlen=BOX_KEEP)
+        pending, temps, hang = [], None, None
+        procs, procs_t = snapshot(), time.time()
+        last, tick = _awake(), 0
+        _above_normal()                                  # o monitor não pode ser o último a ganhar o processador
+        self.desktop = True
+        try:
+            while not self._stop.wait(TICK) and self._on_fn():
+                now, clock = time.time(), _awake()
+                gap, last = clock - last - TICK, clock
+                tick += 1
+                if tick % 12 == 0 and self._game():
+                    break
+                if tick % 20 == 1:
+                    try:
+                        temps = self._temp_fn()
+                    except Exception:
+                        temps = None
+                stall = STALL <= gap < 120 and _idle() < ACTIVE
+                if tick % 4 == 1 or stall:
+                    samples.append(self._sample(counters, cores, temps))
+                found = None                             # (segundos, o que houve, programa)
+                if stall:
+                    found = (gap, f"o PC inteiro parou por {_secs(gap)}", None)
+                else:
+                    before = _awake()
+                    stuck = _stuck_app()
+                    last += _awake() - before            # a espera pela resposta não conta como PC parado
+                    if stuck and _idle() < ACTIVE:
+                        hang = hang or [before, stuck, False]
+                        if not hang[2] and _awake() - hang[0] >= 20:          # travado de vez: anota sem esperar voltar
+                            hang[2] = True
+                            found = (_awake() - hang[0], f"{stuck} está sem responder há mais de 20 s", stuck)
+                    elif hang:
+                        secs = before - hang[0]
+                        if not hang[2]:
+                            found = (secs, f"{hang[1]} parou de responder por {_secs(secs)}", hang[1])
+                        hang = None
+                if found:
+                    secs, what, app = found
+                    now = time.time()
+                    now_procs = snapshot()
+                    busy = busiest(procs, now_procs, max(now - procs_t, 1.0), skip_pids={os.getpid()})
+                    near = worst(list(samples)[-4:])
+                    front = app or _front_name()
+                    event = {"t": now, "game": f"{AWAY}, com {front} na frente" if front else AWAY, "kind": "congelou",
+                             "ms": round(secs * 1000), "count": 1, "what": what, "app": app, "sample": near, "busy": busy,
+                             "frame": None}
+                    event["cause"], event["detail"] = judge(event)
+                    if pending and now - pending[-1]["t"] <= MERGE:
+                        self._merge(pending[-1], event)
+                    else:
+                        pending.append(event)
+                        self._add(event)
+                    last = _awake()
+                if pending and now - pending[-1]["t"] >= MATCH_AFTER:
+                    self._match_windows(pending, pending[0]["t"] - 60)
+                    pending = []
+                    last = _awake()
+                if tick % 20 == 0:                       # a cada 5 s: nova base dos programas
+                    now_procs = snapshot()
+                    busy = busiest(procs, now_procs, now - procs_t, skip_pids={os.getpid()})
+                    procs, procs_t = now_procs, now
+                    if tick % 40 == 0:                   # caixa-preta a cada 10 s: se travar de vez, fica o que havia antes
+                        box.append({**worst(list(samples)[-10:]), "t": now, "busy": busy})
+                        _save("travadas_caixa.json", {"game": AWAY, "open": True, "rows": list(box)}, sync=True)
+        finally:
+            counters.close()
+            cores.close()
+            self.desktop = False
+            _save("travadas_caixa.json", {"game": AWAY, "open": False, "rows": []})
+            if pending:
+                self._match_windows(pending, pending[0]["t"] - 60)
 
     def _watch(self, game):
         pid, name = game["pid"], game["name"]
@@ -521,7 +626,7 @@ class Detector:
             for e in session:
                 kinds = {k for t, k in found if abs(t - e["t"]) <= 30 and k != "desligou"}
                 if kinds:
-                    e["cause"], e["detail"] = verdict(e["sample"], e["busy"], kinds, e["frame"])
+                    e["cause"], e["detail"] = judge(e, kinds)
             _save("travadas.json", self._events)
 
     def _recover(self):
@@ -558,19 +663,97 @@ class Detector:
                 old["kind"] = "congelou"
             if new["ms"] >= old["ms"]:
                 old["ms"], old["frame"], old["busy"] = new["ms"], new["frame"], new["busy"]
+                for k in ("game", "what", "app"):
+                    if k in new:
+                        old[k] = new[k]
             old["sample"] = worst([old["sample"], new["sample"]])
-            old["cause"], old["detail"] = verdict(old["sample"], old["busy"], frame=old["frame"])
+            old["cause"], old["detail"] = judge(old)
             _save("travadas.json", self._events)
 
     def report(self):
         with self._lock:
             events = [{k: e.get(k) for k in ("t", "game", "kind", "ms", "count", "cause", "detail")} for e in self._events]
-        return {"running": self.running, "frames": self.frames_on, "events": events[::-1]}
+        return {"running": self.running, "desktop": self.desktop, "frames": self.frames_on, "events": events[::-1]}
 
     def clear(self):
         with self._lock:
             self._events = []
             _save("travadas.json", self._events)
+
+
+def _awake():
+    """Segundos em que o PC esteve acordado (suspensão e hibernação não contam)."""
+    n = ctypes.c_ulonglong()
+    ctypes.windll.kernel32.QueryUnbiasedInterruptTime(ctypes.byref(n))
+    return n.value / 1e7
+
+
+def _secs(s):
+    return f"{s:.1f} s".replace(".", ",")
+
+
+def _above_normal():
+    k32 = ctypes.WinDLL("kernel32")
+    k32.GetCurrentThread.restype = wintypes.HANDLE
+    k32.SetThreadPriority.argtypes = [wintypes.HANDLE, ctypes.c_int]
+    k32.SetThreadPriority(k32.GetCurrentThread(), 1)
+
+
+def _idle():
+    """Segundos desde a última tecla ou movimento de mouse."""
+    class _Last(ctypes.Structure):
+        _fields_ = [("cbSize", wintypes.UINT), ("dwTime", wintypes.DWORD)]
+    info = _Last(ctypes.sizeof(_Last), 0)
+    if not ctypes.windll.user32.GetLastInputInfo(ctypes.byref(info)):
+        return 0.0
+    return ((ctypes.windll.kernel32.GetTickCount() - info.dwTime) & 0xFFFFFFFF) / 1000
+
+
+def _front():
+    """(janela, pid) da frente, ou (None, 0)."""
+    u32 = ctypes.WinDLL("user32")
+    u32.GetForegroundWindow.restype = wintypes.HWND
+    u32.GetWindowThreadProcessId.argtypes = [wintypes.HWND, ctypes.POINTER(wintypes.DWORD)]
+    hwnd = u32.GetForegroundWindow()
+    pid = wintypes.DWORD()
+    if hwnd:
+        u32.GetWindowThreadProcessId(hwnd, ctypes.byref(pid))
+    return hwnd, pid.value
+
+
+def _name(pid):
+    try:
+        return psutil.Process(pid).name()
+    except (psutil.Error, ValueError):
+        return ""
+
+
+def _front_name():
+    pid = _front()[1]
+    return _name(pid) if pid and pid != os.getpid() else ""
+
+
+def _answers(hwnd, ms=PING_MS):
+    """A janela responde dentro de `ms`? (mensagem vazia: não muda nada no programa)"""
+    u32 = ctypes.WinDLL("user32", use_last_error=True)
+    u32.SendMessageTimeoutW.argtypes = [wintypes.HWND, wintypes.UINT, wintypes.WPARAM, wintypes.LPARAM, wintypes.UINT,
+                                        wintypes.UINT, ctypes.c_void_p]
+    u32.SendMessageTimeoutW.restype = ctypes.c_ssize_t
+    u32.IsHungAppWindow.argtypes = [wintypes.HWND]
+    result = ctypes.c_size_t()
+    start = _awake()
+    if u32.SendMessageTimeoutW(hwnd, 0, 0, 0, 0x0002, ms, ctypes.byref(result)):       # WM_NULL, SMTO_ABORTIFHUNG
+        return True
+    # falha na hora sem estar travada = sem permissão (programa de administrador) ou janela que fechou
+    return not (_awake() - start >= ms / 1000 * 0.8 or u32.IsHungAppWindow(hwnd))
+
+
+def _stuck_app():
+    """Nome do programa da frente se ele não está respondendo, senão None."""
+    hwnd, pid = _front()
+    if not hwnd or pid == os.getpid() or _answers(hwnd):
+        return None
+    return _name(pid) or "O programa da frente"
 
 
 def _is_hung():

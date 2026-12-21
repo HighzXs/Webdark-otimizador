@@ -5,6 +5,8 @@ inicialização. O passo dos ajustes sem risco é montado na tela (web/pages.js)
 """
 from collections import Counter
 
+import limite
+
 SNOOZE_DAYS = 7          # "Agora não" esconde o passo por este tempo
 MIN_CLOSE_MB = 300       # fechar programas: só vale mostrar a partir daqui
 MIN_JUNK = 200 * 1024 ** 2
@@ -35,12 +37,18 @@ def _low_disk(drive):
     return bool(drive and drive.get("total") and drive["free"] / drive["total"] < LOW_DISK)
 
 
+def _limited(limit):
+    """True/False se o PC está segurando o processador agora; None sem leitura."""
+    pct = (limit or {}).get("now")
+    return None if pct is None else pct < limite.NOW_PCT
+
+
 def _plural(n, one, many):
     return f"{n} {one if n == 1 else many}"
 
 
 def steps(f, snoozed=None, now=0.0):
-    """f: {"stutter", "temp", "peak", "disks", "drive", "reboot", "uptime", "boot", "close", "junk", "startup"}
+    """f: {"stutter", "limit", "temp", "peak", "disks", "drive", "reboot", "uptime", "boot", "close", "junk", "startup"}
     (o que ainda não foi lido vem None). snoozed: {id: até quando}. -> lista de passos, já na ordem."""
     out = []
 
@@ -56,8 +64,17 @@ def steps(f, snoozed=None, now=0.0):
     st = f.get("stutter") or {}
     if st.get("week"):
         why = f" A causa mais comum: {st['cause'].lower()}." if st.get("cause") else ""
-        add(2, "stutter", "problem", f"O jogo travou {_plural(st['week'], 'vez', 'vezes')} nesta semana",
+        add(2, "stutter", "problem", f"O PC travou {_plural(st['week'], 'vez', 'vezes')} nesta semana",
             "Veja o que o PC fazia em cada uma e o que resolve." + why, "Ver travadas", go=["protect", "travadas"])
+
+    lim = f.get("limit") or {}
+    tip = " Costuma ser calor ou falta de energia: limpe a ventoinha, use o carregador e teste o plano Equilibrado."
+    if _limited(lim):
+        add(2.5, "limit", "problem", "O PC está segurando o processador agora",
+            f"A velocidade está limitada a {lim['now']:.0f}%." + tip, "Ver temperatura", go=["protect", "security"])
+    elif lim.get("count"):
+        add(2.5, "limit", "problem", "O PC segurou o processador nesta semana",
+            f"O Windows anotou isso em {lim['last']}, por um bom tempo." + tip, "Ver temperatura", go=["protect", "security"])
 
     now_t, peak = f.get("temp") or {}, f.get("peak") or {}
     if _hot(now_t) or _hot(peak):
@@ -115,10 +132,12 @@ def steps(f, snoozed=None, now=0.0):
 
 
 def cards(f):
-    """Os 4 cartões de baixo. level: ok | care | bad | off (sem leitura)."""
+    """Os 4 cartões. level: ok | care | bad | off (sem leitura)."""
     t = f.get("temp") or {}
-    temp = {"cpu": t.get("cpu"), "gpu": t.get("gpu"),
-            "level": "off" if t.get("cpu") is None and t.get("gpu") is None else "bad" if _hot(t) else "ok"}
+    limited = _limited(f.get("limit"))
+    temp = {"cpu": t.get("cpu"), "gpu": t.get("gpu"), "limited": limited,
+            "level": "bad" if _hot(t) else "care" if limited
+            else "off" if t.get("cpu") is None and t.get("gpu") is None else "ok"}
     d = f.get("drive") or {}
     bad = any(x.get("level") == "bad" for x in f.get("disks") or [])
     care = any(x.get("level") == "care" for x in f.get("disks") or [])

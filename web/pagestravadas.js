@@ -1,17 +1,18 @@
-// Saúde > Travadas: o que o PC fazia quando o jogo engasgou, congelou ou desligou (travadas.py).
+// Saúde > Travadas: o que o PC fazia quando engasgou, congelou ou desligou, no jogo e fora dele (travadas.py).
 // Ordem da tela: o que mais trava (e o que fazer), quantas vezes, quando, por quê e só então cada momento.
 Pages.travadas = (() => {
   let timer = null, seen = "";
   const KINDS = [["engasgo", "Engasgos", "Engasgou"], ["congelou", "Congelamentos", "Congelou"], ["desligou", "Desligamentos", "Desligou sozinho"]];
   // categoria pela frase da causa (travadas.verdict): [teste, ícone, nome curto, o que fazer]
   const CATS = [
-    [/mem[óo]ria/i, "mem", "Memória RAM", "Feche os programas pesados antes de jogar (no Início, passo Fechar programas)."],
+    [/mem[óo]ria/i, "mem", "Memória RAM", "Feche os programas pesados (no Início, passo Fechar programas)."],
     [/v[íi]deo/i, "game", "Placa de vídeo", "Baixe a qualidade gráfica ou atualize o driver de vídeo."],
-    [/disco/i, "storage", "Disco", "Pause sincronização e downloads enquanto joga."],
+    [/disco/i, "storage", "Disco", "Pause sincronização e downloads."],
     [/esquentou|clock/i, "bolt", "Temperatura", "Limpe a ventoinha e ligue o vigia na aba Temperatura."],
     [/driver segurou/i, "settings", "Driver", "Atualize os drivers de rede, áudio e vídeo."],
     [/hardware/i, "shield", "Hardware", "Tire o overclock. Se continuar, teste memória e fonte."],
-    [/disputou|muito o disco/i, "apps", "Outro programa", "Feche o programa indicado antes de jogar."],
+    [/disputou|muito o disco/i, "apps", "Outro programa", "Feche o programa indicado."],
+    [/parou de responder/i, "apps", "Programa travado", "Se for sempre o mesmo programa, atualize ou reinstale."],
     [/processador/i, "system", "Processador", "Feche o que roda junto e baixe a opção de física ou distância."],
     [/./, "help", "Sem causa clara", "Nada saiu do normal nas medições."],
   ];
@@ -51,11 +52,11 @@ Pages.travadas = (() => {
       <summary><span class="tv-hour">${hour(e.t)}</span><span class="tv-tag"><i class="tv-${esc(e.kind)}"></i>${kind(e.kind)[2]} ${took(e)}</span>
         <span class="tv-what">${ICON(cat(e)[1])}${esc(e.cause)}</span><span class="tv-more">${ICON("chev")}</span></summary>
       <div class="tv-detail"><div>${esc(e.detail)}</div><div><b>O que fazer:</b> ${esc(cat(e)[3])}</div>
-        <div class="muted">${esc(e.game || "")}${e.count > 1 ? ` · ${e.count} quadros travados` : ""}</div></div></details>`;
+        <div class="muted">${esc(e.game || "")}${e.count > 1 ? ` · ${e.count} ${(e.game || "").startsWith("Fora do jogo") ? "vezes seguidas" : "quadros travados"}` : ""}</div></div></details>`;
 
   function report(events) {
     if (!events.length) return `<div class="card tv-hero"><div class="tv-badge">${ICON("shield")}</div><div>
-      <div class="tv-big">Nenhuma travada registrada</div><div class="muted">Jogue com o WebDark aberto. O que acontecer aparece aqui.</div></div></div>`;
+      <div class="tv-big">Nenhuma travada registrada</div><div class="muted">Deixe o WebDark aberto. O que acontecer aparece aqui.</div></div></div>`;
     const groups = CATS.map((c) => ({ icon: c[1], name: c[2], tip: c[3], n: events.filter((e) => cat(e) === c).length }))
       .filter((g) => g.n).sort((a, b) => b.n - a.n);
     let last = "";
@@ -77,8 +78,8 @@ Pages.travadas = (() => {
     $("#tv-clear").hidden = !d.events.length;
     $("#tv-now").textContent = !d.on ? "Desligado"
       : d.running ? `Vigiando ${d.running}${d.frames ? "" : " (sem ler os quadros)"}`
-        : d.admin ? "Esperando um jogo" : "Esperando um jogo (sem administrador não lê os quadros)";
-    $("#tv-now").classList.toggle("live", !!d.running);
+        : d.desktop ? "Vigiando o PC" : "Começando…";
+    $("#tv-now").classList.toggle("live", !!(d.running || d.desktop));
     const sig = JSON.stringify(d.events);
     if (sig === seen) return;                       // redesenhar à toa fecharia o que você abriu
     seen = sig;
@@ -92,8 +93,8 @@ Pages.travadas = (() => {
   return {
     mount(el) {
       seen = "";
-      el.innerHTML = head("Travadas", "O que o PC fazia quando o jogo engasgou, congelou ou desligou. A causa é a mais provável, não uma certeza.") + `
-        <div class="tools"><span class="muted">Vigiar durante o jogo</span><div class="sw" id="tv-on"></div><span class="tv-now muted" id="tv-now"></span><button class="ghost" id="tv-clear" hidden>Limpar</button></div>
+      el.innerHTML = head("Travadas", "O que o PC fazia quando engasgou, congelou ou desligou, no jogo e fora dele. A causa é a mais provável, não uma certeza.") + `
+        <div class="tools"><span class="muted">Vigiar o PC</span><div class="sw" id="tv-on"></div><span class="tv-now muted" id="tv-now"></span><button class="ghost" id="tv-clear" hidden>Limpar</button></div>
         <div id="tv-body" class="tv-body"></div>`;
       $("#tv-on").onclick = async (e) => paint(await api.travadas_set(!e.target.classList.contains("on")));
       $("#tv-clear").onclick = async () => {

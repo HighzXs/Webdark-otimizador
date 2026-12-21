@@ -37,7 +37,7 @@ Pages.home = (() => {
     return list;
   }
   const icon = (s) => s.id.startsWith("disk:") || s.id === "full" ? "storage"
-    : ({ stutter: "fps", hot: "speed", reboot: "refresh", boot: "bolt", close: "apps", clean: "space", tweaks: "settings", startup: "bolt" })[s.id] || "heart";
+    : ({ stutter: "fps", limit: "speed", hot: "speed", reboot: "refresh", boot: "bolt", close: "apps", clean: "space", tweaks: "settings", startup: "bolt" })[s.id] || "heart";
   const progress = (s) => s.id === "clean" ? st.cleaning : s.id === "tweaks" && st.opt
     ? { pct: st.opt.n ? (st.opt.i / st.opt.n) * 100 : 0, text: st.opt.i ? `${st.opt.i} de ${st.opt.n}: ${st.opt.name}` : st.opt.name } : null;
 
@@ -82,7 +82,9 @@ Pages.home = (() => {
     const card = (to, label, level, value, sub) => `<button class="card hm-card ${level}" data-to="${to}"><span>${label}</span><b>${value}</b><small>${esc(sub || "")}</small></button>`;
     if (!c) return ["Temperatura", "Disco do Windows", "Travadas", "Para ligar o PC"].map((l) => card("", l, "off", "…", "Lendo")).join("");
     const t = c.temp, deg = (n) => Math.round(n) + " °C";
-    const temp = t.cpu !== null && t.cpu !== undefined ? [deg(t.cpu), "processador" + (t.gpu != null ? ` · placa de vídeo ${deg(t.gpu)}` : "")]
+    // o PC está segurando o processador? (limite.py) Sem leitura: não diz nem que sim nem que não
+    const cpu = t.limited === true ? "CPU limitada agora" : t.limited === false ? "CPU sem limite" : "processador";
+    const temp = t.cpu !== null && t.cpu !== undefined ? [deg(t.cpu), cpu + (t.gpu != null ? ` · GPU ${deg(t.gpu)}` : "")]
       : t.gpu !== null && t.gpu !== undefined ? [deg(t.gpu), "placa de vídeo"] : ["–", "este PC não informa"];
     return card("protect/security", "Temperatura", t.level, temp[0], temp[1])
       + card("space/dirs", "Disco do Windows", c.disk.level, c.disk.free != null ? fmt(c.disk.free) + " livres" : "–", c.disk.note)

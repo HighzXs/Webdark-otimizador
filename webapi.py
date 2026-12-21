@@ -23,6 +23,7 @@ import psutil
 import autopt
 import travadas
 import fila
+import limite
 import winclose
 import betaswap
 import gamequiet
@@ -225,7 +226,7 @@ class Api:
         return True
 
     # ------------------------------------------------------------------ Início: fila do que fazer (fila.py)
-    _HOME_TTL = {"close": 45, "startup": 600, "junk": 600, "disks": 86400, "boot": 43200}   # segundos
+    _HOME_TTL = {"close": 45, "startup": 600, "junk": 600, "disks": 86400, "boot": 43200, "limit": 60}   # segundos
     _HOME_DISK = ("junk", "disks", "boot")                    # guardadas entre aberturas (cache.py)
 
     def _home_get(self, key):
@@ -291,7 +292,7 @@ class Api:
 
     def _home_refresh(self, keys):
         readers = {"close": self._home_read_close, "startup": self._home_read_startup, "junk": self._home_read_junk,
-                   "boot": self._home_read_boot,
+                   "boot": self._home_read_boot, "limit": limite.read,
                    "disks": lambda: [{"name": d.name, "level": d.level, "headline": d.headline} for d in health.disk_health()]}
 
         def work():
@@ -333,7 +334,7 @@ class Api:
         if again in self._HOME_TTL:
             self._home[again] = (0, None)                  # o valor velho mostraria de novo o passo já feito
         with self._home_lock:
-            stale = [k for k in ("close", "startup", "junk", "disks", "boot") if self._home_get(k)[1]]
+            stale = [k for k in ("close", "startup", "limit", "junk", "disks", "boot") if self._home_get(k)[1]]
             start = bool(scan and stale and not self._home_busy)
             if start:
                 self._home_busy = True
