@@ -13,14 +13,34 @@ import backend as bk
 
 ARG = "--gpu3d"
 TIMEOUT = 60
+GPU_FLAG = "--force_high_performance_gpu"
+
+
+def _ask_for_strong_gpu():
+    """O pywebview monta os argumentos do navegador sozinho (e ignora a variável de ambiente do WebView2), sem opção
+    para acrescentar. Ele lê REMOTE_DEBUGGING_PORT logo depois de montar: aproveitamos a leitura para somar o nosso."""
+    from webview.platforms import edgechromium
+
+    class Settings:
+        def __init__(self, real):
+            self.real = real
+
+        def __getitem__(self, key):
+            props = sys._getframe(1).f_locals.get("props")
+            if key == "REMOTE_DEBUGGING_PORT" and props is not None and GPU_FLAG not in props.AdditionalBrowserArguments:
+                props.AdditionalBrowserArguments += " " + GPU_FLAG
+            return self.real[key]
+
+    edgechromium.webview_settings = Settings(edgechromium.webview_settings)
 
 
 def window(out, page):
     """Roda no processo do teste."""
-    os.environ["WEBVIEW2_ADDITIONAL_BROWSER_ARGUMENTS"] = "--force_high_performance_gpu"
     import shutil
 
     import webview
+
+    _ask_for_strong_gpu()
 
     class Api:
         def done(self, fps, gpu):
