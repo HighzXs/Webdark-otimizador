@@ -41,12 +41,17 @@ def read_gpu():
     exe = shutil.which("nvidia-smi")
     if not exe:
         return {}
-    try:
-        r = subprocess.run([exe, "--query-gpu=" + ",".join(GPU_FIELDS.values()), "--format=csv,noheader,nounits"],
-                           capture_output=True, text=True, timeout=5, creationflags=0x08000000)
-    except (OSError, subprocess.SubprocessError):
-        return {}
-    return parse_gpu(r.stdout.strip().split("\n")[0]) if r.returncode == 0 and r.stdout.strip() else {}
+    names = list(GPU_FIELDS.values())
+    old = [n.replace("clocks_event_reasons", "clocks_throttle_reasons") for n in names]   # driver antigo
+    for query in (names, old, names[:7]):                # um campo que o driver não conhece derruba a consulta toda
+        try:
+            r = subprocess.run([exe, "--query-gpu=" + ",".join(query), "--format=csv,noheader,nounits"],
+                               capture_output=True, text=True, timeout=5, creationflags=0x08000000)
+        except (OSError, subprocess.SubprocessError):
+            return {}
+        if r.returncode == 0 and r.stdout.strip():
+            return parse_gpu(r.stdout.strip().split("\n")[0])
+    return {}
 
 
 class Sampler:

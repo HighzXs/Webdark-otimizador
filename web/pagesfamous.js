@@ -14,10 +14,13 @@
   function result(list) {
     const last = list[list.length - 1];
     if (!last) return "";
-    const prev = list.slice(0, -1).reverse().find((r) => r.stress === last.stress);
+    const clean = (r) => !(r.noisy || []).length;
+    const prev = clean(last) ? list.slice(0, -1).reverse().find((r) => r.stress === last.stress && clean(r)) : null;
     const lines = [
       `Processador (Cinebench R23): ${last.cpu} pontos${change(last.cpu, prev && prev.cpu)}${last.cpu_temp ? ` · até ${Math.round(last.cpu_temp)} °C` : ""}`,
       `Placa de vídeo (FurMark 2): ${last.gpu} pontos${change(last.gpu, prev && prev.gpu)}${last.gpu_temp ? ` · até ${Math.round(last.gpu_temp)} °C` : ""}`];
+    if (!clean(last)) lines.push(`Comparação não confiável: ${last.noisy.join(", ")} usou o processador durante o teste. Feche e pontue de novo.`);
+    if (last.trial) lines.push(last.trial);
     if (last.stress) {
       lines.push(last.cpu_drop >= 0.05 ? `O processador perdeu ${Math.round(last.cpu_drop * 100)}% da primeira à última volta (${last.cpu_laps.join(", ")}).`
         : `O processador aguentou: ${last.cpu_laps.join(", ")}.`);
@@ -27,8 +30,10 @@
     }
     const found = (last.achados || []).map((f) => `<div class="card tv-box"><b>${esc(f.title)}</b>
       <div class="muted">${esc(f.proof)}</div><div>${esc(f.advice)}</div>
-      ${(f.off || []).length ? `<div><button class="ghost sm" data-a="off" data-keys="${esc(f.off.map((t) => t.key).join(","))}">Desligar esses ajustes</button></div>` : ""}</div>`).join("");
-    const verdict = !last.achados ? "" : found ? `<b>O que está segurando este PC</b>${found}` : `<div>Nada de errado apareceu neste teste.</div>`;
+      ${(f.off || []).map((t) => `<div><button class="ghost sm" data-a="try" data-key="${esc(t.key)}">Testar sem “${esc(t.name)}”</button></div>`).join("")}</div>`).join("");
+    const blind = (last.missing || []).length ? `<div class="muted">Não consegui medir: ${esc(last.missing.join(", "))}.</div>` : "";
+    const verdict = !last.achados ? "" : (found ? `<b>O que está segurando este PC</b>${found}`
+      : `<div>Nada de errado apareceu${blind ? " no que consegui medir" : " neste teste"}.</div>`) + blind;
     const past = list.slice(-6, -1).reverse().map((r) => `${when(r.t)}${r.stress ? " estresse" : ""}: ${r.cpu} / ${r.gpu}`).join(" · ");
     return `<div>${lines.map((l) => `<div>${esc(l)}</div>`).join("")}</div>${verdict}
       <div class="muted">Medido em ${when(last.t)}${past ? `. Antes: ${esc(past)}` : ""}</div>`;
@@ -54,19 +59,18 @@
           : `<button class="btn sm" data-a="install">Baixar os benchmarks</button>`;
       box.innerHTML = `<div class="card tv-box"><b>Cinebench e FurMark</b>
         <div class="muted">${s.running ? `${esc(s.now)}… não use o PC nem feche a janela do teste.` : "Benchmarks conhecidos, para conferir se a pontuação subiu e até onde o PC aguenta."}</div>
-        ${s.error ? `<div class="muted">${esc(s.error)}</div>` : ""}${result(s.history)}<div>${actions}</div></div>`;
+        ${s.error ? `<div class="muted">${esc(s.error)}</div>` : ""}${s.trial ? `<div>Em teste, desligado: ${esc(s.trial)} <button class="ghost sm" data-a="revert">Ligar de volta</button></div>` : ""}${result(s.history)}<div>${actions}</div></div>`;
     };
 
     box.onclick = async (e) => {
       const a = e.target.dataset && e.target.dataset.a;
       if (!a) return;
-      if (a === "off") {
-        const keys = e.target.dataset.keys.split(",");
-        if (!(await confirmBox({ title: "Desligar esses ajustes?", ok: "Desligar",
-          body: "Depois aperte Pontuar de novo: o resultado mostra se subiu, caiu ou ficou igual. Para voltar, ligue na tela Ajustes." }))) return;
-        let done = 0;
-        for (const k of keys) done += (await api.systweak_set(k, false)) ? 1 : 0;
-        return toast(done === keys.length ? "Desligando. Pontue de novo para comparar." : "Precisa de administrador para desligar.");
+      if (a === "try" || a === "revert") {
+        if (a === "try" && !(await confirmBox({ title: "Desligar este ajuste para testar?", ok: "Desligar",
+          body: "Depois aperte Pontuar. Se a nota subir ou o PC esfriar, ele fica desligado. Se não, o WebDark liga de novo sozinho." }))) return;
+        const r = await (a === "try" ? api.famous_try(e.target.dataset.key) : api.famous_revert());
+        toast(r.msg);
+        seen = ""; return paint();
       }
       const ask = {
         install: { title: "Baixar os dois benchmarks?", ok: "Baixar e aceitar",

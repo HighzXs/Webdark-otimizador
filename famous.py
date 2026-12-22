@@ -14,9 +14,13 @@ import tempfile
 import threading
 import time
 
+import psutil
+
+import bench
 import coleta
 import diagnostico
 import paths
+import undo
 
 APPS = {"cinebench": ("Maxon.CinebenchR23", "Cinebench.exe"),
         "furmark": ("Geeks3D.FurMark.2", os.path.join("FurMark_win64", "furmark.exe"))}
@@ -98,6 +102,87 @@ def _save(run):
         json.dump((history() + [run])[-20:], f)
 
 
+def decide(base, run):
+    """O ajuste desligado só fica desligado se ajudou: nota 3% acima ou 4 °C a menos, sem nenhuma nota cair 3%."""
+    scores = [(run[k] - base[k]) / base[k] for k in ("cpu", "gpu") if base.get(k) and run.get(k)]
+    cooler = [base[k] - run[k] for k in ("cpu_temp", "gpu_temp") if base.get(k) and run.get(k)]
+    if not scores or min(scores) <= -0.03:
+        return "revert"
+    return "keep" if max(scores) >= 0.03 or max(cooler, default=0) >= 4 else "revert"
+
+
+def _trial_file():
+    return os.path.join(paths.data_dir(), "famous_trial.json")
+
+
+def trial():
+    try:
+        with open(_trial_file(), encoding="utf-8") as f:
+            return json.load(f)
+    except (OSError, ValueError):
+        return None
+
+
+def _set_trial(data):
+    if data is None:
+        try:
+            os.remove(_trial_file())
+        except OSError:
+            pass
+        return
+    with open(_trial_file(), "w", encoding="utf-8") as f:
+        json.dump(data, f)
+
+
+def try_off(key):
+    """Desliga UM ajuste para o próximo "Pontuar" decidir. O estado é gravado antes de mexer. -> (ok, mensagem)"""
+    if trial():
+        return False, "Já há um ajuste em teste. Aperte Pontuar ou volte ele."
+    last = next((r for r in reversed(history()) if not r.get("stress")), None)
+    if not last or last.get("noisy"):
+        return False, "Antes, aperte Pontuar com os programas fechados: preciso de uma nota boa para comparar."
+    item = next((x for x in bench.candidates() if x["key"] == key), None)
+    if not item or not item["on0"]:
+        return False, "Esse ajuste não está ligado."
+    _set_trial({"item": item, "base": last, "t": time.time()})
+    ok, msg = bench.set_tweak(item, False)
+    if not ok:
+        _set_trial(None)
+        return False, msg or "Não consegui desligar."
+    undo.mark(key, False)
+    return True, "Desligado. " + ("Reinicie o PC e aperte Pontuar." if item["reboot"] else "Agora aperte Pontuar.")
+
+
+def revert():
+    """Religa o ajuste em teste. -> (ok, mensagem)"""
+    data = trial()
+    if not data:
+        return False, "Nenhum ajuste em teste."
+    ok, msg = bench.set_tweak(data["item"], True)
+    if not ok:
+        return False, msg or "Não consegui religar."
+    bench.restore_records(data["item"])
+    _set_trial(None)
+    return True, "Religado." + (" Reinicie o PC para valer." if data["item"]["reboot"] else "")
+
+
+def settle(run):
+    """Depois de uma pontuação: decide o ajuste em teste. -> frase para a tela, ou None se ainda não dá."""
+    data = trial()
+    if not data or run.get("stress"):
+        return None
+    name = data["item"]["name"]
+    if run.get("noisy"):
+        return f"“{name}” continua em teste: feche os programas e pontue de novo."
+    if data["item"]["reboot"] and psutil.boot_time() < data["t"]:
+        return f"“{name}” continua em teste: reinicie o PC e pontue de novo."
+    if decide(data["base"], run) == "keep":
+        _set_trial(None)
+        return f"Desligar “{name}” ajudou neste PC: ficou desligado."
+    ok, msg = revert()
+    return f"Desligar “{name}” não ajudou. {msg}" if ok else f"“{name}” não ajudou, mas não consegui religar: {msg}"
+
+
 class Runner:
     def __init__(self, temp_fn, heat_on=lambda: []):
         self._temp_fn, self._heat_on = temp_fn, heat_on
@@ -112,7 +197,8 @@ class Runner:
 
     def state(self):
         return {"running": self.running, "now": self.now, "error": self.error,
-                "installed": all(find(n) for n in APPS), "history": history()}
+                "installed": all(find(n) for n in APPS), "history": history(),
+                "trial": (trial() or {}).get("item", {}).get("name")}
 
     def _start(self, target, *args):
         if self.running:
@@ -229,5 +315,8 @@ class Runner:
             run.update(gpu_temp=data["temp"], gpu_drop=drop, gpu_drop_at=when)
         sampler.enter(None)
         run["achados"] = diagnostico.analyze(sampler.samples, sampler.busy, self._heat_on())
+        run["noisy"] = diagnostico.noisy(sampler.busy)
+        run["missing"] = diagnostico.missing(sampler.samples)
+        run["trial"] = settle(run)
         coleta.save(sampler.samples, sampler.busy)
         _save(run)

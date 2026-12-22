@@ -6,6 +6,7 @@ from statistics import median
 
 # ajustes que gastam energia e esquentam: os primeiros suspeitos quando o problema é calor ou limite
 HEAT_TWEAKS = ("timer", "usb_suspend", "pcie_aspm", "throttle", "cpu_perf")
+NOISY = 8                                  # % do processador que já atrapalha a comparação
 IGNORE = ("cinebench.exe", "furmark.exe", "webdark.exe", "webdark-beta.exe", "nvidia-smi.exe")
 
 
@@ -20,7 +21,31 @@ def _share(samples, phase, test):
 
 def _mid(samples, phase, key, digits=0):
     v = _values(samples, phase, key)
-    return round(median(v), digits) if v else None
+    if not v:
+        return None
+    return round(median(v), digits) if digits else round(median(v))
+
+
+def missing(samples):
+    """O que este PC não deixou medir: sem isso, "nada de errado" não vale."""
+    out = []
+    if not _values(samples, "gpu", "gpu_use"):
+        out.append("placa de vídeo")
+    if not _values(samples, "cpu", "cpu_temp"):
+        out.append("temperatura do processador")
+    if not _values(samples, "cpu", "limit"):
+        out.append("limite do processador")
+    return out
+
+
+def noisy(busy):
+    """Programas que disputaram o processador: com eles a nota não serve para comparar."""
+    out = {}
+    for phase in ("repouso", "cpu"):
+        for name, v in (busy.get(phase) or {}).get("cpu") or []:
+            if v >= NOISY and name.lower() not in IGNORE:
+                out[name] = max(v, out.get(name, 0))
+    return [n for n, _ in sorted(out.items(), key=lambda kv: -kv[1])]
 
 
 def analyze(samples, busy, heat_on=()):
@@ -30,17 +55,18 @@ def analyze(samples, busy, heat_on=()):
     def add(fid, title, proof, advice, heat=False):
         off = [{"key": k, "name": n} for k, n in heat_on] if heat else []
         if off:
-            advice += " Vale desligar os ajustes que gastam energia e medir de novo: " + ", ".join(n for _, n in heat_on) + "."
+            advice += " Há ajustes que gastam energia ligados: teste um por vez."
         out.append({"id": fid, "title": title, "proof": proof, "advice": advice, "off": off})
 
     working = lambda s: s.get("gpu_use", 0) >= 90
-    if _share(samples, "gpu", lambda s: working(s) and s.get("gpu_cap")) >= 0.5:
+    slowed = lambda s: s.get("gpu_mhz_max") and s.get("gpu_mhz", 0) < s["gpu_mhz_max"] * 0.7
+    if _share(samples, "gpu", lambda s: working(s) and s.get("gpu_cap") and slowed(s)) >= 0.5:
         add("gpu_power", "Placa de vídeo segurada pela energia",
             f"{_mid(samples, 'gpu', 'gpu_w')} W de {_mid(samples, 'gpu', 'gpu_w_max')} W, "
             f"{_mid(samples, 'gpu', 'gpu_mhz')} MHz de {_mid(samples, 'gpu', 'gpu_mhz_max')}, "
             f"{_mid(samples, 'gpu', 'gpu_temp')} °C.",
             "O limite é do fabricante ou do modo de desempenho. Confira se está no carregador e no modo de desempenho "
-            "do programa do PC. O WebDark não muda esse limite.")
+            "do programa do PC. O WebDark não muda esse limite. O FurMark força mais que jogo: no jogo pode não acontecer.")
     hot_gpu = max(_values(samples, "gpu", "gpu_temp"), default=0)
     if hot_gpu >= 84 or _share(samples, "gpu", lambda s: s.get("gpu_hard_heat")) >= 0.2:
         add("gpu_heat", "Placa de vídeo esquentando demais", f"Chegou a {round(hot_gpu)} °C no teste.",

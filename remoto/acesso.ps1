@@ -19,6 +19,7 @@ function Desligar-Acesso {
     if (-not (Test-Path $estado)) { Write-Host 'O acesso já está desligado.'; return }
     $e = Get-Content $estado -Raw | ConvertFrom-Json
     Stop-Service sshd -Force -ErrorAction SilentlyContinue
+    Get-Process sshd, sshd-session -ErrorAction SilentlyContinue | Stop-Process -Force   # derruba quem ainda está conectado
     if (Test-Path $chaves) {
         $resto = @(Get-Content $chaves | Where-Object { $_ -notlike '*webdark-suporte*' })
         if ($resto.Count) { $resto | Set-Content $chaves -Encoding Ascii } else { Remove-Item $chaves -Force }
@@ -66,6 +67,8 @@ if (-not (Test-Path $cli)) {
 if (-not (Test-Path $cli)) { Desligar-Acesso; throw 'Não consegui instalar o ZeroTier.' }
 if (-not ((& $cli listnetworks) -match $REDE)) { & $cli join $REDE | Out-Null; $e.entrouNaRede = $true; $e | ConvertTo-Json | Set-Content $estado -Encoding UTF8 }
 
+# a regra padrão (aberta para qualquer rede) sai ANTES da primeira partida, que ainda aceita senha
+Disable-NetFirewallRule -Name 'OpenSSH-Server-In-TCP' -ErrorAction SilentlyContinue
 Start-Service sshd          # a primeira partida cria o sshd_config
 Stop-Service sshd -Force
 Copy-Item $config "$pasta\sshd_config.antes" -Force
@@ -74,7 +77,6 @@ Copy-Item $config "$pasta\sshd_config.antes" -Force
     Set-Content $config -Encoding Ascii
 Add-Content $chaves "from=`"$MEUIP`" $CHAVE" -Encoding Ascii
 icacls $chaves /inheritance:r /grant '*S-1-5-32-544:F' '*S-1-5-18:F' | Out-Null
-if ($padrao -or (Get-NetFirewallRule -Name 'OpenSSH-Server-In-TCP' -ErrorAction SilentlyContinue)) { Disable-NetFirewallRule -Name 'OpenSSH-Server-In-TCP' }
 New-NetFirewallRule -Name $regra -DisplayName 'WebDark suporte (SSH)' -Direction Inbound -Protocol TCP -LocalPort 22 -RemoteAddress $MEUIP -Action Allow | Out-Null
 Set-Service sshd -StartupType Manual
 Start-Service sshd

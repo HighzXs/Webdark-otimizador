@@ -209,6 +209,20 @@ class Api:
         self._famous.start(stress)
         return {}
 
+    def famous_try(self, key):
+        if key not in diagnostico.HEAT_TWEAKS or not bk.is_admin():
+            return {"msg": "Precisa de administrador."}
+        if self._famous.running or self._bench.running:
+            return {"msg": "Espere o teste terminar."}
+        ok, msg = famous.try_off(key)
+        self._scan_last = None
+        return {"ok": ok, "msg": msg}
+
+    def famous_revert(self):
+        ok, msg = famous.revert()
+        self._scan_last = None
+        return {"ok": ok, "msg": msg}
+
     def famous_cancel(self):
         self._famous.cancel()
         return {}
