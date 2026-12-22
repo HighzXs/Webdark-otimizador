@@ -33,6 +33,7 @@ import webview
 
 import backend as bk
 import bench
+import diagnostico
 import famous
 import score
 import undo
@@ -139,7 +140,7 @@ class Api:
         self._home_temp = thermal.QuickTemp(self._sensor)
         self._bench = bench.Runner(thermal.QuickTemp(self._sensor).read)
         self._score = score.Runner(thermal.QuickTemp(self._sensor).read)
-        self._famous = famous.Runner(thermal.QuickTemp(self._sensor).read)
+        self._famous = famous.Runner(thermal.QuickTemp(self._sensor).read, self._heat_on)
         if bench.ARG in sys.argv and bk.is_admin():          # reaberto pela tarefa agendada: continua o teste
             self._bench.resume()
 
@@ -188,6 +189,11 @@ class Api:
         return {"ok": True, "msg": "Confirme na janela que vai abrir."}
 
     # ------------------------------------------------------------------ benchmarks conhecidos
+    def _heat_on(self):
+        """[(chave, nome)] dos ajustes que esquentam e estão ligados."""
+        return [(t.key, t.name) for t in regtweaks.REG_TWEAKS
+                if t.key in diagnostico.HEAT_TWEAKS and regtweaks.state(t) is True]
+
     def famous_state(self):
         return self._famous.state()
 

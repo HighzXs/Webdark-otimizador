@@ -25,8 +25,12 @@
         ? `A placa de vídeo começou a cair aos ${Math.round(last.gpu_drop_at / 60 * 10) / 10} min e terminou ${Math.round(last.gpu_drop * 100)}% abaixo do melhor.`
         : "A placa de vídeo aguentou os 10 minutos sem perder desempenho.");
     }
+    const found = (last.achados || []).map((f) => `<div class="card tv-box"><b>${esc(f.title)}</b>
+      <div class="muted">${esc(f.proof)}</div><div>${esc(f.advice)}</div>
+      ${(f.off || []).length ? `<div><button class="ghost sm" data-a="off" data-keys="${esc(f.off.map((t) => t.key).join(","))}">Desligar esses ajustes</button></div>` : ""}</div>`).join("");
+    const verdict = !last.achados ? "" : found ? `<b>O que está segurando este PC</b>${found}` : `<div>Nada de errado apareceu neste teste.</div>`;
     const past = list.slice(-6, -1).reverse().map((r) => `${when(r.t)}${r.stress ? " estresse" : ""}: ${r.cpu} / ${r.gpu}`).join(" · ");
-    return `<div>${lines.map((l) => `<div>${esc(l)}</div>`).join("")}</div>
+    return `<div>${lines.map((l) => `<div>${esc(l)}</div>`).join("")}</div>${verdict}
       <div class="muted">Medido em ${when(last.t)}${past ? `. Antes: ${esc(past)}` : ""}</div>`;
   }
 
@@ -56,6 +60,14 @@
     box.onclick = async (e) => {
       const a = e.target.dataset && e.target.dataset.a;
       if (!a) return;
+      if (a === "off") {
+        const keys = e.target.dataset.keys.split(",");
+        if (!(await confirmBox({ title: "Desligar esses ajustes?", ok: "Desligar",
+          body: "Depois aperte Pontuar de novo: o resultado mostra se subiu, caiu ou ficou igual. Para voltar, ligue na tela Ajustes." }))) return;
+        let done = 0;
+        for (const k of keys) done += (await api.systweak_set(k, false)) ? 1 : 0;
+        return toast(done === keys.length ? "Desligando. Pontue de novo para comparar." : "Precisa de administrador para desligar.");
+      }
       const ask = {
         install: { title: "Baixar os dois benchmarks?", ok: "Baixar e aceitar",
           body: "Pelo winget: Cinebench R23 (262 MB, installer.maxon.net) e FurMark 2 (35 MB, gpumagick.com). São programas de outras empresas; baixar aceita os termos de uso delas." },

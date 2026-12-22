@@ -14,10 +14,13 @@ import tempfile
 import threading
 import time
 
+import coleta
+import diagnostico
 import paths
 
 APPS = {"cinebench": ("Maxon.CinebenchR23", "Cinebench.exe"),
         "furmark": ("Geeks3D.FurMark.2", os.path.join("FurMark_win64", "furmark.exe"))}
+IDLE = 15                          # s parado antes dos testes, para ver o que já pesa sozinho
 STRESS = 600                       # s de cada teste no modo estresse
 DROP = 0.05                        # queda que conta como perda de desempenho
 NO_WINDOW = 0x08000000
@@ -96,8 +99,8 @@ def _save(run):
 
 
 class Runner:
-    def __init__(self, temp_fn):
-        self._temp_fn = temp_fn
+    def __init__(self, temp_fn, heat_on=lambda: []):
+        self._temp_fn, self._heat_on = temp_fn, heat_on
         self._cancel = threading.Event()
         self._thread = None
         self._proc = None
@@ -155,8 +158,7 @@ class Runner:
                 raise RuntimeError(f"O winget não instalou {ident}. Confira a internet e tente de novo.")
 
     def _call(self, cmd, cwd, flags, timeout):
-        """Roda até o fim (ou cancelar) anotando a maior temperatura do processador. -> (saída, temp)."""
-        peak = 0.0
+        """Roda até o fim (ou cancelar). -> saída."""
         with tempfile.TemporaryFile() as out:
             self._proc = subprocess.Popen(cmd, cwd=cwd, stdin=subprocess.DEVNULL, stdout=out, stderr=subprocess.STDOUT,
                                           creationflags=flags)
@@ -166,39 +168,48 @@ class Runner:
                     self._proc.kill()
                     self._proc.wait(10)
                     break
-                try:
-                    peak = max(peak, (self._temp_fn() or {}).get("cpu") or 0)
-                except Exception:
-                    pass
             out.seek(0)
-            return out.read().decode("utf-8", "replace"), round(peak, 1)
+            return out.read().decode("utf-8", "replace")
 
     def _run(self, stress):
         cine, fur = find("cinebench"), find("furmark")
         if not (cine and fur):
             raise RuntimeError("Instale os benchmarks primeiro.")
+        sampler = coleta.Sampler(self._temp_fn)
+        sampler.start()
+        try:
+            self._measure(cine, fur, stress, sampler)
+        finally:
+            sampler.stop()
+
+    def _measure(self, cine, fur, stress, sampler):
         run = {"t": time.time(), "stress": stress}
-        laps, began, temp = [], time.monotonic(), 0.0
+        sampler.enter("repouso")
+        self.now = "Vendo o PC parado (15 s)"
+        if self._cancel.wait(IDLE):
+            return
+        sampler.enter("cpu")
+        laps, began = [], time.monotonic()
         while True:
             self.now = f"Cinebench, volta {len(laps) + 1}" + (" (10 minutos no total)" if stress else " (uns 3 minutos)")
-            text, peak = self._call([cine, "g_CinebenchCpuXTest=true", "g_CinebenchMinimumTestDuration=1",
+            text = self._call([cine, "g_CinebenchCpuXTest=true", "g_CinebenchMinimumTestDuration=1",
                                      "g_acceptDisclaimer=true"], os.path.dirname(cine), NO_WINDOW, 900)
             if self._cancel.is_set():
                 return
             score = cinebench_score(text)
             if score is None:
                 raise RuntimeError("O Cinebench não devolveu pontuação.")
-            temp = max(temp, peak)
             laps.append(score)
             if not stress or time.monotonic() - began >= STRESS:
                 break
-        run.update(cpu=laps[0] if not stress else max(laps), cpu_laps=laps, cpu_temp=temp,
+        run.update(cpu=laps[0] if not stress else max(laps), cpu_laps=laps, cpu_temp=round(sampler.peak("cpu", "cpu_temp"), 1),
                    cpu_drop=round(max(0.0, 1 - laps[-1] / max(laps)), 3))
 
         seconds = STRESS if stress else 60
         self.now = f"FurMark na placa de vídeo ({'10 minutos' if stress else '1 minuto'})"
         log = os.path.join(tempfile.gettempdir(), f"webdark-furmark-{os.getpid()}.csv")
-        text, _ = self._call([fur, "--demo", "furmark-gl", "--benchmark", "--width", "1280", "--height", "720",
+        sampler.enter("gpu")
+        text = self._call([fur, "--demo", "furmark-gl", "--benchmark", "--width", "1280", "--height", "720",
                               "--duration-ms", str(seconds * 1000), "--max-time", str(seconds), "--hpgfx", "1",
                               "--no-score-box", "--log-gpu-data", "--log-gpu-data-filename", log],
                              os.path.dirname(fur), NO_WINDOW, seconds + 180)
@@ -216,4 +227,7 @@ class Runner:
         if data:
             drop, when = drop_at(data["fps"])
             run.update(gpu_temp=data["temp"], gpu_drop=drop, gpu_drop_at=when)
+        sampler.enter(None)
+        run["achados"] = diagnostico.analyze(sampler.samples, sampler.busy, self._heat_on())
+        coleta.save(sampler.samples, sampler.busy)
         _save(run)
