@@ -8,3 +8,5 @@ Rodam dentro do `famous.py` (Saúde > Benchmark). `coleta.Sampler`: 1 leitura/s 
 `diagnostico.analyze` -> achados com prova e conselho; `missing` (o que o PC não deixou medir) e `noisy` (quem disputou o processador: a corrida não serve para comparar). Ajuste suspeito: um por vez (`famous.try_off`, Api `famous_try`/`famous_revert`, `famous_trial.json`); o próximo "Pontuar" decide em `famous.settle` e religa sozinho se não ajudou.
 
 `remoto/` (não faz parte do app): `gerar.ps1` cria a pasta que o amigo roda para ligar/desligar SSH só pelo ZeroTier, com a chave do dono, por 8 h.
+
+Configurações > Assistente de IA (só na beta): `suporte.py` + Api `support_*`. Quem ajuda gera um código; quem recebe cola e confirma com SIM na janela do `acesso.ps1`.

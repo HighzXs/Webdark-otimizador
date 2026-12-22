@@ -95,3 +95,37 @@ const Score = (() => {
     $("#st-uninstall").onclick = () => act("#st-uninstall", api.app_uninstall, { title: "Desinstalar o WebDark?", body: "O programa fecha e a desinstalação começa.", ok: "Desinstalar", danger: true });
   };
 })();
+
+// ============================================== CONFIGURAÇÕES: assistente de IA (suporte.py, só na beta)
+(() => {
+  const orig = Pages.settings.mount;
+  Pages.settings.mount = async function (el) {
+    await orig.call(this, el);
+    const s = await api.support_state().catch(() => null);
+    if (!s || !s.available || !el.isConnected || current !== "settings") return;
+    const row = (name, desc, control) => `<div class="tw-row"><div><div class="nm">${name}</div><div class="ds">${desc}</div></div><div class="su-ctl">${control}</div></div>`;
+    const input = (id, value, hint) => `<input type="text" id="${id}" value="${esc(value)}" placeholder="${hint}" autocomplete="off" spellcheck="false">`;
+    const box = document.createElement("section");
+    box.className = "tw-grp";
+    box.innerHTML = `<div class="tw-lab"><b>Assistente de IA</b><div class="sum">Deixa quem te ajuda, junto com a IA, mexer neste PC pela rede ZeroTier.</div></div>
+      <div class="panel tw-list">
+        ${row("Chamar o assistente", "Cole o código que a pessoa te mandou. Abre uma janela que explica o que será liberado. Desliga sozinho em 8 horas.",
+          `${input("su-code", "", "Cole o código")} <button class="btn sm" id="su-on">Ligar</button>`)}
+        ${row("Desligar o acesso", "Fecha tudo na hora.", `<button class="ghost sm" id="su-off">Desligar</button>`)}
+        ${row("Sou eu que vou ajudar", "Gera o seu código, para mandar a quem precisa. Confira o ID da rede e o seu IP no ZeroTier.",
+          `${input("su-net", s.net, "ID da rede")} ${input("su-ip", s.ip, "Seu IP")} <button class="ghost sm" id="su-make">Copiar meu código</button>`)}
+      </div>`;
+    $(".scroll .tw-wrap", el).prepend(box);
+    const say = async (p) => { const r = await p; toast(r.msg); return r; };
+    $("#su-on").onclick = () => say(api.support_start($("#su-code").value));
+    $("#su-off").onclick = () => say(api.support_stop());
+    $("#su-make").onclick = async () => {
+      const r = await say(api.support_code($("#su-ip").value, $("#su-net").value));
+      if (!r.code) return;
+      const field = $("#su-code");
+      field.value = r.code;                         // fica à vista, caso a cópia falhe
+      field.select();
+      navigator.clipboard.writeText(r.code).then(() => toast("Código copiado.")).catch(() => {});
+    };
+  };
+})();
