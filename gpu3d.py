@@ -28,7 +28,10 @@ def window(out, page):
                 json.dump({"fps": fps, "gpu": gpu}, f)
             win.destroy()
 
-    folder = tempfile.mkdtemp(prefix="webdark-3d-")
+    # não usar mkdtemp: no Python 3.14 a pasta sai só para administradores, e o Edge larga o administrador sozinho
+    # (daí "não pode ler e gravar no diretório de dados"). makedirs herda as permissões do %TEMP%.
+    folder = os.path.join(tempfile.gettempdir(), f"webdark-3d-{os.getpid()}")
+    os.makedirs(folder, exist_ok=True)
     win = webview.create_window("WebDark: teste 3D", url=page, js_api=Api(), width=960, height=570, on_top=True)
     try:
         webview.start(private_mode=False, storage_path=folder)
