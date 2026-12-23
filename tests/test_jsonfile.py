@@ -17,7 +17,7 @@ import tweakstore
 
 class Base(unittest.TestCase):
     def setUp(self):
-        tmp = tempfile.TemporaryDirectory()
+        tmp = tempfile.TemporaryDirectory(ignore_cleanup_errors=True)
         self.addCleanup(tmp.cleanup)
         self.dir = tmp.name
         p = mock.patch("paths.data_dir", lambda: self.dir)

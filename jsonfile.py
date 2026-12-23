@@ -10,7 +10,7 @@ import os
 import threading
 import time
 
-_TRIES, _WAIT = 6, 0.05        # antivírus e backup seguram o arquivo por um instante
+_TRIES, _WAIT = 10, 0.1        # antivírus e backup seguram o arquivo por um instante
 
 
 def _patient(fn):

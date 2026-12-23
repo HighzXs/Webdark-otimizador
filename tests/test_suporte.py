@@ -52,7 +52,7 @@ Set-Content $cli "@echo %*>>`"$Dir\cli.log`"" -Encoding Ascii
 
 class Script(unittest.TestCase):
     def setUp(self):
-        tmp = tempfile.TemporaryDirectory()
+        tmp = tempfile.TemporaryDirectory(ignore_cleanup_errors=True)
         self.addCleanup(tmp.cleanup)
         self.dir = tmp.name
 
