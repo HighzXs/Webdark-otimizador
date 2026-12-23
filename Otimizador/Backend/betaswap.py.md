@@ -8,4 +8,4 @@ arquivo: betaswap.py
 
 **Antes de lançar uma versão normal: pôr `BETA = False`.**
 
-Gerar: o comando do build_webdark.bat com `--name WebDark-Beta --distpath dist\beta`.
+Gerar: `python -m PyInstaller --noconfirm --distpath dist\beta WebDark-Beta.spec` (arquivo só, não rastreado no git; a beta não se instala).

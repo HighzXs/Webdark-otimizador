@@ -13,6 +13,7 @@ import urllib.request
 from dataclasses import dataclass
 from urllib.parse import urlparse
 
+import pacote
 from version import REPO, VERSION
 
 API = f"https://api.github.com/repos/{REPO}/releases/latest"
@@ -40,7 +41,7 @@ def _trusted(url):
 
 def check(repo=REPO, current=VERSION, name=""):
     """-> Update se existir versão mais nova, senão None. Erros de rede viram None.
-    Sem argumentos: o WebDark. `repo`/`current`/`name` servem para a Lumina (dock.maintain)."""
+    Sem argumentos: o WebDark; o instalado em pasta pega o .zip e o .exe único pega o .exe (ver pacote.py). `repo`/`current`/`name` servem para a Lumina (dock.maintain)."""
     try:
         req = urllib.request.Request(API if repo == REPO else f"https://api.github.com/repos/{repo}/releases/latest",
                                      headers=_HEADERS)
@@ -51,13 +52,17 @@ def check(repo=REPO, current=VERSION, name=""):
     tag = str(data.get("tag_name", ""))
     if _ver(tag) <= _ver(current):
         return None
+    mine = repo == REPO and not name
+    if mine and pacote.in_folder():
+        name = pacote.ZIP.lower()
     for a in data.get("assets", []):
         url = a.get("browser_download_url", "")
         got = a.get("name", "").lower()
         if (got == name if name else got.endswith(".exe")) and _trusted(url):
             digest = str(a.get("digest") or "").lower().removeprefix("sha256:")
             return Update(tag.lstrip("vV"), str(data.get("body") or ""), url, int(a.get("size") or 0), digest)
-    return None
+    # lançamento sem o arquivo desta cópia: avisa da versão; sem SHA-256 a tela oferece a página de download
+    return Update(tag.lstrip("vV"), str(data.get("body") or ""), "", 0, "") if mine else None
 
 
 _LOAD = {"t": 0.0, "lvl": 0}
@@ -114,7 +119,7 @@ def download(up, progress=None, pace=None):
     if h.hexdigest() != up.sha256:
         discard(dest)
         raise ValueError("O arquivo baixado não bate com o SHA-256 do GitHub. Não vou instalar.")
-    if not valid_exe(dest):
+    if not (pacote.valid_zip(dest) if urlparse(up.url).path.lower().endswith(".zip") else valid_exe(dest)):
         discard(dest)
         raise ValueError("O arquivo baixado não é um programa do Windows válido. Não vou instalar.")
     return dest
@@ -189,6 +194,7 @@ def cleanup():
     quando o .bat tentou apagar) e pastas WebDark-update-* com mais de 1 dia no %TEMP%."""
     if can_self_update():
         _rm(sys.executable + ".new")
+        _rm(sys.executable + ".zip.new")
         _rm(sys.executable + ".atualizar.bat")
     tmp = tempfile.gettempdir()
     try:
@@ -248,6 +254,9 @@ def apply(new_path, args="", restart=True, sha256=""):
        (atômico): se o Windows desligar no meio, fica o .exe velho inteiro, nunca um pedaço.
     Se a troca não der certo em ~40 s, o .bat apaga o .new e reabre o .exe antigo (com restart).
 
+    Instalado em pasta, o arquivo é um .zip: ele é copiado para a pasta do programa, conferido ali e aberto; a pasta da
+    versão nova fica ao lado da atual e o .bat troca só o .exe pequeno, do mesmo jeito.
+
     Sem SHA-256 não instala. O .new é conferido depois da cópia (SHA-256 e cabeçalho PE) e o .bat só faz o move se
     o .new ainda tiver o tamanho esperado; qualquer falha deixa o .exe antigo como está."""
     exe = sys.executable
@@ -256,15 +265,24 @@ def apply(new_path, args="", restart=True, sha256=""):
         raise ValueError("Sem o SHA-256 do GitHub não dá para conferir a atualização. Não vou instalar.")
     if _sha256(new_path) != sha256:
         raise ValueError("O arquivo da atualização mudou depois do download. Não vou instalar.")
-    if not valid_exe(new_path):
+    folder = pacote.in_folder()
+    if not folder and not valid_exe(new_path):
         raise ValueError("O arquivo da atualização não é um programa do Windows válido. Não vou instalar.")
+    copy = exe + ".zip.new" if folder else staged
     try:
-        shutil.copyfile(new_path, staged)
-        if _sha256(staged) != sha256 or not valid_exe(staged):     # cópia cortada (disco cheio) ou mexida
+        shutil.copyfile(new_path, copy)
+        if _sha256(copy) != sha256:                          # cópia cortada (disco cheio) ou mexida
+            raise ValueError("A cópia da atualização saiu diferente. Não vou instalar.")
+        if folder:
+            pacote.unpack(copy, os.path.dirname(exe), os.path.basename(staged), valid_exe)
+        elif not valid_exe(staged):
             raise ValueError("A cópia da atualização saiu diferente. Não vou instalar.")
     except (OSError, ValueError):
         _rm(staged)
         raise
+    finally:
+        if folder:
+            _rm(copy)
     size = os.path.getsize(staged)
     again = (f'start "" "{exe}" {args}'.rstrip() + "\r\n") if restart else ""
     # na pasta do programa, e não na temporária: roda como administrador, e lá qualquer programa trocaria o script

@@ -15,6 +15,7 @@ import time
 import winreg
 from xml.sax.saxutils import escape
 
+import pacote
 from version import VERSION
 
 NAME = "WebDark"
@@ -338,8 +339,9 @@ def _install():
     fresh, enabled = not _was_installed(), not _old_run_refused()
     os.makedirs(INSTALL_DIR, exist_ok=True)
     staged = EXE + ".new"
+    inner = pacote.install_files(INSTALL_DIR)    # a versão em pasta, que não passa por %TEMP% ao abrir (ver pacote.py)
     try:
-        shutil.copyfile(sys.executable, staged)  # copyfile (sem copiar permissões): o arquivo herda as da pasta
+        shutil.copyfile(inner, staged)           # copyfile (sem copiar permissões): o arquivo herda as da pasta
         for left in range(30, -1, -1):           # o programa que acabou de fechar ainda segura o arquivo por uns segundos
             try:
                 os.replace(staged, EXE)
@@ -359,7 +361,7 @@ def _install():
 
 
 def install():
-    """Instala este .exe. Precisa de administrador. -> True se deu certo."""
+    """Instala a versão que veio neste .exe. Precisa de administrador. -> True se deu certo."""
     try:
         _install()
         return True

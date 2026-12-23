@@ -11,6 +11,7 @@ import time
 import webview
 
 import installer
+import pacote
 import gamequiet
 import single
 import version
@@ -153,6 +154,7 @@ def main():
             def keep():
                 installer.register_if_needed()                                  # atalho e versão em dia após atualizar (só se mudou)
                 installer.ensure_autostart()                                    # abrir com o Windows: tarefa no lugar
+                pacote.clean(installer.INSTALL_DIR)                             # pasta da versão anterior
                 installer.clean_old_dir()                                       # o .exe da pasta antiga, já fechado
             t = threading.Timer(20.0, keep)
             t.daemon = True

@@ -13,7 +13,7 @@ import time
 _TRIES, _WAIT = 10, 0.1        # antivírus e backup seguram o arquivo por um instante
 
 
-def _patient(fn):
+def patient(fn):
     """Repete enquanto outro programa segura o arquivo."""
     for left in range(_TRIES - 1, -1, -1):
         try:
@@ -37,7 +37,7 @@ class JsonFile:
             with open(path, encoding="utf-8") as f:
                 return f.read()
         try:
-            data = json.loads(_patient(go))
+            data = json.loads(patient(go))
             if isinstance(data, dict):
                 return data
         except FileNotFoundError:
@@ -45,7 +45,7 @@ class JsonFile:
         except ValueError:
             pass
         # estragado (o PC desligou no meio, por exemplo): fica ao lado, para ainda dar para recuperar à mão
-        _patient(lambda: os.replace(path, f"{path}.estragado-{int(time.time())}"))
+        patient(lambda: os.replace(path, f"{path}.estragado-{int(time.time())}"))
         return {}
 
     def load(self):
@@ -66,7 +66,7 @@ class JsonFile:
                     f.write(text)
                     f.flush()
                     os.fsync(f.fileno())
-                _patient(lambda: os.replace(tmp, path))
+                patient(lambda: os.replace(tmp, path))
             except OSError:
                 with contextlib.suppress(OSError):
                     os.remove(tmp)

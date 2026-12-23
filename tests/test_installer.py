@@ -8,6 +8,7 @@ from unittest import mock
 
 import betaswap
 import installer
+import pacote
 import updater
 from tests.fakes import Reg, Tasks
 
@@ -32,8 +33,11 @@ class Base(unittest.TestCase):
         self.loose = j("Downloads", "WebDark.exe")
         for d in ("Downloads", "novo", "menu", "menu-antigo", "mesa"):
             os.makedirs(j(d))
-        with open(self.loose, "wb") as f:
-            f.write(b"novo")
+        self.mei = j("mei")                        # o .exe único descompactado
+        os.makedirs(j("mei", "instalado"))
+        for path, data in ((self.loose, b"unico"), (j("mei", "instalado", "WebDark.exe"), b"novo"), (j("mei", "x.dll"), b"dll")):
+            with open(path, "wb") as f:
+                f.write(data)
         self.patch(installer, winreg=self.reg, _schtasks=self.tasks, _shortcut=lambda lnk, target: self.links.append((lnk, target)),
                    _repoint=lambda: self.repointed.append(1), _tell=lambda text, error=False: self.told.append(text),
                    _session_user=lambda: "S-1-5-21-1", INSTALL_DIR=j("pf", "WebDark"), EXE=j("pf", "WebDark", "WebDark.exe"),
@@ -43,12 +47,12 @@ class Base(unittest.TestCase):
                                      SubprocessError=subprocess.SubprocessError)
         self.patch(installer, subprocess=fake)
         self.patch(updater, subprocess=fake)
-        self.patch(installer.sys, executable=self.loose)
+        self.patch(installer.sys, executable=self.loose, _MEIPASS=self.mei)
         self.patch(installer.time, sleep=lambda s: None)
 
     def patch(self, target, **names):
         for name, new in names.items():
-            p = mock.patch.object(target, name, new)
+            p = mock.patch.object(target, name, new, create=name == "_MEIPASS")
             p.start()
             self.addCleanup(p.stop)
 
@@ -81,7 +85,7 @@ class Instalar(Base):
         self.assertTrue(installer.install())
         with open(installer.EXE, "rb") as f:
             self.assertEqual(f.read(), b"novo")
-        self.assertEqual(os.listdir(installer.INSTALL_DIR), ["WebDark.exe"])
+        self.assertEqual(sorted(os.listdir(installer.INSTALL_DIR)), ["WebDark.exe", pacote.FOLDER])
         self.assertEqual(self.reg.get(HKLM, installer.UNINST_KEY, "DisplayVersion"), installer.VERSION)
         self.assertEqual([t for _, t in self.links], [installer.EXE] * 2)        # menu Iniciar e Área de Trabalho
         self.assertTrue(installer.autostart_on())

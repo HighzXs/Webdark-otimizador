@@ -8,7 +8,7 @@ Para todos os usuários, em Arquivos de Programas, com administrador. O WebDark 
 
 | O quê | Onde |
 |---|---|
-| Pasta do programa | `INSTALL_DIR` = `C:\Program Files\WebDark`, `EXE` = `…\WebDark.exe` |
+| Pasta do programa | `INSTALL_DIR` = `C:\Program Files\WebDark`: `EXE` = `…\WebDark.exe` (pequeno) e `…\app-<versão>\` com o resto ([[pacote.py]]) |
 | Atalho do menu Iniciar (pesquisa) | `START_LNK` (menu comum, `C:\ProgramData\…`) |
 | Atalho da Área de Trabalho | `DESKTOP_LNK` (pública; só na primeira instalação: se a pessoa apagar, não volta) |
 | "Aplicativos instalados" | `UNINST_KEY` em `HKLM` (`UninstallString` = `"EXE" --uninstall`) |
@@ -22,6 +22,6 @@ Para todos os usuários, em Arquivos de Programas, com administrador. O WebDark 
 
 Conta comum (administrador é outra pessoa): a tarefa é da conta comum e abre sem administrador; a cópia antiga não muda de pasta sozinha.
 
-**Limite conhecido**: o .exe é um arquivo só (PyInstaller onefile) e se descompacta em `%TEMP%\_MEI…`, onde programas do mesmo usuário escrevem. Para fechar isso é preciso empacotar em pasta (onedir).
+O .exe que se baixa é um arquivo só e se descompacta em `%TEMP%`, onde qualquer programa escreve. Por isso o instalado é outra coisa: roda em pasta, direto de Arquivos de Programas. A instalação em si ainda sai do .exe único: vale confiar no arquivo que a pessoa baixou.
 
 Testes: `tests/test_installer.py`, com registro e agendador falsos (`tests/fakes.py`). Instalar de verdade, com o aviso do Windows, só à mão.

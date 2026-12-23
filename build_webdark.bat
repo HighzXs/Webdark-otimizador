@@ -1,9 +1,8 @@
 @echo off
-rem Gera dist\webdark\WebDark.exe (precisa de: pip install pywebview pystray psutil send2trash pillow pyinstaller)
+rem Gera em dist\webdark: WebDark.exe (para baixar), WebDark.zip (atualizacao) e a pasta WebDark (ver WebDark.spec)
+rem Precisa de: pip install pywebview pystray psutil send2trash pillow pyinstaller
 cd /d %~dp0
-python -m PyInstaller --noconfirm --onefile --windowed --name WebDark --icon icon.ico ^
-  --add-data "web;web" --add-data "icon.png;." --add-data "icon.ico;." --add-data "alternatives.json;." --add-data "dock;dock" --add-data "presentmon;presentmon" ^
-  --collect-all webview --collect-all pythonnet --collect-all clr_loader --hidden-import comtypes --hidden-import win32pdh --distpath dist\webdark webapp.py
+python -m PyInstaller --noconfirm --distpath dist\webdark WebDark.spec
 echo.
-echo Pronto: dist\webdark\WebDark.exe
+echo Pronto. No lancamento do GitHub vao os DOIS: dist\webdark\WebDark.exe e dist\webdark\WebDark.zip
 pause

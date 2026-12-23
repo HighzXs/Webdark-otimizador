@@ -6,6 +6,10 @@ arquivo: updater.py
 
 GitHub Releases de `REPO` ([[Build e release]]). `check()` → `Update` (versão, notas, url) ou nada. `download(up, progress, pace=None)` baixa o .exe (`pace()` depois de cada 64 KB é o freio da atualização automática), `_trusted(url)` só aceita github.com / githubusercontent.com. `can_self_update()`, `apply(new_path, args="", restart=True, sha256="")` troca o executável e reabre com `args` (ou só troca, com `restart=False`). `load()` → 0/1/2 (CPU ≥ 40/70 %, RAM ≥ 85/92 %), `pace()` dorme 0 / 0,1 / 0,5 s por pedaço. `idle_seconds()` = tempo sem mouse/teclado (`GetLastInputInfo`).
 
+## Qual arquivo (2026-12-23)
+- .exe único: `check` pega o `.exe` do lançamento. Instalado em pasta: pega o `WebDark.zip` ([[pacote.py]]). Lançamento sem o arquivo certo: avisa da versão e a tela oferece a página de download.
+- No .zip, `apply` copia para `WebDark.exe.zip.new` na pasta do programa, confere o SHA-256 **ali** (no %TEMP% alguém poderia trocar depois), abre a pasta nova ao lado e segue como abaixo com o .exe pequeno.
+
 ## Troca atômica (2026-12-10)
 - `apply` confere o SHA-256 de novo (o arquivo pode ter ficado horas no %TEMP%) e copia para `WebDark.exe.new` **na pasta do .exe** (herda a ACL da pasta). Erro aqui levanta exceção sem mexer em nada.
 - O `WebDark.exe.atualizar.bat` fica na pasta do programa (roda como administrador: na temporária qualquer programa trocaria o script). Ele só faz `move /y` do `.new` por cima do .exe (renomear no mesmo disco, atômico): desligar o PC no meio deixa o .exe velho inteiro.
