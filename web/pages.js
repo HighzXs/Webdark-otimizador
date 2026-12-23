@@ -202,7 +202,7 @@ Pages.home = (() => {
     reboot: "Reiniciar termina atualizações pendentes e limpa o que foi se acumulando. O WebDark não reinicia sozinho.",
     boot: "O tempo é medido pelo Windows. O botão mostra o que abre junto com ele.",
     close: "Fecha só o que você deixar marcado, depois de confirmar. O que não foi salvo nesses programas se perde. Eles continuam instalados.",
-    clean: "Apaga só os itens marcados: temporários, lixeira e sobras do Windows. Cache de navegador e de aplicativos não entra. O que sai não volta.",
+    clean: "Apaga só os itens marcados: temporários, o que está na lixeira há mais de 30 dias e sobras do Windows. Cache de navegador e de aplicativos não entra. O que sai não volta.",
     tweaks: "Ajustes do Windows marcados como sem risco. Cada um pode ser desfeito na tela dele. O que não ficar ligado não é oferecido de novo por 30 dias.",
     startup: "Tira da inicialização, sem desinstalar. Dá para religar em Apps, Inicialização.",
     full: "Mostra quais pastas ocupam mais espaço. Não apaga nada.",

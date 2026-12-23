@@ -31,7 +31,7 @@ tags: [mapa, receitas]
 Ver [[CSS]]. Cor de destaque vem do tema do usuário (`--accent`).
 
 ## Testes
-`python -m unittest` na raiz roda tudo que está em `tests/` (só biblioteca padrão). Os testes usam pasta temporária e trocam registro e comandos do Windows por falsos: nenhum deles pode mexer no PC de verdade.
+`python -m unittest` na raiz roda tudo que está em `tests/` (só biblioteca padrão). Os testes usam pasta temporária e trocam registro e comandos do Windows por falsos: nenhum deles pode mexer no PC de verdade. `tests/__init__.py` troca o `%APPDATA%` por uma pasta temporária, para o caso de um teste esquecer.
 
 ## Nova versão
 Ver [[Build e release]].

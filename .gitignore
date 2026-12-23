@@ -6,6 +6,7 @@ dist/
 !WebDark.spec
 _shots/
 _*.py
+!tests/__init__.py
 _*.png
 _*.txt
 meme.jpg

@@ -218,8 +218,12 @@ class Nvml:
     Inicializa uma vez e depois cada leitura custa microssegundos, em vez de abrir um processo nvidia-smi.
     -> °C da GPU mais quente, ou None (sem placa NVIDIA, driver sem NVML, erro)."""
     # caminho completo: o app roda como administrador, não carregar uma nvml.dll qualquer da pasta atual
-    _PATHS = (os.path.join(os.environ.get("SystemRoot", r"C:\Windows"), "System32", "nvml.dll"),
-              os.path.join(os.environ.get("ProgramFiles", r"C:\Program Files"), "NVIDIA Corporation", "NVSMI", "nvml.dll"))
+    # e sem variável de ambiente, que qualquer programa da pessoa muda
+    @staticmethod
+    def _paths():
+        import installer
+        return (installer._system("nvml.dll"),
+                os.path.join(os.path.dirname(installer.INSTALL_DIR), "NVIDIA Corporation", "NVSMI", "nvml.dll"))
 
     def __init__(self):
         self._lib, self._devs, self._tried = None, [], False
@@ -228,7 +232,7 @@ class Nvml:
     def _open(self):
         self._tried = True
         import ctypes
-        for path in self._PATHS:
+        for path in self._paths():
             try:
                 lib = ctypes.CDLL(path)              # cdecl, como o pynvml
             except OSError:

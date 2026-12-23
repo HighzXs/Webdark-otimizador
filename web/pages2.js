@@ -461,7 +461,7 @@ Pages.proc = (() => {
         const r = S.rows.find((x) => x.key === row.dataset.key);
         if (!r) return;                                       // a linha sumiu na última leitura
         if (e.target.dataset.a === "close" && !r.protected) {
-          if (!await confirmBox({ title: `Fechar ${r.name}?`, body: `${r.count} processo(s).\n\nTudo que não foi salvo nele será perdido.`, ok: "Fechar", danger: true })) return;
+          if (!await confirmBox({ title: `Fechar ${r.name}?`, body: `${r.count} processo(s).\n\nSe ele perguntar se quer salvar, responda na janela dele. Se estiver só escondido, fecha direto e o que não foi salvo se perde.`, ok: "Fechar", danger: true })) return;
           const res = await api.proc_close(r.key);
           toast(res.errors.length ? "" + res.errors.slice(0, 2).join(" • ") : `${r.name} fechado`);
           refresh();

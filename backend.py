@@ -1,5 +1,6 @@
 """Faxina Várzea - lógica (sem interface)."""
 import paths
+import contextlib
 import ctypes
 import glob
 import heapq
@@ -8,6 +9,7 @@ import os
 import sys
 import re
 import shutil
+import struct
 import subprocess
 import threading
 import time
@@ -345,7 +347,8 @@ class Cleaner:
         return self.getter() if self.getter else []
 
 
-def make_cleaners():
+def make_cleaners(old_bin=False):
+    """old_bin: a Lixeira entra só com o que foi apagado há mais de BIN_DAYS dias (limpeza do Início)."""
     win = _env("SystemRoot") or r"C:\Windows"
     local = _env("LOCALAPPDATA")
     return [
@@ -355,6 +358,8 @@ def make_cleaners():
         Cleaner("temp_win", "Arquivos temporários do Windows",
                 "Pasta Windows\\Temp. Precisa de administrador.", admin=True,
                 getter=lambda: _expand([os.path.join(win, "Temp")])),
+        Cleaner("recycle", f"Lixeira, há mais de {BIN_DAYS} dias",
+                f"O que você apagou há mais de {BIN_DAYS} dias.", special="recycle_old") if old_bin else
         Cleaner("recycle", "Lixeira",
                 "Tudo que você já apagou e ainda está na lixeira.", special="recycle"),
         Cleaner("browsers", "Cache dos navegadores",
@@ -401,7 +406,6 @@ def make_cleaners():
 
 
 class _RBInfo(ctypes.Structure):
-    _pack_ = 1
     _fields_ = [("cbSize", ctypes.c_ulong), ("i64Size", ctypes.c_longlong), ("i64NumItems", ctypes.c_longlong)]
 
 
@@ -416,11 +420,61 @@ def recycle_size():
     return 0
 
 
+BIN_DAYS = 30
+
+
+def _bins():
+    """A lixeira desta pessoa em cada disco (cada conta tem a sua pasta, com o SID)."""
+    import win32api
+    import win32security
+    token = win32security.OpenProcessToken(win32api.GetCurrentProcess(), win32security.TOKEN_QUERY)
+    sid = win32security.ConvertSidToStringSid(win32security.GetTokenInformation(token, win32security.TokenUser)[0])
+    return [os.path.join(d.mountpoint, "$Recycle.Bin", sid) for d in psutil.disk_partitions()]
+
+
+def _old_in_bin(days=BIN_DAYS):
+    """-> [(conteúdo $R…, registro $I…, tamanho)] do que foi apagado há mais de `days` dias. O registro do Windows diz
+    a data; sem conseguir ler, o item não entra."""
+    out, limit = [], time.time() - days * 86400
+    try:
+        folders = _bins()
+    except Exception:
+        return out
+    for folder in folders:
+        try:
+            names = [n for n in os.listdir(folder) if n[:2].upper() == "$I"]
+        except OSError:
+            continue                                 # disco sem lixeira
+        for name in names:
+            info, real = os.path.join(folder, name), os.path.join(folder, "$R" + name[2:])
+            try:
+                with open(info, "rb") as f:
+                    kind, size, when = struct.unpack("<qqq", f.read(24))
+            except (OSError, struct.error):
+                continue
+            if kind in (1, 2) and 0 < when / 10_000_000 - 11644473600 < limit and os.path.lexists(real):
+                out.append((real, info, max(0, size)))
+    return out
+
+
+def _empty_old_bin():
+    for real, info, _ in _old_in_bin():
+        _wipe(real)
+        if not os.path.lexists(real):                # preso por algum programa: o registro fica, para ainda dar para recuperar
+            _wipe(info)
+    try:
+        ctypes.windll.shell32.SHUpdateRecycleBinIcon()
+    except Exception:
+        pass
+
+
 def measure(c, cancel=None, progress=None, step=None):
     """Mede quanto o item de limpeza ocupa. Opcionais: `progress(pasta, arquivos, bytes)` a cada pasta lida e
     `step(prontos, total)` a cada caminho do item terminado (a Lixeira não tem nenhum dos dois)."""
     if c.special == "recycle":
         c.size = recycle_size()
+    elif c.special == "recycle_old":
+        c.size = sum(size for _, _, size in _old_in_bin())
     else:
         paths = c.targets()
         total = 0
@@ -460,7 +514,7 @@ def quick_summary(progress=None):
         out["startup"] = 0
     if progress:
         progress(dict(out))
-    out["junk"] = sum(measure(c) for c in make_cleaners() if c.default and not c.admin)
+    out["junk"] = sum(measure(c) for c in make_cleaners(old_bin=True) if c.default and not c.admin)
     if progress:
         progress(dict(out))
     return out
@@ -517,6 +571,8 @@ def run_cleaner(c):
         if c.special == "recycle":
             # SHERB_NOCONFIRMATION | NOPROGRESSUI | NOSOUND
             ctypes.windll.shell32.SHEmptyRecycleBinW(None, None, 7)
+        elif c.special == "recycle_old":
+            _empty_old_bin()
         else:
             for p in c.targets():
                 if os.path.isdir(p):
@@ -933,23 +989,49 @@ def history_total():
 
 
 # ---------------------------------------------------- ponto de restauração
+_RESTORE_KEY = r"SOFTWARE\Microsoft\Windows NT\CurrentVersion\SystemRestore"
+_RESTORE_TIME = 240
+
+
+@contextlib.contextmanager
+def _no_daily_limit():
+    """Zera o limite do Windows de um ponto por dia só enquanto dura. Aqui, e não no script: quando o PowerShell passa do
+    tempo ele é encerrado, e o valor antigo nunca voltaria."""
+    name = "SystemRestorePointCreationFrequency"
+
+    def put(value):
+        with contextlib.suppress(OSError), winreg.OpenKey(winreg.HKEY_LOCAL_MACHINE, _RESTORE_KEY, 0, winreg.KEY_SET_VALUE) as k:
+            if value is None:
+                winreg.DeleteValue(k, name)
+            else:
+                winreg.SetValueEx(k, name, 0, winreg.REG_DWORD, value)
+    try:
+        with winreg.OpenKey(winreg.HKEY_LOCAL_MACHINE, _RESTORE_KEY) as k:
+            old = winreg.QueryValueEx(k, name)[0]
+    except OSError:
+        old = None
+    put(0)
+    try:
+        yield
+    finally:
+        put(old)
+
+
 def create_restore_point(desc="Faxina Várzea"):
     """-> (ok, mensagem). Precisa de administrador.
     O Windows só cria um ponto por dia (SystemRestorePointCreationFrequency, padrão 1440 min): sem isso o "ponto de antes"
-    podia ser de ontem. Zera esse valor só durante o Checkpoint-Computer e devolve o que estava (ou apaga, se não havia)."""
-    k = r"HKLM:\SOFTWARE\Microsoft\Windows NT\CurrentVersion\SystemRestore"
+    podia ser de ontem (ver _no_daily_limit)."""
     script = (
-        f"$k = '{k}'; $n = 'SystemRestorePointCreationFrequency'; "
-        "$old = (Get-ItemProperty -Path $k -Name $n -ErrorAction SilentlyContinue).$n; "
         "try { Enable-ComputerRestore -Drive 'C:\\' -ErrorAction SilentlyContinue; "
-        "New-ItemProperty -Path $k -Name $n -Value 0 -PropertyType DWord -Force -ErrorAction SilentlyContinue | Out-Null; "
         f"Checkpoint-Computer -Description '{desc}' -RestorePointType MODIFY_SETTINGS "
         "-ErrorAction Stop -WarningVariable w -WarningAction SilentlyContinue; "
-        "if ($w) { 'WARN|' + ($w -join ' ') } else { 'OK' } } catch { 'FAIL|' + $_.Exception.Message } "
-        "finally { if ($null -eq $old) { Remove-ItemProperty -Path $k -Name $n -ErrorAction SilentlyContinue } "
-        "else { Set-ItemProperty -Path $k -Name $n -Value $old -ErrorAction SilentlyContinue } }"
+        "if ($w) { 'WARN|' + ($w -join ' ') } else { 'OK' } } catch { 'FAIL|' + $_.Exception.Message }"
     )
-    out = ps(script, timeout=240).strip()
+    try:
+        with _no_daily_limit():
+            out = ps(script, timeout=_RESTORE_TIME).strip()
+    except subprocess.TimeoutExpired:
+        return False, f"o Windows demorou mais de {_RESTORE_TIME // 60} minutos"
     if out == "OK":
         return True, "Ponto de restauração criado."
     if "1440" in out:

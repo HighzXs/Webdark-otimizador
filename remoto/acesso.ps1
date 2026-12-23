@@ -44,6 +44,9 @@ Write-Host "pela rede ZeroTier, por até $HORAS horas. Só continue se você con
 if ((Read-Host 'Digite SIM para continuar') -ne 'SIM') { Write-Host 'Nada foi mudado.'; return }
 if (Test-Path $estado) { Write-Host 'O acesso já está ligado. Rode o DESLIGAR primeiro.'; return }
 New-Item -ItemType Directory -Force $pasta | Out-Null
+# a pasta pode já existir, criada por outro programa: dono e permissões recomeçam do zero
+icacls $pasta /setowner '*S-1-5-32-544' /T | Out-Null
+icacls $pasta /reset /T | Out-Null
 icacls $pasta /inheritance:r /grant '*S-1-5-32-544:(OI)(CI)F' '*S-1-5-18:(OI)(CI)F' | Out-Null
 
 $cap = Get-WindowsCapability -Online -Name 'OpenSSH.Server*' | Select-Object -First 1

@@ -606,7 +606,10 @@ class Detector:
 
     def _watch(self, game):
         pid, name = game["pid"], game["name"]
-        proc = psutil.Process(pid)
+        try:
+            proc = psutil.Process(pid)
+        except psutil.NoSuchProcess:         # fechou entre a leitura do Modo game e agora
+            return
         counters, cores, reader = _Counters(), _Cores(), FrameReader()
         self.running = name
         self.frames_on = bool(self._admin_fn()) and reader.start(pid)

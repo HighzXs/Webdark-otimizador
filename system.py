@@ -357,29 +357,51 @@ def process_groups():
     return list(groups.values())
 
 
-def close_group(g):
-    """Fecha todos os processos do grupo. -> (fechados, erros)"""
+def _alive(p):
+    try:
+        return p.is_running()
+    except psutil.Error:
+        return True
+
+
+def close_group(g, force=False):
+    """Fecha todos os processos do grupo: pede para as janelas fecharem e só encerra o que não tem janela para responder.
+    Se uma janela continua aberta (a pergunta "quer salvar?"), para aí; com `force` encerra tudo sem pedir.
+    -> (fechados, erros)"""
     if g.protected:
         return 0, ["Processo protegido do Windows."]
-    closed, errors = 0, []
-    procs = []
+    import gamequiet
+    import usage
+    procs = {}
     for pid in g.pids:
         try:
             p = psutil.Process(pid)
-            p.terminate()
-            procs.append(p)
+            if p.name().lower() == g.name.lower():          # a lista é de segundos atrás: o número pode já ser de outro programa
+                procs[pid] = p
+        except psutil.Error:
+            pass
+    shown = set() if force else procs.keys() & usage._visible_pids()
+    if shown:
+        gamequiet._post_close(shown)
+        try:
+            psutil.wait_procs(list(procs.values()), timeout=4)
+        except psutil.Error:                                # de outro nível (administrador): nem esperar o Windows deixa
+            pass
+        if any(_alive(procs[pid]) for pid in shown & usage._visible_pids()):
+            return sum(not _alive(p) for p in procs.values()), [f"{g.name} continua aberto, talvez perguntando se quer salvar. "
+                                                                "Responda na janela dele ou feche de novo para forçar."]
+    errors, ended = [], []
+    for pid, p in procs.items():
+        try:
+            if _alive(p):
+                p.terminate()
+                ended.append(p)
         except psutil.NoSuchProcess:
             pass
         except psutil.AccessDenied:
             errors.append(f"PID {pid}: sem permissão")
-    _, alive = psutil.wait_procs(procs, timeout=3)
-    for p in alive:
-        try:
-            p.kill()
-        except psutil.Error:
-            errors.append(f"PID {p.pid}: não fechou")
-    closed = len(procs) - len(errors)
-    return max(closed, 0), errors
+    errors += [f"PID {p.pid}: não fechou" for p in psutil.wait_procs(ended, timeout=3)[1]]
+    return len(procs) - len(errors), errors
 
 
 # ------------------------------------------------------------- downloads antigos

@@ -95,6 +95,16 @@ $a = $ast.Find({ param($a) $a -is [Management.Automation.Language.AssignmentStat
 """ % NET)
         self.assertIn("rede=" + NET, out)
 
+    def test_pasta_que_ja_existia_nao_fica_com_o_dono_antigo(self):
+        """O desligar automático roda como SYSTEM a partir dela."""
+        out = self.ps(r"""
+function icacls { "icacls $args" }
+$ast.FindAll({ param($a) $a -is [Management.Automation.Language.CommandAst] -and $a.GetCommandName() -eq 'icacls' -and
+               $a.Extent.Text -like '*$pasta*' }, $true) | ForEach-Object { . ([scriptblock]::Create($_.Extent.Text)) }
+""")
+        steps = [line.split(self.dir)[-1].strip() for line in out.splitlines() if line.strip()]
+        self.assertEqual([s.split()[0] for s in steps], ["/setowner", "/reset", "/inheritance:r"])
+
     def test_desligar_sai_da_rede_em_que_entrou(self):
         saiu, chaves = self.desligar({"rede": NET, "entrouNaRede": True, "inicio": "Manual"})
         self.assertEqual(saiu, ["leave", NET])

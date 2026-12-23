@@ -101,6 +101,7 @@ class Api:
         self._prefs = settings.load()
         self._cancels = {k: threading.Event() for k in ("dirs", "dups", "dl", "files")}
         self._found = {}          # caminho -> nível de risco do último escaneamento (só esses podem ir pra lixeira)
+        self._asked = {}         # programa -> quando pedimos para ele fechar e ele ficou aberto
         self._appx, self._progs, self._starts, self._procs = {}, {}, {}, {}   # o que a última busca achou, por id
         self._cleaners, self._dups, self._tweaks = {}, {}, {}
         self._disk_kind, self._restore_done, self._specs = "", False, None
@@ -765,7 +766,7 @@ class Api:
             return False
 
     def _quick_cleaners(self):
-        return [c for c in bk.make_cleaners() if c.default and (bk.is_admin() or not c.admin)]
+        return [c for c in bk.make_cleaners(old_bin=True) if c.default and (bk.is_admin() or not c.admin)]
 
     def quick_clean(self, keys=None):
         def work():
@@ -1017,35 +1018,35 @@ class Api:
 
     def _shutdown(self):
         self._quitting = True
-        self._famous.cancel()
-        try:
-            self._popup.close()
-            self._lean.shutdown()                              # a página precisa estar acordada para fechar
-            self._gm.shutdown()                                # Modo game desfaz o que fez
-            self._usage.stop()                                 # grava o histórico de uso
-            self._freezer.shutdown()                           # nada fica congelado depois que o WebDark fecha
-            self._memwatch.stop()                              # grava um aperto de RAM que ainda estava aberto
-            self._travadas.stop()                              # fecha o PresentMon e a caixa-preta
-            self._guard.restore()
-            self._sensor.stop()
-            if self._tray:
-                self._tray.stop()
-            if self._upd_path and self._auto_on() and self._update is not None:
-                try:                                   # já baixada: troca o .exe ao sair, sem reabrir
-                    self._apply_update(self._upd_path, self._update, restart=False)
-                except Exception:
-                    pass                               # fica o .exe atual; na próxima abertura baixa de novo
-        finally:
-            if BETA:                               # aqui, e não só no fim do main: a saída tem um os._exit com prazo
-                betaswap.hand_back(gamequiet.launch_user)
-            netopt.netmon_stop()                   # medidor de rede por app (netmon.py), se estiver ligado
-            self._bg_stop.set()
-            if self._overlay is not None:          # a janelinha escondida manteria o programa vivo
-                try:
-                    self._overlay.destroy()
-                except Exception:
-                    pass
-                self._overlay = None
+
+        def step(fn, *args, **kw):
+            """Um passo que falha não pode deixar os outros sem desfazer (app congelado, plano de energia, curva)."""
+            try:
+                fn(*args, **kw)
+            except Exception:
+                bugreport.log(traceback.format_exc())
+        step(self._famous.cancel)
+        step(self._popup.close)
+        step(self._lean.shutdown)                      # a página precisa estar acordada para fechar
+        step(self._gm.shutdown)                        # Modo game desfaz o que fez
+        step(self._usage.stop)                         # grava o histórico de uso
+        step(self._freezer.shutdown)                   # nada fica congelado depois que o WebDark fecha
+        step(self._memwatch.stop)                      # grava um aperto de RAM que ainda estava aberto
+        step(self._travadas.stop)                      # fecha o PresentMon e a caixa-preta
+        step(self._guard.restore)
+        step(self._sensor.stop)
+        if self._tray:
+            step(self._tray.stop)
+        if self._upd_path and self._auto_on() and self._update is not None:
+            # já baixada: troca o .exe ao sair, sem reabrir. Se falhar, fica o atual e na próxima abertura baixa de novo
+            step(self._apply_update, self._upd_path, self._update, restart=False)
+        if BETA:                                       # aqui, e não só no fim do main: a saída tem um os._exit com prazo
+            step(betaswap.hand_back, gamequiet.launch_user)
+        step(netopt.netmon_stop)                       # medidor de rede por app (netmon.py), se estiver ligado
+        self._bg_stop.set()
+        if self._overlay is not None:                  # a janelinha escondida manteria o programa vivo
+            step(self._overlay.destroy)
+            self._overlay = None
 
     def quit(self):
         self._shutdown()
@@ -1564,6 +1565,7 @@ class Api:
             return False
         self._opt_running = True
         admin = bk.is_admin()
+        applied, failed = [], []
 
         def work():
             try:
@@ -1614,7 +1616,7 @@ class Api:
                 if battery_skip:
                     note = (note + " " if note else "") + ("Notebook: deixei de fora os ajustes que gastam mais "
                                                            "bateria; ligue à mão se quiser, quando estiver na tomada.")
-                applied, failed, reboot = [], [], False
+                reboot = False
                 for i, (kind, t) in enumerate(todo, 1):
                     self._emit("opt:progress", {"i": i, "n": n, "name": t.name})
                     try:
@@ -1634,7 +1636,8 @@ class Api:
             finally:
                 self._opt_running = False
 
-        self._thread(work)
+        self._thread(work, done=("opt:done", {"applied": applied, "failed": failed, "reboot": False, "admin": admin,
+                                              "note": "Parei no meio por um erro. O que já foi ligado continua ligado."}))
         return True
 
     def trim_enable(self):
@@ -2043,7 +2046,7 @@ class Api:
             return {"ok": False, "msg": "Já não está aberto."}
         if fg in pids:
             return {"ok": False, "msg": "Você está usando esse programa agora. Troque de janela e tente de novo."}
-        closed, errors = system.close_group(system.ProcGroup(exe, len(pids), ram, 0.0, pids, protected))
+        closed, errors = self._close_group(system.ProcGroup(exe, len(pids), ram, 0.0, pids, protected))
         if not closed:
             return {"ok": False, "msg": (errors or ["Não consegui fechar."])[0]}
         return {"ok": True, "msg": f"{recs.nice(exe)} fechado. Liberou cerca de {round(ram / (1024 * 1024))} MB.", "freed_mb": round(ram / (1024 * 1024))}
@@ -2415,13 +2418,15 @@ class Api:
             else:
                 self._emit("bloat:log", "Sem admin: sem ponto de restauração (os apps voltam pela Store).")
             ok = 0
-            for line in bk.remove_appx(chosen, admin):
-                if line.startswith("OK|"):
-                    ok += 1
-                    self._emit("bloat:log", "removido: " + line[3:])
-                elif line.startswith("FAIL|"):
-                    self._emit("bloat:log", "falhou: " + line[5:])
-            self._emit("bloat:done", ok)
+            try:
+                for line in bk.remove_appx(chosen, admin):
+                    if line.startswith("OK|"):
+                        ok += 1
+                        self._emit("bloat:log", "removido: " + line[3:])
+                    elif line.startswith("FAIL|"):
+                        self._emit("bloat:log", "falhou: " + line[5:])
+            finally:                                   # a tela espera este aviso, mesmo que pare no meio
+                self._emit("bloat:done", ok)
 
         self._thread(work)
 
@@ -2592,8 +2597,18 @@ class Api:
         g = self._procs.get(key)
         if g is None:
             return {"closed": 0, "errors": ["Programa não encontrado."]}
-        closed, errors = system.close_group(g)
+        closed, errors = self._close_group(g)
         return {"closed": closed, "errors": errors}
+
+    def _close_group(self, g):
+        """Fechar de novo, em até um minuto, um programa que ficou aberto depois do pedido encerra à força."""
+        key, now = g.name.lower(), time.monotonic()
+        asked = self._asked.pop(key, None)
+        force = asked is not None and now - asked < 60
+        closed, errors = system.close_group(g, force=force)
+        if errors and not force:
+            self._asked[key] = time.monotonic()
+        return closed, errors
 
     # --------------------------------------------------------- arquivos grandes
     def scan_files(self, root, min_mb):
