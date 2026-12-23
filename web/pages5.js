@@ -207,7 +207,7 @@ on("confirm_close", async () => {
     box.innerHTML = `<div class="tw-lab"><b>Segundo plano</b><div class="sum">O que o WebDark faz com a janela fechada.</div></div>
       <div class="panel tw-list">
         <div class="tw-row"><div><div class="nm">Abrir com o Windows</div>
-          <div class="ds">${au.available ? "Sempre ligado. Ao ligar o PC, o WebDark sobe sozinho, escondido perto do relógio, sem abrir janela. Clique no ícone para abrir." : "Fica sempre ligado no WebDark instalado. Esta cópia não está instalada."}</div></div>
+          <div class="ds">${au.available ? "Sempre ligado. Ao ligar o PC, o WebDark sobe sozinho, já como administrador, escondido perto do relógio. Clique no ícone para abrir." : "Fica sempre ligado no WebDark instalado. Esta cópia não está instalada."}</div></div>
           <span class="tag ${au.on ? "off" : "q"}">${au.on ? "Ligado" : au.available ? "Ligando…" : "Só instalado"}</span></div>
         <div class="tw-row"><div><div class="nm">Atualizar sozinho</div>
           <div class="ds">${upd.can ? "Procura versão nova de tempos em tempos. Se achar, baixa devagar em segundo plano (mais devagar ainda se o PC estiver ocupado) e instala quando a janela estiver fechada ou minimizada, sem jogo aberto e com o PC parado há uns minutos (ou quando você sair do WebDark)." : "Vale no WebDark em .exe. Esta cópia roda do código-fonte."}</div></div>

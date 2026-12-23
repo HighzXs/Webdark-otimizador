@@ -189,6 +189,7 @@ def cleanup():
     quando o .bat tentou apagar) e pastas WebDark-update-* com mais de 1 dia no %TEMP%."""
     if can_self_update():
         _rm(sys.executable + ".new")
+        _rm(sys.executable + ".atualizar.bat")
     tmp = tempfile.gettempdir()
     try:
         names = os.listdir(tmp)
@@ -266,7 +267,8 @@ def apply(new_path, args="", restart=True, sha256=""):
         raise
     size = os.path.getsize(staged)
     again = (f'start "" "{exe}" {args}'.rstrip() + "\r\n") if restart else ""
-    bat = os.path.join(os.path.dirname(new_path), "atualizar.bat")
+    # na pasta do programa, e não na temporária: roda como administrador, e lá qualquer programa trocaria o script
+    bat = exe + ".atualizar.bat"
     script = (
         "@echo off\r\n"
         "set n=0\r\n"

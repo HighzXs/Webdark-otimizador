@@ -8,7 +8,7 @@ GitHub Releases de `REPO` ([[Build e release]]). `check()` → `Update` (versão
 
 ## Troca atômica (2026-12-10)
 - `apply` confere o SHA-256 de novo (o arquivo pode ter ficado horas no %TEMP%) e copia para `WebDark.exe.new` **na pasta do .exe** (herda a ACL da pasta). Erro aqui levanta exceção sem mexer em nada.
-- O `atualizar.bat` só faz `move /y` do `.new` por cima do .exe (renomear no mesmo disco, atômico): desligar o PC no meio deixa o .exe velho inteiro.
+- O `WebDark.exe.atualizar.bat` fica na pasta do programa (roda como administrador: na temporária qualquer programa trocaria o script). Ele só faz `move /y` do `.new` por cima do .exe (renomear no mesmo disco, atômico): desligar o PC no meio deixa o .exe velho inteiro.
 - Se a troca falhar em ~40 s, apaga o `.new` e reabre o .exe antigo mesmo assim (antes o app sumia até o próximo login). No fim apaga a pasta temporária.
 
 ## Validação e sobras (2026-12-10, correções do teste do PR 2)

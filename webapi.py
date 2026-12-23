@@ -163,18 +163,20 @@ class Api:
 
     # ------------------------------------------------------------------ o próprio app
     def app_state(self):
-        return {"installed": installer.is_installed_copy(), "frozen": installer.is_frozen(), "beta": BETA}
+        return {"installed": installer.is_installed(), "frozen": installer.is_frozen(), "beta": BETA}
 
     def app_repair(self):
-        if BETA or not installer.is_installed_copy():
+        if BETA or not installer.is_installed():
             return {"ok": False, "msg": "Só no WebDark instalado."}
+        if not bk.is_admin() or not installer.is_installed_copy():        # a cópia antiga muda de pasta ao abrir com permissão
+            return {"ok": False, "msg": "Feche o WebDark, abra de novo e aceite o aviso do Windows para reparar."}
         installer.register(desktop=True)
         installer.autostart_set(True)
         return {"ok": True, "msg": "Atalhos, registro e início com o Windows refeitos."}
 
     def app_reinstall(self):
         """Baixa o último lançamento de novo, mesmo sendo a mesma versão, e troca o .exe."""
-        if BETA or not installer.is_installed_copy():
+        if BETA or not installer.is_installed():
             return {"ok": False, "msg": "Só no WebDark instalado."}
         up = updater.check(current="0")
         if up is None or not self._self_ok(up):
@@ -187,7 +189,7 @@ class Api:
         return {"ok": True, "msg": "Baixado. O WebDark vai fechar e abrir de novo."}
 
     def app_uninstall(self):
-        if BETA or not installer.is_installed_copy():
+        if BETA or not installer.is_installed():
             return {"ok": False, "msg": "Só no WebDark instalado."}
         subprocess.Popen([sys.executable, "--uninstall"], env=bk.fresh_start_env(), creationflags=bk.CREATE_NO_WINDOW,
                          stdin=subprocess.DEVNULL, stdout=subprocess.DEVNULL, stderr=subprocess.DEVNULL)
@@ -1062,9 +1064,9 @@ class Api:
             self._frame.refresh()              # nasceu escondida (abrir com o Windows): tira o "layered" e arredonda os cantos
 
     def autostart_get(self):
-        """Abrir com o Windows (HKCU\\...\\Run): sempre ligado na cópia instalada (installer.ensure_autostart na abertura).
+        """Abrir com o Windows (tarefa agendada): sempre ligado na cópia instalada (installer.ensure_autostart na abertura).
         Não tem mais botão para desligar."""
-        return {"available": installer.is_installed_copy(), "on": installer.autostart_on()}
+        return {"available": installer.is_installed(), "on": installer.autostart_on()}
 
     def bg_get(self):
         return {"on": bool(self._prefs.get("background")), "minutes": int(self._prefs.get("scan_minutes", 60))}

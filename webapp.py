@@ -10,7 +10,6 @@ import time
 
 import webview
 
-import backend as bk
 import installer
 import gamequiet
 import single
@@ -98,28 +97,14 @@ def main():
     if "--uninstall" in sys.argv:
         installer.uninstall()
         os._exit(0)
-    if not version.BETA and installer.is_frozen() and not installer.is_installed_copy() and "--elevated" not in sys.argv:
-        import settings
-        if installer.offer(settings.load()):   # .exe solto: oferece instalar (menu Iniciar) e abre a cópia instalada
-            os._exit(0)
-    autostart = installer.AUTOSTART_ARG in sys.argv        # aberto pelo Windows no login: sobe escondido na bandeja
-    # sempre como administrador: sem isso não fecha nem pausa o que roda elevado. No login (autostart) fica sem, porque o
-    # aviso do Windows apareceria toda vez que o PC ligasse. Se você recusar o aviso, abre normal.
-    import bench
-    if autostart and bench.pending():
-        return                                 # a tarefa do benchmark abre a cópia elevada
-    if not autostart and "--elevated" not in sys.argv and not bk.is_admin() and bk.relaunch_as_admin():
+    if "--install" in sys.argv:
+        installer.install_elevated()
         os._exit(0)
+    import abertura
+    if not abertura.prepare(sys.argv, TITLE):
+        os._exit(0)
+    autostart = installer.AUTOSTART_ARG in sys.argv        # aberto pelo Windows no login: sobe escondido na bandeja
     import betaswap
-    if version.BETA:
-        if not betaswap.take_over():
-            return
-    elif betaswap.beta_running():
-        return                                 # a beta está no lugar; ela reabre este quando fechar
-    if not single.acquire(wait=12 if "--elevated" in sys.argv or bench.ARG in sys.argv else 0):
-        if not autostart:
-            single.focus_existing(TITLE)
-        return
     import bugreport
     bugreport.install_hooks()                  # erro solto em qualquer thread vai para o erros.log (relatório de bug)
     winframe.set_app_id()                      # barra de tarefas com o ícone do WebDark, mesmo rodando pelo python.exe
@@ -135,7 +120,16 @@ def main():
     api.attach(window, frame)
     window.events.restored += frame.refresh    # voltou de minimizada: refaz cantos e ícone (barato, idempotente)
 
+    def come_back():                           # clicaram no ícone com o app já aberto (single.listen)
+        api._show_window()
+        single.focus_existing(TITLE)
+
+    def give_way():                            # abriram de novo como administrador, ou estão instalando
+        if not api._bench.running:
+            api.quit()
+
     def on_start():
+        single.listen(come_back, give_way)
         window.events.shown.wait(10)           # o pywebview posiciona a janela ao mostrar; só depois dá para acertar
         for _ in range(100):
             if frame.hwnd:
@@ -158,7 +152,8 @@ def main():
         if not version.BETA and installer.is_frozen() and installer.is_installed_copy():
             def keep():
                 installer.register_if_needed()                                  # atalho e versão em dia após atualizar (só se mudou)
-                installer.ensure_autostart()                                    # abrir com o Windows: sempre ligado
+                installer.ensure_autostart()                                    # abrir com o Windows: tarefa no lugar
+                installer.clean_old_dir()                                       # o .exe da pasta antiga, já fechado
             t = threading.Timer(20.0, keep)
             t.daemon = True
             t.start()

@@ -136,7 +136,8 @@ def hand_back(launch):
     if normal_exe and os.path.isfile(normal_exe):
         import installer
         try:
-            launch([normal_exe, installer.AUTOSTART_ARG])
+            if not installer.start_by_task(normal_exe):      # o instalado volta já como administrador
+                launch([normal_exe, installer.AUTOSTART_ARG])
             os.remove(_memo())
         except Exception:
             pass

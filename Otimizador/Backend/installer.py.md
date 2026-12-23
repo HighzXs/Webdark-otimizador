@@ -4,25 +4,24 @@ arquivo: installer.py
 ---
 # installer.py — instalar como aplicativo do Windows
 
-Por usuário (HKCU), sem admin.
+Para todos os usuários, em Arquivos de Programas, com administrador. O WebDark abre no login já como administrador, então o .exe **precisa** ficar onde só administrador escreve: numa pasta do usuário, qualquer programa trocaria o .exe e ganharia administrador. As pastas vêm do registro da máquina, nunca de variável de ambiente.
 
 | O quê | Onde |
 |---|---|
-| Pasta do programa | `INSTALL_DIR` = `%LOCALAPPDATA%\Programs\WebDark`, `EXE` = `…\WebDark.exe` |
-| Atalho do menu Iniciar (pesquisa) | `START_LNK` = `%APPDATA%\Microsoft\Windows\Start Menu\Programs\WebDark Otimizador.lnk` |
-| Atalho da Área de Trabalho | `_desktop_lnk()` (só na instalação; se o usuário apagar, não volta) |
-| "Aplicativos instalados" | `UNINST_KEY` = `HKCU\…\Uninstall\WebDark` (`UninstallString` = `"EXE" --uninstall`) |
-| Abrir com o Windows (2026-12-06) | `RUN_KEY` = `HKCU\…\CurrentVersion\Run`, valor `WebDark` = `"EXE" --autostart`. `autostart_on()` lê, `autostart_set(on)` grava/apaga. `install()` sempre liga; `ensure_autostart()` refaz a entrada se sumiu (chamado 20 s após abrir a cópia instalada, em [[webapp.py]]). Desde a 1.4.6 não tem botão para desligar. `uninstall()` apaga. Chave por usuário, sem admin |
+| Pasta do programa | `INSTALL_DIR` = `C:\Program Files\WebDark`, `EXE` = `…\WebDark.exe` |
+| Atalho do menu Iniciar (pesquisa) | `START_LNK` (menu comum, `C:\ProgramData\…`) |
+| Atalho da Área de Trabalho | `DESKTOP_LNK` (pública; só na primeira instalação: se a pessoa apagar, não volta) |
+| "Aplicativos instalados" | `UNINST_KEY` em `HKLM` (`UninstallString` = `"EXE" --uninstall`) |
+| Abrir com o Windows | tarefa agendada `TASK` = `WebDark`, no login de quem usa a tela (`_session_user`), maior privilégio, `"EXE" --autostart`. Vai por XML (`_task_xml`) porque o padrão do `schtasks` não abre na bateria, fecha depois de 3 dias e roda com prioridade baixa. `autostart_on` / `autostart_set` / `ensure_autostart` (refaz se sumiu; se a pessoa desligou no Agendador, respeita). `start_by_task(exe)` abre por ela sem aviso do Windows ([[betaswap.py]]) |
+| Jeito antigo (até a 1.4.9) | `OLD_DIR` = `%LOCALAPPDATA%\Programs\WebDark`, `OLD_EXE`, chave `Run` e registro em `HKCU` |
 
-## Fluxo ([[webapp.py]] `main`)
-- `--uninstall` → `uninstall()`: exige o app fechado (`single.acquire`), apaga atalhos e chave e chama um .bat que apaga a pasta depois que o processo sai. As configurações em `%APPDATA%\FaxinaVarzea` ficam.
-- .exe solto (ex.: Downloads, não é o `EXE`, sem `--elevated`) → `offer(prefs)`:
-  - já instalado com versão ≥ → abre o instalado e sai;
-  - instalado mais velho → pergunta se quer atualizar a instalação;
-  - não instalado → pergunta uma vez só (`prefs["install_asked"]`); se aceitar, `install()` copia o .exe, cria atalhos e abre o instalado.
-  - instalação quebrada (chave do registro existe mas o .exe sumiu, ex.: antivírus apagou) → `_was_installed()` faz perguntar de novo, mesmo com `install_asked`.
-- Cópia instalada aberta → `register_if_needed()` 20 s depois da abertura (`on_start`): só refaz atalho e registro se a versão mudou ou o atalho sumiu (`_registered()`). Antes rodava um PowerShell em toda abertura. Mantém atalho e `DisplayVersion` em dia depois do [[updater.py]].
+## Fluxo (quem decide é `abertura.prepare`, ver [[webapp.py]])
+- .exe solto (ex.: Downloads) → `offer(prefs)`: já instalado com versão igual ou mais nova → abre o instalado; mais velho → pergunta se quer atualizar; não instalado → pergunta uma vez só (`install_asked`; instalação quebrada pergunta de novo). Aceitou → reabre com `--install` pedindo administrador → `install_elevated()` fecha o que estiver aberto, instala e abre.
+- **Mudança de pasta** (`migrate`): a cópia antiga aberta como administrador se instala no lugar novo, conserta atalhos fixados (`_repoint`), tira chave `Run`, registro e atalho antigos e abre a nova, sem perguntar. Quem tinha desligado o início no Gerenciador de Tarefas continua desligado. No login a cópia antiga abre como antes, sem aviso. Falhou → continua no lugar antigo. O .exe antigo ainda aberto sai depois (`clean_old_dir`, 20 s após abrir a nova).
+- `--uninstall` → `uninstall()`: pede administrador, pergunta, fecha o app, apaga atalhos, tarefa e registro; a pasta sai por um comando direto (`_rmdir_later`), sem .bat em pasta temporária. As configurações em `%APPDATA%\FaxinaVarzea` ficam.
 
-Atalhos são criados pelo PowerShell (`WScript.Shell`, `_shortcut`). Avisos usam `MessageBoxW` (antes da janela existir).
+Conta comum (administrador é outra pessoa): a tarefa é da conta comum e abre sem administrador; a cópia antiga não muda de pasta sozinha.
 
-Testado em 2026-11-02 com pastas falsas: instalar/desinstalar ok. Ver [[Build e release]].
+**Limite conhecido**: o .exe é um arquivo só (PyInstaller onefile) e se descompacta em `%TEMP%\_MEI…`, onde programas do mesmo usuário escrevem. Para fechar isso é preciso empacotar em pasta (onedir).
+
+Testes: `tests/test_installer.py`, com registro e agendador falsos (`tests/fakes.py`). Instalar de verdade, com o aviso do Windows, só à mão.

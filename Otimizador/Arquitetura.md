@@ -24,7 +24,7 @@ módulos: backend, thermal, netopt, mem, svcopt, system, health, startup, cpu, t
 - **Ordem dos scripts** em [[index.html]]: core → pages → pages2…5 → pagesnet → pages6 (grupos; precisa vir depois das abas) → pageshelp.
 - **Admin**: o app roda sem admin. `window.INFO.admin` diz se é admin; `needAdmin()` (pages4.js) bloqueia ações. `Api.relaunch_admin` reabre elevado (`backend.relaunch_as_admin`).
 - **Proteção ao apagar**: `Api._found` guarda o que o último escaneamento achou. `trash`/`dups_trash` só apagam caminhos dessa lista, e mandam para a lixeira (send2trash).
-- **Uma instância só**: `single.acquire` em [[webapp.py]].
+- **Uma instância só**: `abertura.prepare` + `single.py`, ver [[webapp.py]].
 
 ## Dados no disco (%APPDATA%\FaxinaVarzea\)
 | Arquivo | Quem usa | Conteúdo |

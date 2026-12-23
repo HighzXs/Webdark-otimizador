@@ -37,14 +37,14 @@ def fresh_start_env(base=None):
     return env
 
 
-def relaunch_as_admin():
+def relaunch_as_admin(arg="--elevated"):
     """Reabre o programa pedindo UAC. Retorna True se o pedido foi enviado."""
     import sys
     if getattr(sys, "frozen", False):
-        exe, params = sys.executable, "--elevated"
+        exe, params = sys.executable, arg
     else:
         exe = sys.executable
-        params = f'"{os.path.abspath(sys.argv[0])}" --elevated'
+        params = f'"{os.path.abspath(sys.argv[0])}" {arg}'
     old = os.environ.get("PYINSTALLER_RESET_ENVIRONMENT")
     os.environ["PYINSTALLER_RESET_ENVIRONMENT"] = "1"          # o ShellExecute passa o ambiente deste processo pro novo
     try:
