@@ -29,7 +29,8 @@ function Desligar-Acesso {
     if ($e.regraPadrao) { Enable-NetFirewallRule -Name 'OpenSSH-Server-In-TCP' -ErrorAction SilentlyContinue }
     Set-Service sshd -StartupType $e.inicio -ErrorAction SilentlyContinue
     if ($e.rodava) { Start-Service sshd -ErrorAction SilentlyContinue }
-    if ($e.entrouNaRede -and (Test-Path $cli)) { & $cli leave $REDE | Out-Null }
+    $sair = if ($e.rede) { $e.rede } else { $REDE }   # o app abre o desligar sem código: vale a rede anotada no ligar
+    if ($e.entrouNaRede -and (Test-Path $cli)) { & $cli leave $sair | Out-Null }
     if ($e.instalouSsh) { Remove-WindowsCapability -Online -Name $e.instalouSsh | Out-Null }
     Unregister-ScheduledTask -TaskName $tarefa -Confirm:$false -ErrorAction SilentlyContinue
     Remove-Item $estado, "$pasta\sshd_config.antes" -Force -ErrorAction SilentlyContinue
@@ -51,7 +52,7 @@ if ($cap.State -ne 'Installed') { Add-WindowsCapability -Online -Name $cap.Name 
 $svc = Get-Service sshd
 $padrao = Get-NetFirewallRule -Name 'OpenSSH-Server-In-TCP' -ErrorAction SilentlyContinue
 $e = @{ instalouSsh = $instalou; inicio = "$($svc.StartType)"; rodava = (-not $instalou -and $svc.Status -eq 'Running')
-        regraPadrao = [bool](-not $instalou -and $padrao -and "$($padrao.Enabled)" -eq 'True'); entrouNaRede = $false }
+        regraPadrao = [bool](-not $instalou -and $padrao -and "$($padrao.Enabled)" -eq 'True'); entrouNaRede = $false; rede = $REDE }
 $e | ConvertTo-Json | Set-Content $estado -Encoding UTF8
 Copy-Item $MyInvocation.MyCommand.Path "$pasta\acesso.ps1" -Force
 # o desligar automático é agendado antes de abrir qualquer coisa

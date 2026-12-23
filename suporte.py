@@ -15,7 +15,7 @@ import psutil
 import paths
 
 PREFIX = "WDS1-"
-_KEY = re.compile(r"ssh-ed25519 [A-Za-z0-9+/]{60,100}={0,2}( [\w.@-]{1,40})?")
+_KEY = re.compile(r"ssh-ed25519 [A-Za-z0-9+/]{60,100}={0,2} webdark-suporte")    # a marca no fim é como o desligar acha a chave
 _NET = re.compile(r"[0-9a-fA-F]{16}")
 NO_WINDOW, NEW_CONSOLE = 0x08000000, 0x00000010
 
@@ -23,7 +23,8 @@ NO_WINDOW, NEW_CONSOLE = 0x08000000, 0x00000010
 def _check(data):
     """Só entra no script o que tem o formato exato: nada de texto solto virando comando."""
     key, ip, net = str(data["k"]), str(data["i"]), str(data["n"])
-    if not (_KEY.fullmatch(key) and _NET.fullmatch(net) and ipaddress.ip_address(ip).is_private):
+    # IPv4Address, e não ip_address: o IPv6 aceita qualquer texto depois do "%", e isso viraria comando no script
+    if not (_KEY.fullmatch(key) and _NET.fullmatch(net) and ipaddress.IPv4Address(ip).is_private):
         raise ValueError("código inválido")
     return key, ip, net
 

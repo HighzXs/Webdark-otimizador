@@ -9,4 +9,4 @@ Rodam dentro do `famous.py` (Saúde > Benchmark). `coleta.Sampler`: 1 leitura/s 
 
 `remoto/` (não faz parte do app): `gerar.ps1` cria a pasta que o amigo roda para ligar/desligar SSH só pelo ZeroTier, com a chave do dono, por 8 h.
 
-Configurações > Assistente de IA (só na beta): `suporte.py` + Api `support_*`. Quem ajuda gera um código; quem recebe cola e confirma com SIM na janela do `acesso.ps1`.
+Configurações > Assistente de IA (só na beta): `suporte.py` + Api `support_*`. Quem ajuda gera um código; quem recebe cola e confirma com SIM na janela do `acesso.ps1`. O código só aceita IPv4 privado e chave com a marca `webdark-suporte` (nada de texto solto virar comando). O "ligar" anota a rede em `estado.json`; o "desligar" sai dela e apaga a chave pela marca. Testes em `tests/test_suporte.py`.

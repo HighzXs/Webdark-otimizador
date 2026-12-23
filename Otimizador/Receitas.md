@@ -30,5 +30,8 @@ tags: [mapa, receitas]
 ## Estilo e cores
 Ver [[CSS]]. Cor de destaque vem do tema do usuário (`--accent`).
 
+## Testes
+`python -m unittest` na raiz roda tudo que está em `tests/` (só biblioteca padrão). Os testes usam pasta temporária e trocam registro e comandos do Windows por falsos: nenhum deles pode mexer no PC de verdade.
+
 ## Nova versão
 Ver [[Build e release]].
