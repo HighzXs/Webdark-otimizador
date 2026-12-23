@@ -3,12 +3,13 @@
 Desligar serviço parado em Manual não ganha desempenho e pode quebrar impressora, VPN, Xbox etc., então a função saiu.
 O que sobrou: achar os serviços que o app desligou (ficaram guardados em services.json) e voltar ao que eram."""
 import paths
-import json
+import contextlib
 import os
 import subprocess
 import winreg
 
 import backend as bk
+import jsonfile
 
 SVC_ROOT = r"SYSTEM\CurrentControlSet\Services"
 
@@ -50,20 +51,23 @@ def _store_file():
     return os.path.join(base, "services.json")
 
 
+_store = jsonfile.JsonFile(_store_file)
+
+
 def _load_orig():
-    try:
-        with open(_store_file(), encoding="utf-8") as f:
-            return json.load(f)
-    except (OSError, ValueError):
-        return {}
+    return _store.load()
 
 
-def _save_orig(d):
-    try:
-        with open(_store_file(), "w", encoding="utf-8") as f:
-            json.dump(d, f)
-    except OSError:
-        pass
+def edit_orig():
+    """with edit_orig() as orig: ... para mudar o registro sem apagar o que outro ajuste guardou ao mesmo tempo."""
+    return _store.edit()
+
+
+def forget(names):
+    """Os serviços já voltaram: tira do registro. Se não der para gravar, sobra um registro a mais, que não faz mal."""
+    with contextlib.suppress(OSError), edit_orig() as orig:
+        for n in names:
+            orig.pop(n, None)
 
 
 def _read(name):
@@ -100,12 +104,11 @@ def _sc_config(name, mode):
 def restore_all():
     """Volta cada serviço desligado pelo app ao tipo de início que tinha. -> (quantos voltaram, quantos eram)."""
     orig, todo = _load_orig(), disabled_by_app()
-    done = 0
+    done = []
     for s in todo:
         prev = orig[s["name"]]
         mode = "delayed-auto" if prev["start"] == 2 and prev.get("delayed") else _START_TO_SC.get(prev["start"], "demand")
         if _sc_config(s["name"], mode)[0]:
-            orig.pop(s["name"], None)
-            done += 1
-    _save_orig(orig)
-    return done, len(todo)
+            done.append(s["name"])
+    forget(done)
+    return len(done), len(todo)

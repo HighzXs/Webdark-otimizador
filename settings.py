@@ -1,7 +1,8 @@
 """Configurações do usuário (guardadas em %APPDATA%\\FaxinaVarzea\\settings.json)."""
 import paths
-import json
 import os
+
+import jsonfile
 
 DEFAULTS = {"background": False, "scan_minutes": 60, "last_notice": 0.0, "tray_tip_shown": False}
 
@@ -12,19 +13,15 @@ def _path():
     return os.path.join(base, "preferences.json")   # settings.json é do vigia de temperatura (thermal.py)
 
 
+_store = jsonfile.JsonFile(_path)
+
+
 def load():
-    data = dict(DEFAULTS)
-    try:
-        with open(_path(), encoding="utf-8") as f:
-            data.update(json.load(f))
-    except (OSError, ValueError):
-        pass
-    return data
+    return {**DEFAULTS, **_store.load()}
 
 
 def save(data):
     try:
-        with open(_path(), "w", encoding="utf-8") as f:
-            json.dump(data, f, ensure_ascii=False)
+        _store.save(data)
     except OSError:
         pass

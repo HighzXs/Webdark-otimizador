@@ -2402,9 +2402,8 @@ class Api:
     def bloat_remove(self, ids):
         chosen = [self._appx[i] for i in ids if i in self._appx]
         # guarda o que foi pedido para remover: sem isso não há como saber o que trazer de volta
-        old = tweakstore.get("removed_apps") or []
         new = [{"name": a.name, "full": a.full, "at": int(time.time())} for a in chosen]
-        tweakstore.set_value("removed_apps", (old + new)[-200:])
+        tweakstore.add_to_list("removed_apps", new, 200)
 
         def work():
             admin = bk.is_admin()

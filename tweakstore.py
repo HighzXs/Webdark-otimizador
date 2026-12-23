@@ -4,10 +4,11 @@ Fica em %APPDATA%\\FaxinaVarzea\\tweak_prev.json. O tipo de início dos serviço
 (assim o "desfazer tudo" dos serviços também enxerga o que os ajustes novos mudaram)."""
 import paths
 import contextlib
-import json
 import os
 import threading
 import winreg
+
+import jsonfile
 
 _HIVES = {"HKCU": winreg.HKEY_CURRENT_USER, "HKLM": winreg.HKEY_LOCAL_MACHINE}
 _rec = threading.local()                  # qual ajuste está sendo aplicado nesta thread
@@ -19,45 +20,43 @@ def _file():
     return os.path.join(base, "tweak_prev.json")
 
 
-def _load():
-    try:
-        with open(_file(), encoding="utf-8") as f:
-            d = json.load(f)
-            return d if isinstance(d, dict) else {}
-    except (OSError, ValueError):
-        return {}
+_store = jsonfile.JsonFile(_file)
 
 
-def _save(d):
+@contextlib.contextmanager
+def _original():
+    """Guardar o valor antigo vem antes de mexer no Windows: se não der para guardar, o ajuste não segue (OSError)."""
     try:
-        with open(_file(), "w", encoding="utf-8") as f:
-            json.dump(d, f, ensure_ascii=False)
-    except OSError:
-        pass
+        with _store.edit() as d:
+            yield d
+    except OSError as e:
+        raise OSError("Não consegui guardar o valor antigo, então nada foi mudado.") from e
 
 
 def get(key, default=None):
-    return _load().get(key, default)
+    return _store.load().get(key, default)
 
 
 def put_once(key, value):
     """Guarda só se ainda não houver nada guardado para o ajuste (o valor original vale mais que um posterior)."""
-    d = _load()
-    if key not in d:
-        d[key] = value
-        _save(d)
+    with _original() as d:
+        d.setdefault(key, value)
 
 
 def set_value(key, value):
-    d = _load()
-    d[key] = value
-    _save(d)
+    with contextlib.suppress(OSError), _store.edit() as d:
+        d[key] = value
+
+
+def add_to_list(key, items, limit):
+    """Junta itens no fim de uma lista guardada, ficando só com os últimos `limit`."""
+    with contextlib.suppress(OSError), _store.edit() as d:
+        d[key] = ((d.get(key) or []) + items)[-limit:]
 
 
 def drop(key):
-    d = _load()
-    if d.pop(key, None) is not None:
-        _save(d)
+    with contextlib.suppress(OSError), _store.edit() as d:
+        d.pop(key, None)
 
 
 # ------------------------------------------------------------ valor anterior do registro
@@ -83,8 +82,7 @@ def remember(hive, path, name, value, view=0):
         return
     root = "HKLM" if hive == winreg.HKEY_LOCAL_MACHINE else "HKCU"
     ident = f"{root}|{path}|{name}"
-    saved = get(key) or {}
-    if ident in saved:                    # o primeiro valor é o original
+    if ident in (get(key) or {}):         # o primeiro valor é o original
         return
     try:
         with winreg.OpenKey(hive, path, 0, winreg.KEY_READ | view) as k:
@@ -96,8 +94,8 @@ def remember(hive, path, name, value, view=0):
         return                            # não deu para ler: melhor não inventar
     if (old is None and value is None) or (old is not None and old[1] == _pack(value)):
         return
-    saved[ident] = old
-    set_value(key, saved)
+    with _original() as d:
+        d.setdefault(key, {}).setdefault(ident, old)
 
 
 def restore(key, view=0):

@@ -11,3 +11,4 @@ Atenção: desativar serviços **voltou** na interface nova. A tela Privacidade 
 - `TITLES`: nome do serviço → título que aparecia no app.
 - `disabled_by_app`: serviços que o app desligou (estão em `%APPDATA%\FaxinaVarzea\services.json`) e continuam desligados.
 - `restore_all`: volta cada um ao tipo de início guardado (`sc config`, inclusive "automático atrasado"). Precisa de administrador.
+- `edit_orig()` / `forget(nomes)`: único jeito de mudar `services.json` (ver `jsonfile.py` em [[Utilitários]]). Sem guardar o original, `system.apply_tweak` não mexe no serviço.

@@ -222,7 +222,7 @@ def apply_tweak(t, on, manual=False):
     manual=True: onde o ajuste desativaria o serviço, ele só é parado e passa para Manual."""
     import svcopt
     orig = svcopt._load_orig()
-    added = []
+    added, back = {}, []
     lines = []
     for name, mode in (t.on_modes if on else t.off_modes).items():
         if on and manual and mode == "Disabled":
@@ -233,8 +233,7 @@ def apply_tweak(t, on, manual=False):
         n = _q(name)
         if on:
             if name not in orig and _MODE_LABEL.get(cur[0]) not in t.on_ok:
-                orig[name] = {"start": cur[0], "delayed": cur[1]}
-                added.append(name)
+                added[name] = {"start": cur[0], "delayed": cur[1]}
             lines.append(f"Set-Service -Name '{n}' -StartupType {mode} -ErrorAction Stop")
             if t.stop_on:
                 lines.append(f"Stop-Service -Name '{n}' -Force -ErrorAction SilentlyContinue")
@@ -245,13 +244,18 @@ def apply_tweak(t, on, manual=False):
                 ok, msg = svcopt._sc_config(name, m)
                 if not ok:
                     return False, msg[:200] or "Falhou."
-                orig.pop(name, None)
+                back.append(name)
             else:
                 lines.append(f"Set-Service -Name '{n}' -StartupType {mode} -ErrorAction Stop")
             if name in t.start_off:
                 lines.append(f"Start-Service -Name '{n}' -ErrorAction SilentlyContinue")
-    if added:
-        svcopt._save_orig(orig)           # antes de mexer, para o original não se perder
+    if added:                             # antes de mexer, para o original não se perder
+        try:
+            with svcopt.edit_orig() as d:
+                added = {n: v for n, v in added.items() if n not in d}
+                d.update(added)
+        except OSError:
+            return False, "Não consegui guardar como os serviços estavam, então nada foi mudado."
     out = "OK"
     if lines:
         script = ("try { " + "; ".join(lines) + "; 'OK' } catch { 'FAIL|' + $_.Exception.Message }")
@@ -261,13 +265,9 @@ def apply_tweak(t, on, manual=False):
             tweakstore.set_value("svcmode:" + t.key, "Manual")
         else:
             tweakstore.drop("svcmode:" + t.key)
-        if not on:
-            svcopt._save_orig(orig)       # tira o que foi restaurado
+        svcopt.forget(back)               # tira o que foi restaurado
         return True, ""
-    for name in added:
-        orig.pop(name, None)              # não mudou nada de fato: não deixa um "original" sobrando
-    if added or not on:
-        svcopt._save_orig(orig)
+    svcopt.forget([*added, *back])        # não mudou nada de fato: não deixa um "original" sobrando
     return False, out.split("|", 1)[-1][:200] or "Falhou."
 
 

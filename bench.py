@@ -5,6 +5,7 @@
 - O estado vai para bench.json ANTES de qualquer mudança: se o app fechar no meio, a próxima abertura sabe o que desfazer.
 - Ajustes que pedem reiniciar ficam para o fim: uma tarefa agendada (maior privilégio, no login) reabre o app com --bench.
 """
+import contextlib
 import ctypes
 import hashlib
 import json
@@ -111,11 +112,10 @@ def restore_records(item):
         else:
             tweakstore.set_value(k, v)
     if item.get("names"):
-        orig = svcopt._load_orig()
-        for n in item["names"]:
-            orig.pop(n, None)
-        orig.update(item.get("svc") or {})
-        svcopt._save_orig(orig)
+        with contextlib.suppress(OSError), svcopt.edit_orig() as orig:
+            for n in item["names"]:
+                orig.pop(n, None)
+            orig.update(item.get("svc") or {})
 
 
 def set_tweak(item, on):
