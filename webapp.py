@@ -44,6 +44,8 @@ def selftest(out_path):
         res["dns"] = len(netopt.DNS_SERVERS)
         res["help"] = api.help_state()
         res["fila"] = sorted(api.home_state(False)["cards"])
+        import backend
+        res["lixeira"] = len(backend._bins())          # usa win32security: precisa estar no pacote
         import autopt, modelo, paths, popup
         import travadas
         res["travadas"] = [travadas.presentmon_path() is not None, len(travadas.snapshot()) > 20]
@@ -107,6 +109,8 @@ def main():
     autostart = installer.AUTOSTART_ARG in sys.argv        # aberto pelo Windows no login: sobe escondido na bandeja
     import betaswap
     import bugreport
+    import registros
+    registros.juntar()                         # valores antigos que a beta guardou à parte: um desfazer só para as duas
     bugreport.install_hooks()                  # erro solto em qualquer thread vai para o erros.log (relatório de bug)
     winframe.set_app_id()                      # barra de tarefas com o ícone do WebDark, mesmo rodando pelo python.exe
     api = Api()

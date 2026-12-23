@@ -11,6 +11,7 @@ import threading
 import psutil
 
 import paths
+import version
 
 _BETA = "Local\\FaxinaVarzea.Beta"
 _SYNCHRONIZE = 0x00100000
@@ -67,6 +68,19 @@ def normal_processes():
         if (p.info["name"] or "").lower() == "webdark.exe" and p.pid != os.getpid():
             out.append(p)
     return out
+
+
+def other_running():
+    """A outra edição está aberta? (na beta, o normal; no normal, a beta)"""
+    return bool(normal_processes()) if version.BETA else beta_running()
+
+
+def records(name):
+    """Os arquivos de "coisa em andamento" para desfazer na abertura: o desta edição e, se a outra não está aberta, o que
+    ela deixou (foi encerrada à força, ou a pessoa não voltou a abrir)."""
+    own = os.path.join(paths.data_dir(), name)
+    other = os.path.join(paths.appdata(), paths.NORMAL if paths.FOLDER == paths.BETA else paths.BETA, name)
+    return [own, other] if os.path.exists(other) and not other_running() else [own]
 
 
 def pending_records(folder=None):

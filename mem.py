@@ -11,6 +11,7 @@ from ctypes import wintypes
 import psutil
 
 import backend as bk
+import betaswap
 
 MB = 1024 * 1024
 GB = 1024 * MB
@@ -168,14 +169,15 @@ class Freezer:
                 pass
 
     def _resume_leftovers(self):
-        try:
-            with open(_data_file(), encoding="utf-8") as f:
-                old = json.load(f)
-        except (OSError, ValueError):
-            return
-        for rec in old.values():
-            self._resume_procs(rec.get("procs", []))
-        self._save()
+        for path in betaswap.records("frozen.json"):
+            try:
+                with open(path, encoding="utf-8") as f:
+                    old = json.load(f)
+                for rec in old.values():
+                    self._resume_procs(rec.get("procs", []))
+                os.remove(path)
+            except (OSError, ValueError, AttributeError):
+                pass
 
     def _watch(self):
         while not self._stop.wait(5):

@@ -15,9 +15,7 @@ _rec = threading.local()                  # qual ajuste está sendo aplicado nes
 
 
 def _file():
-    base = paths.data_dir()
-    os.makedirs(base, exist_ok=True)
-    return os.path.join(base, "tweak_prev.json")
+    return os.path.join(paths.shared_dir(), "tweak_prev.json")
 
 
 _store = jsonfile.JsonFile(_file)
@@ -31,6 +29,11 @@ def _original():
             yield d
     except OSError as e:
         raise OSError("Não consegui guardar o valor antigo, então nada foi mudado.") from e
+
+
+def edit():
+    """with edit() as d: ... para mudar vários valores de uma vez (registros.juntar)."""
+    return _store.edit()
 
 
 def get(key, default=None):

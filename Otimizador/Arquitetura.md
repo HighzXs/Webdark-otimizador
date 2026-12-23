@@ -33,6 +33,7 @@ módulos: backend, thermal, netopt, mem, svcopt, system, health, startup, cpu, t
 | `settings.json` | [[thermal.py]] | config do vigia de temperatura / curva |
 | `history.json` | [[backend.py]] | histórico do quanto foi limpo |
 | `services.json` | [[svcopt.py]] | como cada serviço estava antes de desligar |
+| `tweak_prev.json` | tweakstore.py | valores antigos dos ajustes, para desfazer (comum à beta) |
 | `frozen.json` | [[mem.py]] | programas congelados agora (para descongelar se o app morrer) |
 | `travadas.json` | [[travadas.py]] | momentos em que o jogo engasgou, congelou ou desligou (14 dias) |
 | `travadas_caixa.json` | [[travadas.py]] | últimos 2 minutos antes de um desligamento |

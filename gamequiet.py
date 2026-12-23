@@ -88,10 +88,12 @@ class Quiet:
         return {"svc": svc, "susp": {str(k): v for k, v in susp.items()}, "closed": closed} if svc or susp or closed else None
 
     def load(self, rec):
+        """Soma ao que já tem: na abertura podem vir dois registros, o desta edição e o da outra (betaswap.records)."""
         rec = rec if isinstance(rec, dict) else {}
-        self.svc = [s for s in rec.get("svc") or [] if isinstance(s, str)]
-        self.susp = {int(k): v for k, v in (rec.get("susp") or {}).items()}
-        self.closed = [a for a in rec.get("closed") or [] if isinstance(a, dict) and a.get("id")]
+        self.svc += [s for s in rec.get("svc") or [] if isinstance(s, str) and s not in self.svc]
+        self.susp.update({int(k): v for k, v in (rec.get("susp") or {}).items()})
+        have = {a["id"] for a in self.closed}
+        self.closed += [a for a in rec.get("closed") or [] if isinstance(a, dict) and a.get("id") and a["id"] not in have]
 
     # ---- serviços
     def stop_services(self, keys, stop=None):

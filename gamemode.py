@@ -29,6 +29,7 @@ from ctypes import byref, sizeof, wintypes
 
 import psutil
 
+import betaswap
 import bgcalm
 import gamepower
 import gamequiet
@@ -610,9 +611,23 @@ class GameMode:
             pass
 
     def _recover(self):
-        """O WebDark foi fechado à força com algo mexido: desfaz agora (confere PID + hora de criação)."""
+        """O WebDark (este ou a outra edição) foi fechado à força com algo mexido: desfaz agora."""
+        paths_ = betaswap.records("gamemode.json")
+        for path in paths_:
+            self._recover_file(path)
+        self._write()                                           # o que não voltou passa para o registro desta edição
+        for path in paths_[1:]:
+            try:
+                os.remove(path)
+            except OSError:
+                pass
+        if self._quiet.closed:                                  # os outros apps esperam a resposta da pessoa
+            threading.Thread(target=self._reopen_unasked, daemon=True, name="gamemode-volta").start()
+
+    def _recover_file(self, path):
+        """Confere PID + hora de criação de cada processo antes de mexer."""
         try:
-            with open(_records_file(), encoding="utf-8") as f:
+            with open(path, encoding="utf-8") as f:
                 data = json.load(f)
             recs = data.get("procs") or {}
         except (OSError, ValueError, AttributeError):
@@ -636,14 +651,9 @@ class GameMode:
         self._recs = {}
         try:
             self._quiet.load(data.get("quiet"))
-            self._quiet.restore()                               # serviços e updaters voltam já; os apps esperam a resposta
-            if self._reopen_pref() == "never":
-                self._quiet.forget()
-            elif self._reopen_pref() == "always" and self._quiet.closed:
-                threading.Thread(target=self._quiet.reopen, daemon=True).start()
+            self._quiet.restore()                               # serviços e updaters voltam já
         except Exception:
             pass
-        self._write()
 
     @staticmethod
     def _undo_rec(pid, r):
@@ -855,6 +865,19 @@ class GameMode:
     def _reopen_pref(self):
         v = (self._prefs().get("gamemode") or {}).get("reopen")
         return v if v in REOPEN else "ask"
+
+    def _reopen_unasked(self):
+        """Reabre o que não depende de resposta: tudo, se a pessoa escolheu sempre; senão só o que o "otimizar ao abrir o
+        jogo" fechou, que ela não chegou a escolher na hora."""
+        pref = self._reopen_pref()
+        if pref == "always":
+            self._quiet.reopen()
+            return
+        auto = self._quiet.auto_ids()
+        if auto:
+            self._quiet.reopen_only(auto)
+        if pref == "never":
+            self._quiet.forget()
 
     def _offer(self):
         auto = self._quiet.auto_ids()
@@ -1357,8 +1380,8 @@ class GameMode:
         self._wake.set()
         self._restore()
         self._extras_off()
-        if self._quiet.closed and self._reopen_pref() == "always" and not self._game:
-            self._quiet.reopen()
+        if self._quiet.closed and not self._game:               # com o jogo aberto fica no registro para a próxima abertura
+            self._reopen_unasked()
 
 
 def _dur(s):

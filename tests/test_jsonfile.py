@@ -20,9 +20,10 @@ class Base(unittest.TestCase):
         tmp = tempfile.TemporaryDirectory(ignore_cleanup_errors=True)
         self.addCleanup(tmp.cleanup)
         self.dir = tmp.name
-        p = mock.patch("paths.data_dir", lambda: self.dir)
-        p.start()
-        self.addCleanup(p.stop)
+        for name in ("paths.data_dir", "paths.shared_dir"):
+            p = mock.patch(name, lambda: self.dir)
+            p.start()
+            self.addCleanup(p.stop)
 
     def file(self, name):
         return os.path.join(self.dir, name)

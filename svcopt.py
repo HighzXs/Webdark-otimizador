@@ -46,9 +46,7 @@ _START_LABEL = {0: "Boot", 1: "Sistema", 2: "Automático", 3: "Manual", 4: "Desa
 
 
 def _store_file():
-    base = paths.data_dir()
-    os.makedirs(base, exist_ok=True)
-    return os.path.join(base, "services.json")
+    return os.path.join(paths.shared_dir(), "services.json")
 
 
 _store = jsonfile.JsonFile(_store_file)
