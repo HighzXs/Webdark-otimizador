@@ -59,7 +59,7 @@
           : `<button class="btn sm" data-a="install">Baixar os benchmarks</button>`;
       box.innerHTML = `<div class="card tv-box"><b>Cinebench e FurMark</b>
         <div class="muted">${s.running ? `${esc(s.now)}… não use o PC nem feche a janela do teste.` : "Benchmarks conhecidos, para conferir se a pontuação subiu e até onde o PC aguenta."}</div>
-        ${s.error ? `<div class="muted">${esc(s.error)}</div>` : ""}${s.trial ? `<div>Em teste, desligado: ${esc(s.trial)} <button class="ghost sm" data-a="revert">Ligar de volta</button></div>` : ""}${result(s.history)}<div>${actions}</div></div>`;
+        ${s.error ? `<div class="muted">${esc(s.error)}</div>` : ""}${s.trial ? `<div>Em teste, desligado: ${esc(s.trial)}${s.running ? "" : ` <button class="ghost sm" data-a="revert">Ligar de volta</button>`}</div>` : ""}${result(s.history)}<div>${actions}</div></div>`;
     };
 
     box.onclick = async (e) => {

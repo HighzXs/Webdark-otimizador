@@ -45,7 +45,7 @@
   },
   "discord.exe": {
    "name": "Discord",
-   "note": "Indicado para chat e chamadas comuns. Recursos de integração com jogos variam no navegador.",
+   "note": "Indicado para chat e chamadas comuns. Recursos de integração com jogos variam no navegador. O próprio Discord testa um app novo em Rust (Phoenix), por ora só para assinantes Nitro. Apps de Discord de terceiros vão contra os termos e podem suspender a conta.",
    "alts": [
     {
      "name": "Discord no navegador",
@@ -307,6 +307,76 @@
      "why": "Usa o navegador que você já tem aberto e deixa fechar o aplicativo separado. Só compensa se você já mantém o navegador aberto: a aba também gasta memória.",
      "how": "Abra o convite ou informe o ID da reunião e selecione a entrada pelo navegador. Use a conta Zoom se a reunião exigir. Microfone e câmera são autorizados na aba; os dados passam pelo Zoom oficial.",
      "evidence": "https://support.zoom.com/hc/en/article?id=zm_kb&sysparm_article=KB0064261 — entrada web e permissões; https://support.zoom.com/hc/en/article?id=zm_kb&sysparm_article=KB0058323 — requisitos."
+    }
+   ]
+  },
+  "taskmgr.exe": {
+   "name": "Gerenciador de Tarefas",
+   "note": "Não há medição comparando a memória dos dois. Troque pelos recursos, não pela economia.",
+   "alts": [
+    {
+     "name": "Argus",
+     "url": "https://argustask.com",
+     "badge": "aberto",
+     "why": "Gerenciador de tarefas feito em Rust, com opção própria para ficar no lugar do Gerenciador do Windows.",
+     "how": "Instale e ative a troca nas configurações do Argus. Ele instala um serviço com privilégio alto. O projeto é de outubro de 2026 e o certificado que assina os arquivos é de uma empresa que o projeto não cita. Para voltar, desligue a opção ou desinstale.",
+     "evidence": "https://github.com/Ray-lea/Argus — AGPL-3.0, grátis; consultado em 29/12/2026."
+    }
+   ]
+  },
+  "explorer.exe": {
+   "name": "Explorador de Arquivos",
+   "note": "O Files (files-community) é bonito, mas não há prova de que gaste menos memória que o Explorer; há relatos de gastar mais.",
+   "alts": [
+    {
+     "name": "rustyfiles",
+     "url": "https://github.com/gelenmedya/rustyfiles",
+     "badge": "aberto",
+     "why": "Gerenciador de arquivos feito em Rust. O autor mediu 52 MB em segundo plano contra 87 MB do Explorer, em um único PC.",
+     "how": "Use só como janela de arquivos; não troque o shell do Windows. Não é assinado, é feito por uma pessoa e o autor admite que o Defender pode acusá-lo (diz ser falso positivo).",
+     "evidence": "https://github.com/gelenmedya/rustyfiles — MIT; consultado em 29/12/2026."
+    }
+   ]
+  },
+  "code.exe": {
+   "name": "Visual Studio Code",
+   "note": "Extensões do VS Code não funcionam no Zed: confira as que você usa antes.",
+   "alts": [
+    {
+     "name": "Zed",
+     "url": "https://zed.dev/windows",
+     "badge": "aberto",
+     "why": "Editor nativo feito em Rust, sem o navegador embutido do VS Code.",
+     "how": "Abra uma cópia de um projeto e teste linguagem, terminal e Git. Sem medição confiável de memória no Windows.",
+     "evidence": "https://zed.dev/windows — GPL-3.0, editor grátis; consultado em 29/12/2026."
+    }
+   ]
+  },
+  "vlc.exe": {
+   "name": "VLC",
+   "note": "Sem medição que mostre economia de memória; é uma opção mais simples.",
+   "alts": [
+    {
+     "name": "MPC-HC",
+     "url": "https://github.com/clsid2/mpc-hc",
+     "badge": "aberto",
+     "why": "Player de vídeo enxuto.",
+     "how": "Abra seus vídeos e legendas e compare antes de trocar o padrão.",
+     "evidence": "https://github.com/clsid2/mpc-hc — GPL-3.0; consultado em 29/12/2026."
+    }
+   ]
+  },
+  "winrar.exe": {
+   "name": "WinRAR",
+   "note": "Compactador não fica aberto: a troca é pela licença gratuita, não por memória.",
+   "alts": [
+    {
+     "name": "7-Zip",
+     "url": "https://7-zip.org",
+     "badge": "aberto",
+     "why": "Grátis e abre RAR.",
+     "how": "Instale e use pelo menu do botão direito. Não cria arquivo .rar.",
+     "evidence": "https://7-zip.org — LGPL; consultado em 29/12/2026."
     }
    ]
   }

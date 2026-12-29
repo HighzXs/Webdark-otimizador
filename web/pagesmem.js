@@ -240,7 +240,7 @@ Pages.memuse = (() => {
     const L = S.alts;
     if (!L) { box.innerHTML = '<div class="muted">Procurando programas que têm versão mais leve…</div>'; return; }
     if (!L.length) { box.innerHTML = '<div class="muted">Nenhum programa seu tem uma alternativa mais leve no catálogo do WebDark.</div>'; return; }
-    box.innerHTML = `<div class="muted" style="margin-bottom:6px">Programas seus que têm opção que gasta menos RAM. O WebDark só abre o site oficial de cada uma, nunca baixa nem instala nada.</div>` +
+    box.innerHTML = `<div class="muted" style="margin-bottom:6px">Programas seus que têm outra opção, mais leve ou mais simples. Leia o aviso de cada uma. O WebDark só abre o site oficial de cada uma, nunca baixa nem instala nada.</div>` +
       L.map((r) => {
         const open = S.open.has(r.id);
         const ram = r.running ? `<span class="rc-ram">~${fmt(r.ram_mb * 1048576)} agora</span>` : r.ram_mb ? `<span class="rc-ram">~${fmt(r.ram_mb * 1048576)} em média</span>` : `<span class="rc-ram">instalado</span>`;

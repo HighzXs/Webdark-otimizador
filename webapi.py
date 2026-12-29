@@ -146,13 +146,27 @@ class Api:
             self._bench.resume()
 
     # ------------------------------------------------------------------ voltar tudo
+    def _testing(self):
+        """Algum teste medindo agora? Enquanto isso nada mexe em ajuste nem começa outro."""
+        return self._bench.running or self._famous.running or self._score.running
+
     def undo_list(self):
-        return [x["name"] for x in undo.pending()]
+        trial = famous.trial()
+        names = [x["name"] for x in undo.pending()]
+        if trial and trial["item"]["name"] not in names:
+            names.append(trial["item"]["name"])
+        return names
 
     def undo_all(self):
-        if self._bench.running or self._opt_running:
+        if self._testing() or self._opt_running:
             return {"done": [], "failed": [], "busy": True}
+        trial, stuck = famous.trial(), []
+        if trial and not famous.revert()[0]:          # o ajuste em teste volta ao registro antes, senão religaria depois
+            stuck.append(trial["item"]["name"])
         result = undo.run(bk.is_admin(), lambda p: self._emit("undo:progress", p))
+        if trial and not stuck and trial["item"]["name"] not in result["done"] + result["failed"]:
+            result["done"].append(trial["item"]["name"])
+        result["failed"] += stuck
         self._scan_last = None
         return result
 
@@ -207,7 +221,7 @@ class Api:
     def famous_start(self, stress):
         if self._cfg.enabled:                                 # o vigia baixa o clock e mudaria a pontuação
             return {"msg": "Desligue o vigia de temperatura (aba Temperatura) e comece de novo."}
-        if self._bench.running or self._score.running:
+        if self._testing():
             return {"msg": "Espere o outro teste terminar."}
         self._famous.start(stress)
         return {}
@@ -215,13 +229,15 @@ class Api:
     def famous_try(self, key):
         if key not in diagnostico.HEAT_TWEAKS or not bk.is_admin():
             return {"msg": "Precisa de administrador."}
-        if self._famous.running or self._bench.running:
+        if self._testing():
             return {"msg": "Espere o teste terminar."}
         ok, msg = famous.try_off(key)
         self._scan_last = None
         return {"ok": ok, "msg": msg}
 
     def famous_revert(self):
+        if self._testing():
+            return {"msg": "Espere o teste terminar."}
         ok, msg = famous.revert()
         self._scan_last = None
         return {"ok": ok, "msg": msg}
@@ -232,16 +248,13 @@ class Api:
 
     # ------------------------------------------------------------------ nota do PC
     def score_start(self):
-        if not (self._bench.running or self._famous.running):
-            self._score.start()
+        if self._bench.running or self._famous.running:
+            return dict(self.score_state(), error="Espere o outro teste terminar.")
+        self._score.start()
         return self.score_state()
 
     def score_finish(self):
-        parts = dict(self._score.parts)
-        if {"cpu", "mem", "disk"} <= parts.keys() and not self._score.running:
-            score.save_run(parts, self._score.renderer)
-            self._score.parts = {}
-        return self.score_state()
+        return self.score_state()                     # quem grava é o próprio teste, mesmo se a tela fechar
 
     def score_state(self):
         data = score.load()
@@ -260,6 +273,7 @@ class Api:
         return {"running": self._score.running, "now": self._score.now,
                 "error": self._score.error or ("O benchmark dos ajustes está rodando." if self._bench.running else ""),
                 "points": score.points(last), "parts": last, "renderer": data.get("renderer", ""),
+                "best": data.get("best") or {}, "t": data.get("t", 0), "runs": data.get("runs", 0),
                 "each": {k: round(1000 * v / score.REF[k]) for k, v in last.items() if k in score.REF},
                 "percent": None if self._score.running or not last else score.percent(data, score.missing(results, state_of), bool(results))}
 
@@ -273,6 +287,8 @@ class Api:
     def bench_start(self, reboots):
         if self._cfg.enabled:                                 # o vigia baixa o clock quando esquenta e estragaria a medição
             return dict(self.bench_state(), phase="error", error="Desligue o vigia de temperatura (aba Temperatura) e comece de novo.")
+        if self._famous.running or self._score.running:
+            return dict(self.bench_state(), phase="error", error="Espere o outro teste terminar.")
         if bk.is_admin():
             self._bench.start(bool(reboots))
         return self.bench_state()
@@ -994,6 +1010,8 @@ class Api:
             except Exception:
                 bugreport.log(traceback.format_exc())
         step(self._famous.cancel)
+        if getattr(self, "_bench", None) and self._bench.running and not bench.load().get("boot"):     # sem reinício marcado: devolve agora
+            step(self._bench.cancel)
         step(self._popup.close)
         step(self._lean.shutdown)                      # a página precisa estar acordada para fechar
         step(self._gm.shutdown)                        # Modo game desfaz o que fez
@@ -1483,6 +1501,9 @@ class Api:
         t = t or rt
         if t is None or not bk.is_admin() or (t.legacy and on):   # ajuste antigo: só desfazer
             return False
+        if self._testing():                                    # mudar no meio estraga a medição
+            self._emit("sys:applied", {"key": key, "ok": False, "on": not on, "msg": "Espere o teste terminar.", "note": ""})
+            return True
 
         def work():
             note = ""
@@ -1720,7 +1741,7 @@ class Api:
         cat = recs.load_catalog()
         live = usage.read_now(self._gm.current_game, cpu=False)["apps"]
         hist = usage.stats(self._usage.data(), time.time(), 30)["apps"] if self._prefs.get("usage_on") is True else {}
-        installed = set()
+        installed = {"explorer.exe", "taskmgr.exe"}       # fazem parte do Windows
         try:
             for p in bk.list_programs():                      # o .exe do ícone costuma ser o programa principal
                 ex = lastuse._icon_exe(p.icon)

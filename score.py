@@ -161,4 +161,9 @@ class Runner:
         except Exception as e:
             self.error = str(e)[:200]
         finally:
+            try:                                  # grava aqui: a tela pode ter trocado de aba
+                if not self._cancel.is_set() and {"cpu", "mem", "disk"} <= self.parts.keys():
+                    save_run(dict(self.parts), self.renderer)
+            except OSError as e:
+                self.error = str(e)[:200]
             self.now = ""

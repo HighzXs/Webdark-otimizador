@@ -2,16 +2,37 @@
 const Score = (() => {
   let busyRun = false;
 
-  function card(s) {
+  const PARTS = {
+    cpu: ["Processador", "MB/s", "Conta pesada em todos os núcleos. Pesa em jogo, exportação e compactação."],
+    mem: ["Memória", "MB/s", "Cópia de blocos grandes na RAM. Pesa em jogo e em muitos programas abertos."],
+    disk: ["Disco", "MB/s", "Gravação de 256 MB no disco do sistema. Pesa ao instalar, copiar e salvar."],
+    gpu: ["3D", "fps", "Cena 3D leve em WebGL. Compara o seu PC com ele mesmo, não com outros jogos."],
+  };
+
+  // uma linha por parte: o valor medido, a melhor marca daqui e quanto dela foi alcançado
+  function details(s) {
+    const rows = Object.entries(PARTS).map(([k, [name, unit, what]]) => {
+      const v = s.parts[k], best = (s.best || {})[k];
+      const num = (n) => Math.round(n).toLocaleString("pt-BR");
+      const value = !v ? "não medido"
+        : `${num(v)} ${unit} · ${s.each[k]} pontos${best ? ` · melhor daqui ${num(best)} (agora ${Math.round(100 * v / best)}%)` : ""}`;
+      return `<div class="tw-row"><div><div class="nm">${name}</div><div class="ds">${what}</div></div><div class="muted">${value}</div></div>`;
+    }).join("");
+    const measured = Object.keys(PARTS).filter((k) => s.each[k]);
+    const weak = measured.sort((a, b) => s.each[a] - s.each[b])[0];
+    const when = s.t ? new Date(s.t * 1000).toLocaleString("pt-BR", { day: "2-digit", month: "2-digit", hour: "2-digit", minute: "2-digit" }) : "";
+    return `<div class="tw-list">${rows}</div><div class="muted">${weak ? `Parte mais fraca frente à referência: ${PARTS[weak][0]}. ` : ""}${when ? `Medido em ${when}. ` : ""}${s.runs ? `${s.runs} ${s.runs === 1 ? "medição" : "medições"} até agora.` : ""} 1000 pontos = a referência (um notebook i7-9750H com GTX 1650).</div>`;
+  }
+
+  function card(s, full) {
     const has = s && s.points;
     const head = has ? (s.percent === null ? `${s.points} pontos` : `${s.percent}% otimizado`) : "Ainda não medido";
     const sub = !has ? "Mede processador, memória, disco e 3D em uns 40 segundos."
       : s.percent === null ? "Para saber o quanto está otimizado, mude algo e meça de novo, ou rode o teste dos ajustes."
         : `${s.points} pontos. 100% = o melhor que este PC já mostrou, sem ajuste bom faltando.`;
-    const parts = has ? Object.entries({ cpu: "Processador", mem: "Memória", disk: "Disco", gpu: "3D" })
-      .filter(([k]) => s.parts[k]).map(([k, n]) => `${n} ${s.each[k]}`).join(" · ") : "";
+    const parts = has && !full ? Object.entries(PARTS).filter(([k]) => s.parts[k]).map(([k, [n]]) => `${n} ${s.each[k]}`).join(" · ") : "";
     return `<div class="card tv-box"><b>Nota do PC: ${head}</b><div class="muted">${esc(sub)}</div>
-      ${parts ? `<div class="muted">${esc(parts)}</div>` : ""}${s && s.renderer ? `<div class="muted">3D medido em: ${esc(s.renderer)}</div>` : ""}</div>`;
+      ${parts ? `<div class="muted">${esc(parts)}</div>` : ""}${has && full ? details(s) : ""}${s && s.renderer ? `<div class="muted">3D medido em: ${esc(s.renderer)}</div>` : ""}</div>`;
   }
 
   // roda o teste inteiro (o 3D abre uma janela à parte); devolve a nota nova

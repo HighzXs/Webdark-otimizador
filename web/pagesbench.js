@@ -6,12 +6,12 @@ Pages.bench = (() => {
   const sign = (n, unit) => `${n > 0 ? "+" : ""}${n.toLocaleString("pt-BR")}${unit}`;
   const hours = (min) => min < 90 ? `uns ${min} minutos` : `umas ${(Math.round(min / 30) / 2).toLocaleString("pt-BR")} horas`;
 
-  function row(r) {
+  function row(r, running) {
     // só oferece o botão quando a medição pede o contrário do que está
     const want = r.verdict === "melhorou" ? true : r.verdict === "piorou" ? false : null;
     const nums = r.off ? `velocidade ${sign(r.speed, "%")}${r.temp === null ? "" : ` · temperatura ${sign(r.temp, " °C")}`}${r.on.hot || r.off.hot ? " · passou de 95 °C" : ""} (ligado comparado com desligado)` : "";
     return `<div class="card tv-box"><b>${esc(r.name)}</b><div>${WORD[r.verdict]}</div><div class="muted">${nums}</div>
-      ${want !== null && want !== r.on0 ? `<div><button class="btn sm" data-key="${r.key}" data-on="${want ? 1 : 0}">${want ? "Ligar" : "Desligar"} este ajuste</button></div>` : ""}</div>`;
+      ${!running && want !== null && want !== r.on0 ? `<div><button class="btn sm" data-key="${r.key}" data-on="${want ? 1 : 0}">${want ? "Ligar" : "Desligar"} este ajuste</button></div>` : ""}</div>`;
   }
 
   function body(d) {
@@ -34,7 +34,7 @@ Pages.bench = (() => {
     if (d.failed.length) out += `<div class="card tv-box"><b>Não voltaram sozinhos</b><div>${d.failed.map(esc).join(", ")}. Confira na tela do ajuste ou use o ponto de restauração.</div></div>`;
     if (d.final_reboot) out += `<div class="card tv-box">Reinicie o PC para o último ajuste voltar de vez.</div>`;
     const list = [...d.results].sort((a, b) => ORDER.indexOf(a.verdict) - ORDER.indexOf(b.verdict));
-    return out + list.map(row).join("");
+    return out + list.map((r) => row(r, d.running)).join("");
   }
 
   function paint(d) {
@@ -62,9 +62,13 @@ Pages.bench = (() => {
     else if (b.dataset.key) {
       b.disabled = true;
       if (await api.systweak_set(b.dataset.key, b.dataset.on === "1") === false) { b.disabled = false; return toast("Não consegui. Abra como administrador."); }
-      toast("Feito. Dá para desfazer na tela do ajuste.");
+      toast("Aplicando…");
     }
   }
+
+  on("sys:applied", (d) => {
+    if (current === "bench") toast(d.ok ? "Feito. Dá para desfazer na tela do ajuste." : `Não consegui mudar: ${d.msg}`);
+  });
 
   return {
     mount(el) {
@@ -73,7 +77,7 @@ Pages.bench = (() => {
         <div id="bn-score"></div><div><button class="btn sm" id="bn-measure">Medir a nota do PC</button></div><div id="bn-body" class="tv-body"></div></div>`;
       $("#bn-body").onclick = onClick;
       const box = $("#bn-score", el);
-      const draw = async () => { const s = await api.score_state(); if (box.isConnected) box.innerHTML = Score.card(s); };
+      const draw = async () => { const s = await api.score_state(); if (box.isConnected) box.innerHTML = Score.card(s, true); };
       $("#bn-measure", el).onclick = async (e) => { e.target.disabled = true; await Score.run(box); if (box.isConnected) { await draw(); e.target.disabled = false; } };
       draw();
     },

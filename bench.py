@@ -12,6 +12,8 @@ import json
 import os
 import subprocess
 import sys
+from xml.sax.saxutils import escape
+import tempfile
 import threading
 import time
 import traceback
@@ -219,10 +221,28 @@ def _run(*args):
 
 
 def schedule():
-    cmd = f'"{sys.executable}" {ARG}'
-    if not getattr(sys, "frozen", False):
-        cmd = f'"{sys.executable}" "{os.path.abspath(sys.argv[0])}" {ARG}'
-    return _run("schtasks", "/create", "/tn", TASK, "/sc", "onlogon", "/rl", "highest", "/tr", cmd, "/f")
+    args = ARG if getattr(sys, "frozen", False) else f'"{os.path.abspath(sys.argv[0])}" {ARG}'
+    fd, path = tempfile.mkstemp(suffix=".xml")
+    try:
+        with os.fdopen(fd, "w", encoding="utf-16") as f:
+            f.write(task_xml(f"{os.environ.get('USERDOMAIN', '')}\\{os.environ.get('USERNAME', '')}", sys.executable, args))
+        return _run("schtasks", "/create", "/tn", TASK, "/xml", path, "/f")
+    finally:
+        try:
+            os.remove(path)
+        except OSError:
+            pass
+
+
+def task_xml(user, exe, args):
+    """Pelo XML: pelos argumentos, o schtasks não inicia a tarefa na bateria."""
+    return f"""<?xml version="1.0" encoding="UTF-16"?>
+<Task version="1.2" xmlns="http://schemas.microsoft.com/windows/2004/02/mit/task">
+  <Triggers><LogonTrigger><UserId>{escape(user)}</UserId></LogonTrigger></Triggers>
+  <Principals><Principal id="Author"><UserId>{escape(user)}</UserId><LogonType>InteractiveToken</LogonType><RunLevel>HighestAvailable</RunLevel></Principal></Principals>
+  <Settings><DisallowStartIfOnBatteries>false</DisallowStartIfOnBatteries><StopIfGoingOnBatteries>false</StopIfGoingOnBatteries><ExecutionTimeLimit>PT0S</ExecutionTimeLimit></Settings>
+  <Actions Context="Author"><Exec><Command>{escape(exe)}</Command><Arguments>{escape(args)}</Arguments></Exec></Actions>
+</Task>"""
 
 
 def unschedule():
