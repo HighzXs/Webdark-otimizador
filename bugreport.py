@@ -161,6 +161,19 @@ def _files():
             yield f"{folder}/{n}", _appdata(base, n)
 
 
+def _diagnosis():
+    """O que o benchmark mediu e concluiu (famous.py, coleta.py, bench.py, score.py): o que a IA usa para ajudar."""
+    base = paths.data_dir()
+    for n in ("famous.json", "famous_trial.json", "bench.json", "score.json", "tweak_prev.json"):
+        yield f"diagnostico/{n}", os.path.join(base, n)
+    folder = os.path.join(base, "coletas")
+    try:
+        for n in sorted(os.listdir(folder))[-2:]:      # as duas últimas medições, segundo a segundo
+            yield f"diagnostico/coletas/{n}", os.path.join(folder, n)
+    except OSError:
+        pass
+
+
 def _without_usage(text):
     """As preferências sem o que veio da observação de uso (nomes dos programas avisados ou dispensados)."""
     try:
@@ -191,6 +204,12 @@ def build(folder=None):
                 text = _without_usage(text)
             if text:
                 z.writestr(name, clean(text))
+        for name, src in _diagnosis():                 # inteiros: um JSON cortado no meio não serve
+            try:
+                with open(src, encoding="utf-8") as f:
+                    z.writestr(name, clean(f.read()))
+            except (OSError, UnicodeDecodeError):
+                pass
     return path
 
 

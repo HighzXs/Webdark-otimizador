@@ -96,36 +96,24 @@ const Score = (() => {
   };
 })();
 
-// ============================================== CONFIGURAÇÕES: assistente de IA (suporte.py, só na beta)
+// ============================================== CONFIGURAÇÕES: logs para quem vai ajudar (bugreport.py)
 (() => {
   const orig = Pages.settings.mount;
   Pages.settings.mount = async function (el) {
     await orig.call(this, el);
-    const s = await api.support_state().catch(() => null);
-    if (!s || !s.available || !el.isConnected || current !== "settings") return;
-    const row = (name, desc, control) => `<div class="tw-row"><div><div class="nm">${name}</div><div class="ds">${desc}</div></div><div class="su-ctl">${control}</div></div>`;
-    const input = (id, value, hint) => `<input type="text" id="${id}" value="${esc(value)}" placeholder="${hint}" autocomplete="off" spellcheck="false">`;
+    if (!el.isConnected || current !== "settings") return;
     const box = document.createElement("section");
     box.className = "tw-grp";
-    box.innerHTML = `<div class="tw-lab"><b>Assistente de IA</b><div class="sum">Deixa quem te ajuda, junto com a IA, mexer neste PC pela rede ZeroTier.</div></div>
-      <div class="panel tw-list">
-        ${row("Chamar o assistente", "Cole o código que a pessoa te mandou. Abre uma janela que explica o que será liberado. Desliga sozinho em 8 horas.",
-          `${input("su-code", "", "Cole o código")} <button class="btn sm" id="su-on">Ligar</button>`)}
-        ${row("Desligar o acesso", "Fecha tudo na hora.", `<button class="ghost sm" id="su-off">Desligar</button>`)}
-        ${row("Sou eu que vou ajudar", "Gera o seu código, para mandar a quem precisa. Confira o ID da rede e o seu IP no ZeroTier.",
-          `${input("su-net", s.net, "ID da rede")} ${input("su-ip", s.ip, "Seu IP")} <button class="ghost sm" id="su-make">Copiar meu código</button>`)}
-      </div>`;
+    box.innerHTML = `<div class="tw-lab"><b>Assistente de IA</b><div class="sum">Mande os registros para quem te ajuda. Ninguém entra no seu PC.</div></div>
+      <div class="panel tw-list"><div class="tw-row"><div><div class="nm">Gerar logs para a IA</div>
+        <div class="ds">Cria um .zip na Área de Trabalho com dados do PC, erros, benchmark e diagnóstico, incluindo nomes de programas abertos durante o teste. Nada é enviado sozinho.</div></div>
+        <button class="btn sm" id="ai-logs">Gerar logs</button></div></div>`;
     $(".scroll .tw-wrap", el).prepend(box);
-    const say = async (p) => { const r = await p; toast(r.msg); return r; };
-    $("#su-on").onclick = () => say(api.support_start($("#su-code").value));
-    $("#su-off").onclick = () => say(api.support_stop());
-    $("#su-make").onclick = async () => {
-      const r = await say(api.support_code($("#su-ip").value, $("#su-net").value));
-      if (!r.code) return;
-      const field = $("#su-code");
-      field.value = r.code;                         // fica à vista, caso a cópia falhe
-      field.select();
-      navigator.clipboard.writeText(r.code).then(() => toast("Código copiado.")).catch(() => {});
+    $("#ai-logs").onclick = async (e) => {
+      e.target.disabled = true;
+      const r = await api.bug_report();
+      e.target.disabled = false;
+      toast(r.ok ? `Pronto: ${r.name} na Área de Trabalho.` : r.msg);
     };
   };
 })();

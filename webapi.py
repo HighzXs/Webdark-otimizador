@@ -35,7 +35,6 @@ import backend as bk
 import bench
 import diagnostico
 import famous
-import suporte
 import score
 import undo
 import cache
@@ -88,11 +87,6 @@ class _Direct:
 def icon_path():
     base = getattr(sys, "_MEIPASS", os.path.dirname(os.path.abspath(__file__)))
     return os.path.join(base, "icon.png")
-
-
-def suporte_script():
-    base = getattr(sys, "_MEIPASS", os.path.dirname(os.path.abspath(__file__)))
-    return os.path.join(base, "remoto", "acesso.ps1")
 
 
 class Api:
@@ -202,32 +196,6 @@ class Api:
         """[(chave, nome)] dos ajustes que esquentam e estão ligados."""
         return [(t.key, t.name) for t in regtweaks.REG_TWEAKS
                 if t.key in diagnostico.HEAT_TWEAKS and regtweaks.state(t) is True]
-
-    # ------------------------------------------------------------------ assistente de IA (só na beta)
-    def support_state(self):
-        return dict(suporte.zerotier(), available=BETA)
-
-    def support_code(self, ip, net):
-        try:
-            code = suporte.my_code(str(ip), str(net))
-        except Exception:
-            return {"msg": "Confira o ID da rede (16 letras e números) e o seu IP do ZeroTier."}
-        return {"msg": "Código pronto, no campo de cima.", "code": code}
-
-    def support_start(self, code):
-        parts = suporte.decode(code)
-        if not BETA or not parts:
-            return {"msg": "Esse código não é válido."}
-        if not bk.is_admin():
-            return {"msg": "Precisa de administrador."}
-        suporte.run(suporte_script(), "ligar", parts)
-        return {"msg": "Abriu uma janela. Leia e, se concordar, digite SIM."}
-
-    def support_stop(self):
-        if not bk.is_admin():
-            return {"msg": "Precisa de administrador."}
-        suporte.run(suporte_script(), "desligar")
-        return {"msg": "Desligando na janela que abriu."}
 
     def famous_state(self):
         return self._famous.state()

@@ -177,6 +177,3 @@
   .tw2-info .n { margin-bottom: 4px; }
   .tw2-body { min-height: 300px; }
 }
-
-.su-ctl { display: flex; gap: 8px; align-items: center; justify-content: flex-end; flex-wrap: wrap; }
-.su-ctl input { width: 190px; }
