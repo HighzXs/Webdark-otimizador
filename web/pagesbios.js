@@ -59,6 +59,7 @@ const HW = (() => {
     if (!mods.length) add("dual", "Processador e memória", "Canal duplo", "Sem leitura", "unknown", "Não consegui ler os pentes de memória.");
     else if (mods.length === 1) add("dual", "Processador e memória", "Canal duplo", "1 pente", "adjust", "Com um pente só, a memória roda em canal único. Dois pentes iguais costumam dar bem mais FPS mínimo.");
     else add("dual", "Processador e memória", "Canal duplo", `${mods.length} pentes`, "ok", "Dois ou mais pentes: canal duplo. Confira no manual se estão nos slots indicados (quase sempre A2 e B2).");
+    if (d.limit) add("limit", "Processador e memória", "Limite do processador", d.limit.value, d.limit.status, d.limit.desc);
     add("virt", "Processador e memória", "Virtualização (VT-x / AMD-V)", d.cpu.virt === null ? "Sem leitura" : d.cpu.virt ? "Ligada" : "Desligada", "info",
       "Só precisa para máquina virtual, WSL ou emulador de Android. Não muda o FPS.");
 
@@ -298,6 +299,8 @@ const HW = (() => {
       gigabyte: "Tweaker > Extreme Memory Profile (X.M.P.): Profile1 (AMD: EXPO)", asrock: "OC Tweaker > DRAM Configuration > Load XMP Setting: XMP 2.0 Profile 1" },
       any: "Procure XMP, EXPO, DOCP ou A-XMP no menu de memória (DRAM) e escolha o perfil 1.",
       after: "Se o PC não ligar ou reiniciar sozinho depois, a placa volta ao padrão em algumas tentativas. Se não voltar, limpe a CMOS pelo manual." },
+    limit: { t: "Tirar o limite do processador", where: {}, any: "Quase nunca é na BIOS: limpe o cooler e as entradas de ar, veja a temperatura em Saúde e, no notebook, use a fonte original ligada na tomada.",
+      after: "Depois abra esta tela de novo. O histórico olha os últimos 7 dias, então o aviso antigo demora a sumir." },
     dual: { t: "Usar dois pentes de memória", where: {}, any: "Não é na BIOS: com o PC desligado da tomada, coloque um segundo pente igual ao atual.",
       after: "Com dois pentes, use os slots que o manual indica (quase sempre A2 e B2: o 2º e o 4º contando a partir da CPU)." },
     rebar: { t: "Ligar o Resizable BAR", where: {

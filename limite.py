@@ -44,6 +44,20 @@ def history():
     return summarize(boottime.parse(boottime._decode(r.stdout)))
 
 
+def describe(r):
+    """read() -> {"status": "ok" | "adjust" | "unknown", "value", "desc"} para a tela BIOS e a ficha."""
+    now, count = r.get("now"), r.get("count") or 0
+    past = f"Nos últimos 7 dias isso aconteceu {count} {'vez' if count == 1 else 'vezes'} (última em {r.get('last')})." if count else ""
+    cause = "O Windows não diz se é calor ou energia: veja a temperatura, a limpeza do cooler e, no notebook, a fonte."
+    if now is not None and now < NOW_PCT:
+        return {"status": "adjust", "value": f"Limitado agora: {now:.0f}%", "desc": " ".join(x for x in (past, cause) if x)}
+    if count:
+        return {"status": "adjust", "value": "Livre agora, mas já foi limitado", "desc": f"{past} {cause}"}
+    if now is None:
+        return {"status": "unknown", "value": "Sem leitura", "desc": "Este PC não informa o limite do processador."}
+    return {"status": "ok", "value": "Sem limite", "desc": "O Windows não está segurando o processador, nem registrou isso nos últimos 7 dias."}
+
+
 def read():
     """-> {"count", "last", "now"}."""
     return dict(history(), now=current())

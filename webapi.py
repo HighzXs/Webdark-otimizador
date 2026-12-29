@@ -673,12 +673,12 @@ class Api:
     def specs(self):
         """Ficha técnica do PC. O PowerShell leva alguns segundos: roda em thread, guarda o resultado e avisa a tela."""
         if self._specs:
-            self._emit("specs", self._specs)
+            self._emit_specs()
             return
         saved = cache.get("specs", max_age=7 * 86400)         # o hardware quase nunca muda: usa a cópia da última vez
         if saved and saved.get("pc") == os.environ.get("COMPUTERNAME", "") and (saved.get("data") or {}).get("cards"):
             self._specs = saved["data"]
-            self._emit("specs", self._specs)
+            self._emit_specs()
             return
 
         def work():
@@ -701,7 +701,17 @@ class Api:
             self._specs = system.format_specs(d)
             if self._specs.get("cards"):
                 cache.put("specs", {"pc": os.environ.get("COMPUTERNAME", ""), "data": self._specs})
-            self._emit("specs", self._specs)
+            self._emit_specs()
+
+        self._thread(work)
+
+    def _emit_specs(self):
+        """Manda a ficha com o limite do processador lido na hora (o resto pode vir do cache de 7 dias)."""
+        def work():
+            lim = limite.describe(limite.read())
+            cards = [dict(c, s=f"{c['s']} • {lim['value']}") if c["k"] == "Processador" and lim["status"] != "unknown" else c
+                     for c in self._specs.get("cards", [])]
+            self._emit("specs", dict(self._specs, cards=cards))
 
         self._thread(work)
 
@@ -717,6 +727,7 @@ class Api:
                 data["laptop"] = data.get("laptop") or psutil.sensors_battery() is not None   # notebook: sem XMP nem Resizable BAR na BIOS
             except Exception:
                 data["laptop"] = False
+            data["limit"] = limite.describe(limite.read())
             self._hw = data
             self._emit("hw:state", self._hw)
 
