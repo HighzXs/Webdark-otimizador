@@ -13,7 +13,7 @@ js: web/pages.js
 - **"Saber mais"** em cada passo (`more`, textos em `MORE`).
 - A limpeza do Início nunca inclui `browsers` nem `appcache`; o que a última limpeza não conseguiu apagar (`prefs.junk_left`) não volta a ser oferecido. Ajuste já tentado (`prefs.opt_tried`, `home_state().tried`) fica 30 dias sem ser oferecido.
 - **Dica do dock** (`dockHtml`), abaixo da fila: `home_state().dock`. Ver [[Dock]].
-- **Aviso único** do menu curto (`INFO.menu_hint`, `ui_hint_seen`).
+- O menu é agrupado (ver [[core.js]]); não há mais aviso de menu curto.
 
 A nota 0-100 e o radar saíram. Gráficos ao vivo e ficha técnica foram para Saúde ([[Saúde]], aba "Ao vivo e ficha").
 

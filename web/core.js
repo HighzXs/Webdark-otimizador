@@ -248,46 +248,52 @@ const ICON = (() => {
   return (k, cls = "ico") => `<svg class="${cls}" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="1.6" stroke-linecap="round" stroke-linejoin="round" aria-hidden="true">${P[k] || ""}</svg>`;
 })();
 
-// Menu: [id, rótulo, ícone]. Texto solto = título de seção; "-" = fio antes dos itens do fim.
+// Menu: [id, rótulo, ícone, telas]. Um item com "telas" junta telas parecidas: elas viram a fileira no alto (subnav).
+// "-" = fio antes dos itens do fim.
 const NAV = [
   ["home", "Início"],
-  "Otimização",
-  ["fps", "FPS"], ["input", "Input Lag"], ["gamemode", "Modo game", "game"], ["system", "Sistema"], ["mem", "Memória"], ["net", "Rede"], ["storage", "Armazenamento"], ["bios", "BIOS"],
-  "Sistema",
-  ["space", "Limpeza"], ["apps", "Apps"], ["privacy", "Privacidade"], ["protect", "Saúde", "heart"], ["dock", "Dock"],
+  ["jogos", "Jogos", "game", ["gamemode", "fps", "input"]],
+  ["sys", "Sistema", "system", ["system", "mem", "privacy"]],
+  ["net", "Rede"],
+  ["clean", "Limpeza", "space", ["space", "storage"]],
+  ["apps", "Apps"],
+  ["health", "Saúde", "heart", ["protect", "bios"]],
+  ["dock", "Dock"],
   "-",
   ["help", "Ajuda"], ["settings", "Configurações"],
 ];
-const NAV_ITEMS = NAV.filter((n) => Array.isArray(n));
-// Menu simples (o padrão): só o essencial. O botão no pé do menu mostra o completo; a escolha fica em preferences.json.
-const SIMPLE = ["home", "mem", "storage", "space", "apps", "protect", "settings"];
-let fullMenu = false;
+// nome de cada tela (a pesquisa e o Início usam)
+const NAV_ITEMS = [["home", "Início"], ["gamemode", "Modo game"], ["fps", "FPS"], ["input", "Input Lag"], ["system", "Sistema"], ["mem", "Memória"],
+  ["privacy", "Privacidade"], ["net", "Rede"], ["space", "Limpeza"], ["storage", "Armazenamento"], ["apps", "Apps"], ["protect", "Saúde"], ["bios", "BIOS"],
+  ["dock", "Dock"], ["help", "Ajuda"], ["settings", "Configurações"]];
+const groupOf = (id) => NAV.find((n) => Array.isArray(n) && n[3] && n[3].includes(id));
+const pageLabel = (id) => (NAV_ITEMS.find((n) => n[0] === id) || ["", ""])[1];
+const lastIn = {};                                       // grupo -> última tela aberta nele
 function go(id, tab) {
   const prev = curPage && Pages[curPage];
   if (prev && prev.unmount) prev.unmount();
   const page = Pages[id] || Pages._soon(id);
   curPage = current = id;
   SETTLE = prev ? 350 : 900;                 // as telas esperam a entrada acabar antes de pedir leituras pesadas ao Python (abertura: 0,9 s)
-  $$("nav button").forEach((b) => b.classList.toggle("on", b.dataset.id === id));
+  const group = groupOf(id);
+  if (group) lastIn[group[0]] = id;
+  $$("#nav button, #navfix button").forEach((b) => b.classList.toggle("on", b.dataset.id === (group ? group[0] : id)));
   setCrumb();
   const main = $("#main");
-  main.innerHTML = `<section class="page ${prev ? "page-enter" : "page-launch"}"></section>`;
+  const subnav = group ? `<div class="subnav" role="navigation" aria-label="${group[1]}">${group[3].map((p) =>
+    `<button data-go="${p}" class="${p === id ? "on" : ""}" ${p === id ? 'aria-current="page"' : ""}>${pageLabel(p)}</button>`).join("")}</div>` : "";
+  main.innerHTML = `${subnav}<section class="page ${prev ? "page-enter" : "page-launch"}"></section>`;
+  $$(".subnav button", main).forEach((b) => (b.onclick = () => { if (b.dataset.go !== curPage) go(b.dataset.go); }));
   const el = $(".page", main);
   if (page.mount) page.mount(el, tab);
   if (page.show && !page.tabs) page.show(el);
   if (typeof helpRefresh === "function") helpRefresh();
 }
 
-// Caminho na barra de topo: seção / tela / aba
+// Caminho na barra de topo: grupo / tela / aba
 function setCrumb(tabLabel) {
-  let sec = "";
-  for (const n of NAV) {
-    if (n === "-") sec = "";
-    else if (typeof n === "string") sec = n;
-    else if (n[0] === curPage) break;
-  }
-  const item = NAV_ITEMS.find((n) => n[0] === curPage);
-  const parts = [sec, item ? item[1] : ""].filter(Boolean).map(esc);
+  const group = groupOf(curPage), name = pageLabel(curPage);
+  const parts = [group && group[1] !== name ? group[1] : "", name].filter(Boolean).map(esc);
   if (tabLabel) parts.push(esc(tabLabel));
   const el = document.getElementById("crumb");
   if (el) el.innerHTML = parts.map((p, i) => (i === parts.length - 1 ? `<b>${p}</b>` : `<span>${p}</span>`)).join("<i>/</i>");
@@ -458,36 +464,27 @@ function frameSetup() {
 
 // o que vem depois do "-" (Ajuda, Configurações) fica preso no pé do menu (#navfix): nunca some quando a janela é baixa
 function drawNav() {
-  const items = fullMenu ? NAV : NAV.filter((n) => n === "-" || (Array.isArray(n) && SIMPLE.includes(n[0])));
-  const cut = items.indexOf("-");
-  const navHtml = (list) => list.map((n) => typeof n === "string" ? `<div class="navsec"><span class="lbl">${n}</span></div>` :
-    `<button data-id="${n[0]}" aria-label="${n[1]}" class="${n[0] === curPage ? "on" : ""}">${ICON(n[2] || n[0])}<span class="lbl">${n[1]}</span>${Pages[n[0]] ? "" : '<span class="soon lbl">em breve</span>'}</button>`).join("");
-  $("#nav").innerHTML = navHtml(cut < 0 ? items : items.slice(0, cut));
-  $("#navfix").innerHTML = cut < 0 ? "" : navHtml(items.slice(cut + 1));
-  const b = $("#menumode"), label = fullMenu ? "Menu simples" : "Menu completo";
-  b.title = label;
-  b.innerHTML = ICON("menu") + `<span class="lbl">${label}</span>`;
-}
-
-function menuMode(full) {
-  fullMenu = full;
-  if (window.INFO) Object.assign(window.INFO, { full_menu: full, menu_hint: false });
-  api.ui_set(full);
-  drawNav();
-  if (curPage === "home") Pages.home.info();
+  const cut = NAV.indexOf("-"), here = (groupOf(curPage) || [curPage])[0];
+  const navHtml = (list) => list.map((n) =>
+    `<button data-id="${n[0]}" aria-label="${n[1]}" class="${n[0] === here ? "on" : ""}">${ICON(n[2] || n[0])}<span class="lbl">${n[1]}</span></button>`).join("");
+  $("#nav").innerHTML = navHtml(NAV.slice(0, cut));
+  $("#navfix").innerHTML = navHtml(NAV.slice(cut + 1));
 }
 
 async function boot() {
   $("#app").classList.add("app-launch");
   drawNav();
-  $("#menumode").onclick = () => menuMode(!fullMenu);
-  for (const n of ["#nav", "#navfix"]) $(n).onclick = (e) => { const b = e.target.closest("button"); if (b) go(b.dataset.id); };
+  for (const n of ["#nav", "#navfix"]) $(n).onclick = (e) => {
+    const b = e.target.closest("button");
+    if (!b) return;
+    const item = NAV.find((x) => x[0] === b.dataset.id);
+    go(item[3] ? lastIn[item[0]] || item[3][0] : item[0]);
+  };
   dockSetup();
   frameSetup();
   go("home");
   const info = await api.info();
   window.INFO = info;
-  if (info.full_menu) { fullMenu = true; drawNav(); }
   applyTheme(info.theme || {});
   $("#ver").textContent = "v" + info.version;
   const pc = $("#pcname");

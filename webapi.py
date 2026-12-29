@@ -386,20 +386,7 @@ class Api:
     def info(self):
         return {"name": TITLE, "version": VERSION + (" beta" if BETA else ""), "admin": bk.is_admin(), "drives": bk.fixed_drives(),
                 "theme": self._prefs.get("theme", {}), "history_total": bk.history_total(),
-                "pc": os.environ.get("COMPUTERNAME", ""),
-                "full_menu": bool(self._prefs.get("full_menu")), "menu_hint": not self._prefs.get("menu_hint_seen")}
-
-    def ui_set(self, full):
-        """Menu simples (Início, Travadas, Configurações) ou completo."""
-        self._prefs["full_menu"] = bool(full)
-        self._prefs["menu_hint_seen"] = True
-        self._save_prefs()
-        return True
-
-    def ui_hint_seen(self):
-        self._prefs["menu_hint_seen"] = True
-        self._save_prefs()
-        return True
+                "pc": os.environ.get("COMPUTERNAME", "")}
 
     # ------------------------------------------------------------------ Início: fila do que fazer (fila.py)
     _HOME_TTL = {"close": 45, "startup": 600, "junk": 600, "disks": 86400, "boot": 43200, "limit": 60}   # segundos

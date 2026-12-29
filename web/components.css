@@ -483,3 +483,10 @@ h2 { margin: 6px 0 0; }
 .bg-row { display: grid; grid-template-columns: 1fr auto 90px; align-items: center; gap: 14px; padding: 6px 0; }
 .bg-row b { font-weight: 500; overflow: hidden; text-overflow: ellipsis; white-space: nowrap; }
 #bg-list { margin-top: 6px; }
+
+/* telas do mesmo grupo do menu (Jogos, Sistema...): pílulas acima da tela, para não confundir com as abas de dentro dela */
+.subnav { display: flex; flex-wrap: wrap; flex: none; gap: 6px; padding: 16px 32px 0; }
+.subnav + .page { flex: 1; height: auto; padding-top: 16px; }
+.subnav button { border: 1px solid var(--line); background: none; color: var(--muted); border-radius: 999px; padding: 6px 14px; font: inherit; font-size: 13px; cursor: pointer; }
+.subnav button:hover { color: var(--text); }
+.subnav button.on { color: #fff; border-color: var(--accent); }

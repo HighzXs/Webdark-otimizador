@@ -96,9 +96,7 @@ Pages.home = (() => {
   function paint() {
     const box = $("#hm-queue");
     if (!box) return;
-    const hint = window.INFO && window.INFO.menu_hint && !window.INFO.full_menu;
-    const html = [hint ? '<div class="card hm-promo"><div class="hm-t"><b>O menu agora é curto</b><div class="muted">As outras telas continuam aqui: use “Menu completo” no pé do menu.</div></div><div class="hm-act"><button class="ghost sm" data-a="hint">Entendi</button></div></div>' : "",
-      queueHtml(), dockHtml()].join("");
+    const html = [queueHtml(), dockHtml()].join("");
     const cards = cardsHtml();
     if (st.html !== html + cards || !box.firstChild) {           // só redesenha quando muda (não pisca nem perde o foco)
       st.html = html + cards;
@@ -220,7 +218,6 @@ Pages.home = (() => {
     const b = e.target.closest("[data-a]");
     if (!b) return;
     const a = b.dataset.a;
-    if (a === "hint") { window.INFO.menu_hint = false; api.ui_hint_seen(); return paint(); }
     if (a === "dock") return go("dock");
     if (a === "dock_later" || a === "dock_never") {
       await api.rec_act("dock:lumina", a === "dock_later" ? "dismiss" : "never");

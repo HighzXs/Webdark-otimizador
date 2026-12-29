@@ -22,7 +22,7 @@ Estado no `__init__`: `_heavy` (trava: leituras pesadas de PowerShell uma por ve
 Moldura própria: `attach(window, frame)`; `win_min()`, `win_max()` (alterna; devolve True se maximizou), `win_close()` (mesmo caminho do X do Windows: `_on_closing`, bandeja ou pergunta), `win_rect()` (também `minw`/`minh`, o mínimo real em pixels, que as bordas do JS respeitam), `win_place(x, y, w, h)` (bordas), `win_refresh()` (a página voltou à vista: `Frame.refresh`). Ver [[winframe.py]].
 
 `info()` devolve `name`, `version`, `admin`, `drives`, `theme`, `history_total` e `pc` (nome do computador, mostrado na barra de topo).
-| início (fila) | `home_state`, `home_snooze`, `home_close`, `home_startup`, `quick_clean(keys)`, `optimize_all`, `ui_set`, `ui_hint_seen` (`info()` traz `full_menu` e `menu_hint`) | [[Início]] |
+| início (fila) | `home_state`, `home_snooze`, `home_close`, `home_startup`, `quick_clean(keys)`, `optimize_all` | [[Início]] |
 | ao vivo e ficha | `live` (também `disk_io` e `t` para a taxa do disco), `ping`, `specs` | [[Saúde]] |
 | sem uso na tela | `summary` | — |
 | segurança | `sec_state`, `sec_open`, `sec_save`, `sec_preset`, `sec_suggest`, `sec_import`, `sec_events`, `sec_procs`, `make_overlay` | [[Saúde]] |

@@ -24,7 +24,7 @@ Mapa do código para agentes (e pessoas): diz **onde fica cada coisa** para alte
 - [[Legado]]: arquivos antigos (Tk) que **não** fazem parte do app
 
 ## Telas (menu lateral, em seções desde 2026-12-04)
-Desde 2026-12-21 o padrão é o **menu curto** (Início, Memória, Armazenamento, Limpeza, Apps, Saúde, Configurações); "Menu completo", no pé, mostra o resto. Ver [[core.js]].
+Desde 2026-12-29 o menu é enxuto e sem modo simples/completo: Início, Jogos (Modo game, FPS, Input Lag), Sistema (Ajustes, Memória, Privacidade), Rede, Limpeza (Limpeza, Armazenamento), Apps, Saúde (Saúde, BIOS), Dock, Ajuda, Configurações. As telas de um grupo aparecem numa fileira no alto. Ver [[core.js]].
 
 | Seção | Menu (id) | Nota | Abas |
 |---|---|---|---|
