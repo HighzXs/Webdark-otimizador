@@ -58,7 +58,7 @@ select option { background: var(--panel); color: var(--text); }
 .logbox { background: var(--inset); border-radius: var(--r-sm); padding: 10px 14px; font: 12px Consolas, monospace; max-height: 130px; overflow: auto; white-space: pre-wrap; user-select: text; min-height: 38px; color: var(--soft); }
 .dot { display: inline-block; width: 8px; height: 8px; border-radius: 50%; margin-right: 6px; }
 .tag { font-size: 12px; font-weight: 500; padding: 2px 9px; border-radius: var(--pill); width: max-content; white-space: nowrap; flex: none; }
-.tag.off { color: #c6f24e; background: #222a10; } .tag.keep { color: #9cc3ff; background: #16202f; } .tag.q { color: #e5a93b; background: #2b2414; }
+.tag.off { color: #3ddc97; background: #10261d; } .tag.keep { color: #9cc3ff; background: #16202f; } .tag.q { color: #e5a93b; background: #2b2414; }
 .sw.small { transform: scale(.85); transform-origin: left center; }
 .meter { height: 6px; border-radius: 3px; background: var(--raised); overflow: hidden; }
 .meter i { display: block; height: 100%; background: var(--accent); transition: width .3s; }
@@ -71,7 +71,7 @@ select option { background: var(--panel); color: var(--text); }
 .cb.on { background: #fff; border-color: #fff; }
 .cb.on::after { content: ""; width: 9px; height: 5px; border: solid #0c0d0f; border-width: 0 0 2px 2px; transform: translateY(-1px) rotate(-45deg); }
 .pill { font-size: 12px; font-weight: 600; padding: 3px 10px; border-radius: var(--pill); width: max-content; }
-.pill.ok { color: #c6f24e; background: #222a10; }
+.pill.ok { color: #3ddc97; background: #10261d; }
 .pill.care { color: #e5a93b; background: #2b2414; }
 .pill.danger { color: #ef6b78; background: #2c1a20; }
 .name { font-weight: 600; white-space: nowrap; overflow: hidden; text-overflow: ellipsis; }
@@ -130,6 +130,8 @@ input[type=color] { width: 36px; height: 30px; border: 1px solid var(--control);
 .dialog .body .lead { font-weight: 600; }
 .dialog .body .lead.high { color: #ef6b78; }
 .dialog .body .lead.med { color: #e5a93b; }
+.dialog .body ul { margin: 0 0 14px; padding-left: 18px; }
+.dialog .body.news { max-height: 62vh; }
 .dialog .btns { display: flex; justify-content: flex-end; gap: 10px; margin-top: 22px; }
 .tabbody { display: flex; flex-direction: column; gap: 16px; flex: 1; min-height: 0; }
 .soon-card { padding: 28px; text-align: center; margin: auto; max-width: 520px; }

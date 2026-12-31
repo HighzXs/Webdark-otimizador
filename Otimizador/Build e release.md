@@ -12,3 +12,5 @@ tags: [mapa, build]
 - **Instalação**: o próprio .exe se instala no menu Iniciar na primeira vez que é aberto solto ([[installer.py]]). Desinstalar por Configurações > Aplicativos.
 - **Teste do updater sem GitHub**: servidor HTTP local + `updater.download`/`apply` com `sys.executable` apontando para uma cópia; passou em 2026-11-02 (SHA errado recusado, ACL normal, troca, reabre, .bat some).
 - **Lançar**: subir VERSION → buildar → criar Release no GitHub com **os dois** anexados: `WebDark.exe` e `WebDark.zip`. Sem o .zip, quem tem instalado não se atualiza sozinho.
+
+- Antes de lançar, atualize `VERSAO` e as listas em `novidades.py` (janela "o que mudou").

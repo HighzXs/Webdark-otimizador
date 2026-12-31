@@ -61,6 +61,7 @@ import risk
 import settings
 import startup
 import netopt
+import novidades
 import system
 import thermal
 import tweaks
@@ -388,9 +389,12 @@ class Api:
 
     # ------------------------------------------------------------------ geral
     def info(self):
+        news = novidades.pendente(self._prefs)
+        if news is None:
+            settings.save(self._prefs)                  # instalação nova: guarda que não há o que mostrar
         return {"name": TITLE, "version": VERSION + (" beta" if BETA else ""), "admin": bk.is_admin(), "drives": bk.fixed_drives(),
                 "theme": self._prefs.get("theme", {}), "history_total": bk.history_total(),
-                "pc": os.environ.get("COMPUTERNAME", "")}
+                "pc": os.environ.get("COMPUTERNAME", ""), "news": news}
 
     # ------------------------------------------------------------------ Início: fila do que fazer (fila.py)
     _HOME_TTL = {"close": 45, "startup": 600, "junk": 600, "disks": 86400, "boot": 43200, "limit": 60}   # segundos
@@ -548,6 +552,11 @@ class Api:
                 errors.append(f"{name}: {msg}")
         msg = f"{done} {'programa tirado' if done == 1 else 'programas tirados'} da inicialização." if done else "Não mudei nada."
         return {"ok": bool(done), "msg": msg + (" Dá para religar em Apps, Inicialização." if done else "") + (" " + errors[0] if errors else "")}
+
+    def news_seen(self):
+        self._prefs["news_seen"] = novidades.VERSAO
+        settings.save(self._prefs)
+        return True
 
     def set_theme(self, theme):
         self._prefs["theme"] = theme

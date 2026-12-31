@@ -23,12 +23,12 @@ h1{font-size:15px;font-weight:600}p{color:#9aa0a8;font-size:12.5px;margin-top:4p
 label,.li{display:flex;gap:9px;align-items:center;padding:6px 0;border-bottom:1px solid #262a31}
 label b,.li b{font-weight:500;flex:1;overflow:hidden;text-overflow:ellipsis;white-space:nowrap}
 span.n{color:#9aa0a8;font-size:12.5px}
-input{width:16px;height:16px;accent-color:#c6f052}
+input{width:16px;height:16px;accent-color:#8b6cff}
 .auto{border:0;font-size:12.5px;color:#9aa0a8}
 .btns{display:flex;gap:8px;margin-top:10px}
 button{font:inherit;border:0;border-radius:99px;height:34px;padding:0 16px;cursor:pointer;background:#262a31;color:#e8eaed}
-button.go{background:#c6f052;color:#12140f;font-weight:600;flex:1}
-.bar{position:fixed;left:0;bottom:0;height:3px;background:#c6f052;width:100%;transition:width 1s linear}
+button.go{background:#8b6cff;color:#fff;font-weight:600;flex:1}
+.bar{position:fixed;left:0;bottom:0;height:3px;background:#8b6cff;width:100%;transition:width 1s linear}
 </style>__BODY__<div class="bar" id="bar"></div><script>
 let left = __SECONDS__, total = left, held = false;
 const api = () => window.pywebview.api;

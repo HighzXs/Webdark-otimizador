@@ -149,7 +149,7 @@ Pages.netconn = (() => {
     const ctx = cv.getContext("2d");
     ctx.setTransform(dpr, 0, 0, dpr, 0, 0);
     ctx.clearRect(0, 0, W, H);
-    const accent = css("--accent") || "#c6f24e", upCol = css("--soft") || "#c9cbd1", grid = css("--line-2") || "#2a2d33", faint = css("--faint") || "#8a8e96", panel = css("--panel") || "#15171a";
+    const accent = css("--accent") || "#8b6cff", upCol = css("--soft") || "#c9cbd1", grid = css("--line-2") || "#2a2d33", faint = css("--faint") || "#8a8e96", panel = css("--panel") || "#15171a";
     const font = "11px " + (css("--font") || "'Segoe UI', sans-serif");
     const top = 18, bottom = H - 20, left = 0, right = W - 8;
     const n = L.d.length;
@@ -376,7 +376,7 @@ Pages.netconn = (() => {
 
   // ------------------------------------------------------------ Wi-Fi e adaptadores
   function signalVerdict(s) {
-    if (s >= 70) return ["Excelente", "#c6f24e"];
+    if (s >= 70) return ["Excelente", "#3ddc97"];
     if (s >= 45) return ["Bom", "#a3e635"];
     if (s >= 25) return ["Fraco: chegue mais perto do roteador ou use a rede de 5 GHz", "#e5a93b"];
     return ["Muito fraco: a conexão vai cair e travar", "#ef6b78"];

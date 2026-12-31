@@ -1,7 +1,7 @@
 // Telas: Saúde e Desempenho.
 const isAdminNow = () => !!(window.INFO && window.INFO.admin);
 const needAdmin = () => { if (isAdminNow()) return false; toast("Isso precisa de administrador. Use “Reabrir como administrador”."); return true; };
-const LV = { ok: ["", "#c6f24e"], care: ["", "#e5a93b"], bad: ["", "#ef6b78"] };      // [0] não é mais usado: o status é o ponto colorido
+const LV = { ok: ["", "#3ddc97"], care: ["", "#e5a93b"], bad: ["", "#ef6b78"] };      // [0] não é mais usado: o status é o ponto colorido
 const LV_TEXT = { ok: "Saudável", care: "Atenção", bad: "Ruim" };
 const PILL = { ok: "ok", care: "care", bad: "danger" };
 

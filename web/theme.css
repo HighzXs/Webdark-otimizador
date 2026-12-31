@@ -6,8 +6,8 @@
    A janela não tem a moldura do Windows: a barra de topo arrasta, .winctl tem minimizar/maximizar/fechar e .grip são as bordas
    de redimensionar (ver winframe.py). O menu é um dock que fica estreito (só ícones) e abre por cima da tela. */
 :root {
-  --accent: #c6f24e; --on-accent: #0c0d0f;
-  --ok: #c6f24e; --care: #e5a93b; --danger: #e5484d;
+  --accent: #8b6cff; --on-accent: #ffffff;
+  --ok: #3ddc97; --care: #e5a93b; --danger: #e5484d;
   /* fundo, cartão, controle dentro do cartão, controle em destaque */
   /* cada superfície puxa um pouco da cor de destaque: escolheu vermelho, a interface fica avermelhada */
   --bg: color-mix(in oklab, var(--accent) 3%, #0c0d0f); --side: var(--bg);

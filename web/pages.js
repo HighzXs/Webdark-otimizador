@@ -493,7 +493,7 @@ SpaceTabs.files = (() => {
 // ============================================================================ AJUSTES
 Pages.settings = {
   mount(el) {
-    const accents = ["#c6f24e", "#3ddc97", "#4fd1e6", "#5b9dff", "#f2c94c", "#ff8a3d", "#ef5d8f", "#e9eaed"];
+    const accents = ["#8b6cff", "#3ddc97", "#4fd1e6", "#5b9dff", "#f2c94c", "#ff8a3d", "#ef5d8f", "#e9eaed"];
     el.innerHTML = `
       <div><h1>Configurações</h1><div class="muted">Atualizações, proteção, aparência e segundo plano. Tudo muda na hora e fica salvo.</div></div>
       <div class="scroll"><div class="tw-wrap">
@@ -517,7 +517,7 @@ Pages.settings = {
                 <input type="color" id="custom" title="Outra cor"></div></div></div>
             <div class="tw-row"><div><div class="nm">Fonte</div><div class="ds">A fonte de todas as telas.</div></div>
               <select id="font"><option>Segoe UI</option><option>Georgia</option><option>Consolas</option><option>Arial</option></select></div>
-            <div class="tw-row"><div><div class="nm">Voltar ao padrão</div><div class="ds">Cor verde-limão e Segoe UI.</div></div>
+            <div class="tw-row"><div><div class="nm">Voltar ao padrão</div><div class="ds">Cor roxa e Segoe UI.</div></div>
               <button class="ghost sm" id="reset">Voltar ao padrão</button></div>
           </div></section>
       </div></div>`;

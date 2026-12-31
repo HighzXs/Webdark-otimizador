@@ -87,7 +87,7 @@
 .tw2-row.wide { grid-template-columns: 36px minmax(0, 1fr); }
 .tw2-lead { width: 36px; height: 36px; border-radius: var(--r-sm); background: var(--panel-2); display: grid; place-items: center; }
 .tw2-lead .ico { width: 18px; height: 18px; color: var(--faint); }
-.tw2-lead.on { background: #222a10; }
+.tw2-lead.on { background: #10261d; }
 .tw2-lead.on .ico { color: var(--ok); }
 .tw2-row .nm { display: flex; align-items: center; gap: 8px; flex-wrap: wrap; min-height: 22px; font-weight: 600; font-size: 14px; }
 .tw2-row .ds { color: var(--muted); font-size: 13px; margin-top: 3px; line-height: 1.5; max-width: 76ch; }
@@ -118,7 +118,7 @@
 .tw2-btn > span { grid-area: 1 / 1; display: inline-flex; align-items: center; gap: 6px; transition: opacity .15s; }
 .tw2-btn .ico { width: 15px; height: 15px; }
 .tw2-btn .b { opacity: 0; }
-.tw2-btn.on { border-color: transparent; background: #222a10; color: var(--ok); font-weight: 600; }
+.tw2-btn.on { border-color: transparent; background: #10261d; color: var(--ok); font-weight: 600; }
 .tw2-btn.on:not(.fresh):hover, .tw2-btn.on:not(.fresh):focus-visible { background: var(--raised); border-color: transparent; color: var(--text); }
 .tw2-btn.on:not(.fresh):hover .a, .tw2-btn.on:not(.fresh):focus-visible .a { opacity: 0; }
 .tw2-btn.on:not(.fresh):hover .b, .tw2-btn.on:not(.fresh):focus-visible .b { opacity: 1; }

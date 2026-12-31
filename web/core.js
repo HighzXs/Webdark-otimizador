@@ -189,10 +189,11 @@ function busy(delta) { busyCount = Math.max(0, busyCount + delta); document.getE
 
 // ---- tema
 // Só a cor de destaque e a fonte. (blur e brilho de versões antigas ficam salvos, mas o visual novo não usa.)
-const THEME_DEFAULT = { accent: "#c6f24e", font: "Segoe UI" };
+const THEME_DEFAULT = { accent: "#8b6cff", font: "Segoe UI" };
 let theme = { ...THEME_DEFAULT };
 function applyTheme(t) {
   theme = { ...THEME_DEFAULT, ...t };
+  if (theme.accent === "#c6f24e") theme.accent = THEME_DEFAULT.accent;     // verde-limão antigo, salvo junto da fonte
   const r = document.documentElement.style;
   r.setProperty("--accent", theme.accent);
   r.setProperty("--on-accent", accentIsLight(theme.accent) ? "#0c0d0f" : "#ffffff");   // bolinha do interruptor ligado
@@ -501,4 +502,14 @@ async function boot() {
     };
   }
   if (Pages[curPage] && Pages[curPage].info) Pages[curPage].info(info);
+  if (info.news) newsBox(info.news);
+}
+async function newsBox(n) {
+  const body = n.groups.map(([t, items]) => `<b class="h">${esc(t)}</b><ul>${items.map((i) => `<li>${esc(i)}</li>`).join("")}</ul>`).join("");
+  await modalBox(`<div class="dialog"><h3>Novidades da versão ${esc(n.version)}</h3><div class="body html news">${body}</div>
+      <div class="btns"><button class="btn" data-r="1">Entendi</button></div></div>`, false, (m, done) => {
+    m.onclick = (e) => { if (e.target.dataset.r || e.target === m) done(true); };
+    $(".btn", m).focus();
+  });
+  api.news_seen();
 }

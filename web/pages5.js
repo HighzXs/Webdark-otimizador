@@ -3,14 +3,14 @@
 // ================================================================ SEGURANÇA
 Pages.security = (() => {
   const S = { cfg: null, tick: null, events: null, procs: null, drag: null, timers: [], tip: "" };
-  const STATE = { ok: ["Tudo tranquilo", "#c6f24e"], warn: ["Esquentando — fique de olho", "#e5a93b"], hot: ["Quente: reduzindo o clock pra esfriar", "#ef6b78"],
+  const STATE = { ok: ["Tudo tranquilo", "#3ddc97"], warn: ["Esquentando — fique de olho", "#e5a93b"], hot: ["Quente: reduzindo o clock pra esfriar", "#ef6b78"],
     crit: ["Perigo: clock no mínimo de segurança", "#ef6b78"], nosensor: ["Sem leitura de temperatura", "#8a8e96"] };
   const OVL = { hot: "Só quando esquentar", always: "Sempre", never: "Nunca" };
   const KIND = { ok: "ok", warn: "aviso", hot: "quente", crit: "crítico", clock: "clock", info: "•" };
   const TIPS = "• Notebook: use em superfície dura e plana, nunca em cama ou sofá.\n• Limpe a poeira das saídas de ar a cada 6 meses.\n• Limite o FPS do jogo (ex.: 60). Menos FPS = menos calor.\n• Plano de energia Equilibrado + clock máximo em 90% já tira vários graus (aba Desempenho).\n• Fechar navegador e apps pesados enquanto joga ajuda bastante.";
   const T_MIN = 50, T_MAX = 105, P_MIN = 20, P_MAX = 100, PL = 50, PR = 20, PT = 22, PB = 34, HIT = 13, MAXP = 8;
   const clamp = (v, lo, hi) => Math.max(lo, Math.min(hi, v));
-  const tcolor = (t) => t == null ? "#8a8e96" : t >= S.cfg.limit ? "#ef6b78" : t >= S.cfg.warn ? "#e5a93b" : "#c6f24e";
+  const tcolor = (t) => t == null ? "#8a8e96" : t >= S.cfg.limit ? "#ef6b78" : t >= S.cfg.warn ? "#e5a93b" : "#3ddc97";
 
   // ---------- gráfico da curva (arraste os pontos; duplo clique cria; botão direito apaga)
   const cv = () => $("#curve");
@@ -44,7 +44,7 @@ Pages.security = (() => {
     if (tk && tk.cpu != null) {
       const xt = X(clamp(tk.cpu, T_MIN, T_MAX)), cap = tk.cur_max || 100;
       g.setLineDash([4, 3]); g.strokeStyle = "#e5e7eb"; g.lineWidth = 1; g.beginPath(); g.moveTo(xt, top); g.lineTo(xt, bot); g.stroke(); g.setLineDash([]);
-      g.fillStyle = "#c6f24e"; g.beginPath(); g.arc(xt, Y(cap), 5, 0, 7); g.fill();
+      g.fillStyle = "#3ddc97"; g.beginPath(); g.arc(xt, Y(cap), 5, 0, 7); g.fill();
       g.fillStyle = "#e5e7eb"; g.font = "bold 11px Segoe UI"; g.textAlign = "right"; g.fillText(`agora: ${Math.round(tk.cpu)}°C  •  clock ${cap}%`, w - PR, top + 12);
     }
     S.cfg.curve.forEach(([t, p], i) => { g.fillStyle = i === S.drag ? "#fff" : "#e5a93b"; g.strokeStyle = "#1f2937"; g.lineWidth = 2; g.beginPath(); g.arc(X(t), Y(p), 7, 0, 7); g.fill(); g.stroke(); });
