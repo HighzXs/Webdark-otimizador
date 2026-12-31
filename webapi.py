@@ -729,7 +729,8 @@ class Api:
         def work():
             data = {"items": [], "admin": bk.is_admin()}
             try:
-                data = drivers.scan()
+                data = drivers.scan(lambda stage, done=0, total=0, name="": self._emit(
+                    "drv:progress", {"stage": stage, "done": done, "total": total, "name": name}))
             finally:
                 self._drivers = {i["id"]: i for i in data["items"]}
                 self._emit("drv:done", data)
@@ -743,7 +744,8 @@ class Api:
         def work():
             done, failed = [], []
             try:
-                for item in chosen:
+                for n, item in enumerate(chosen):
+                    self._emit("drv:progress", {"stage": "delete", "done": n, "total": len(chosen), "name": item["name"]})
                     try:
                         ok, msg = drivers.delete(item)
                     except Exception as e:                     # um item que falha não para os outros

@@ -61,14 +61,17 @@ def _size(path):
     return bk.dir_size(path) if os.path.isdir(path) else 0
 
 
-def _packages():
+def _packages(progress):
+    progress("list")
     raw = bk.ps(_SCRIPT, timeout=180).strip()
     try:
         data = json.loads(raw) if raw else []
     except ValueError:
         return []
     out = []
-    for r in old_packages(data if isinstance(data, list) else [data]):
+    old = old_packages(data if isinstance(data, list) else [data])
+    for n, r in enumerate(old):
+        progress("size", n, len(old), os.path.basename(r["file"]))
         folder = os.path.dirname(r["file"])
         out.append({"kind": "driver", "name": f"{r.get('maker') or 'Driver'} · {os.path.basename(r['file'])}",
                     "detail": f"Versão {r.get('version')} de {r.get('date')}. A mais nova é a {r['newest']}. Pacote {r['inf']}.",
@@ -76,10 +79,11 @@ def _packages():
     return out
 
 
-def _folders():
+def _folders(progress):
     out = []
-    for raw, what in FOLDERS:
+    for n, (raw, what) in enumerate(FOLDERS):
         path = os.path.expandvars(raw)
+        progress("folders", n, len(FOLDERS), path)
         size = 0 if os.path.islink(path) else _size(path)
         if size:
             out.append({"kind": "folder", "name": path, "detail": what + ". O driver instalado não depende dela.",
@@ -105,10 +109,13 @@ def _files():
     return out
 
 
-def scan():
-    """-> {"items": [...], "admin": bool}. Sem administrador os pacotes do Windows ficam de fora."""
+def scan(progress=lambda stage, done=0, total=0, name="": None):
+    """progress(etapa, feitos, total, nome): etapas "list", "size", "folders" e "files".
+    -> {"items": [...], "admin": bool}. Sem administrador os pacotes do Windows ficam de fora."""
     admin = bk.is_admin()
-    items = (_packages() if admin else []) + _folders() + _files()
+    items = (_packages(progress) if admin else []) + _folders(progress)
+    progress("files")
+    items += _files()
     items.sort(key=lambda i: i["size"], reverse=True)
     return {"items": [dict(i, id=n) for n, i in enumerate(items)], "admin": admin}
 
