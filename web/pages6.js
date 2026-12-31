@@ -27,6 +27,7 @@ Pages.space = makeGroup("Limpeza", "Limpe o lixo e descubra o que está comendo 
   ["files", "Arquivos grandes", SpaceTabs.files],
   ["dups", "Duplicados", SpaceTabs.dups],
   ["dl", "Downloads antigos", SpaceTabs.dl],
+  ["drv", "Drivers", SpaceTabs.drv],
 ]);
 
 Pages.apps = makeGroup("Apps", "Desinstale o que você não usa, tire o que vem de fábrica e escolha o que liga com o Windows.", [

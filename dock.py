@@ -548,6 +548,17 @@ def maintain():
     return changed
 
 
+def check_update():
+    """Só procura: há Lumina mais nova no GitHub que a instalada e a que veio no WebDark? -> {"ok", "new", "msg"}."""
+    have = max(installed_version(), bundled_version(), key=updater._ver)
+    latest = updater.check(repo=REPO, current="0", name=NAME)     # "0": devolve a última mesmo que já seja a nossa
+    if not latest:
+        return {"ok": False, "new": "", "msg": "Não consegui consultar o GitHub. Veja a internet e tente de novo."}
+    if updater._ver(latest.version) > updater._ver(have) and latest.sha256:
+        return {"ok": True, "new": latest.version, "msg": f"Há uma versão nova da dock: {latest.version}."}
+    return {"ok": True, "new": "", "msg": f"A dock já está na versão mais nova ({have})."}
+
+
 @_locked
 def uninstall():
     """Fecha, tira da inicialização e apaga o programa. As opções e os apps fixados ficam, para uma volta."""

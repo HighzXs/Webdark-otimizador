@@ -23,6 +23,7 @@ import psutil
 import autopt
 import travadas
 import fila
+import drivers
 import limitacoes
 import limite
 import relatorio
@@ -719,6 +720,17 @@ class Api:
             data["limit"] = limite.describe(limite.read())
             self._hw = data
             self._emit("hw:state", self._hw)
+
+        self._thread(work)
+
+    def drv_scan(self):
+        """Aba Drivers (Limpeza): só lista pacotes e instaladores antigos. A resposta vem no evento drv:done."""
+        def work():
+            data = {"items": [], "admin": bk.is_admin()}
+            try:
+                data = drivers.scan()
+            finally:
+                self._emit("drv:done", data)
 
         self._thread(work)
 
@@ -2153,6 +2165,19 @@ class Api:
         """Quem já usava o dock em outra pasta: passa para o do WebDark, com os mesmos ajustes e apps fixados."""
         ok, msg = dock.adopt()
         return {"ok": ok, "msg": msg, "state": dock.state()}
+
+    def dock_check(self):
+        """Procura versão nova da dock no GitHub. -> {"ok", "new": "versão" ou "", "msg"}."""
+        return dock.check_update()
+
+    def dock_upgrade(self):
+        """Baixa e instala a versão nova que dock_check achou."""
+        try:
+            ok = dock.maintain()
+        except Exception:
+            ok = False
+        return {"ok": ok, "msg": "Dock atualizada." if ok else "Não consegui atualizar a dock. Tente de novo mais tarde.",
+                "state": dock.state()}
 
     def dock_update(self):
         """Troca o dock instalado pelo que veio neste WebDark, mantendo as opções."""

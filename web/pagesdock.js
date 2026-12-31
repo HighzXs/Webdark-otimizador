@@ -16,6 +16,7 @@ Pages.dock = (() => {
     else {
       btns.push(s.running ? '<button class="ghost sm" data-a="off">Desligar</button>' : '<button class="btn sm" data-a="on">Ligar</button>');
       if (s.outdated) btns.push('<button class="ghost sm" data-a="update">Trocar pela do WebDark</button>');
+      btns.push('<button class="ghost sm" data-a="check">Procurar atualização</button>');
     }
     const found = !s.installed && s.foreign ? `Achei uma dock que você já usa em ${esc(s.foreign.replace(/[\\/][^\\/]*$/, ""))}. O WebDark pode passar a cuidar dela, com os seus ajustes e apps fixados.` : "";
     const note = s.outdated ? "A dock instalada é diferente da que veio neste WebDark. Trocar mantém as suas opções." : "";
@@ -92,6 +93,17 @@ Pages.dock = (() => {
     } finally { D.busy = false; busy(-1); if (alive()) paint(); }
   }
 
+  async function checkUpdate() {
+    if (D.busy) return;
+    D.busy = true; busy(1);
+    let r;
+    try { r = await api.dock_check(); } catch (e) { r = { msg: "Não consegui procurar." }; }
+    D.busy = false; busy(-1);
+    if (!r.new) return toast(r.msg);
+    if (await confirmBox({ title: r.msg, body: "Baixo do GitHub, confiro o arquivo e troco. A dock fecha e abre de novo, e os seus ajustes ficam.", ok: "Atualizar" }))
+      run(() => api.dock_upgrade());
+  }
+
   async function onClick(e) {
     const sw = e.target.closest(".sw[data-k]");
     if (sw) {
@@ -116,6 +128,7 @@ Pages.dock = (() => {
     } else if (a === "on") run(() => api.dock_power(true));
     else if (a === "off") run(() => api.dock_power(false));
     else if (a === "system") go("system");
+    else if (a === "check") checkUpdate();
     else if (a === "update") {
       const ok = await confirmBox({ title: "Trocar a dock pela do WebDark?",
         body: "A dock instalada é substituída pela que veio neste WebDark. Se você compilou a sua, ela é trocada. Os seus ajustes ficam.", ok: "Trocar" });
