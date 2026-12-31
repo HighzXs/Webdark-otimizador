@@ -173,7 +173,7 @@ Pages.power = (() => {
       $("#capply").onclick = apply;
       const preset = (name) => { const [mn, mx, boost, mhz] = S.clock.presets[name]; $("#mn").value = mn; $("#mx").value = mx;
         $("#bst").value = Object.entries(S.clock.boost_modes).find(([, v]) => v === boost)[0]; $("#frq").value = String(mhz); paintClock(); clockApply(mn, mx, boost, mhz); };
-      $("#creset").onclick = () => S.clock && preset("Normal");
+      $("#creset").onclick = () => S.clock && preset("⚖ Normal");
       $("#clk").addEventListener("click", (e) => { if (e.target.dataset.p) preset(e.target.dataset.p); });
       paintPower();
       if (S.clock) { $("#clk").hidden = false; $("#presets").innerHTML = Object.keys(S.clock.presets).map((n) => `<button class="ghost" data-p="${esc(n)}">${esc(n)}</button>`).join(""); paintClock(); }

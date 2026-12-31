@@ -252,6 +252,7 @@ function helpToggle(open) {
 (() => {
   const stage = document.querySelector(".stage");
   document.getElementById("helpfab").onclick = () => helpToggle();   // botão "Dicas" da barra de topo
+  document.addEventListener("keydown", (e) => { if (e.key === "Escape" && HELP.open) helpToggle(false); });
   const panel = document.createElement("div");
   panel.id = "helppanel"; panel.hidden = true;
   stage.append(panel);

@@ -99,7 +99,7 @@ Pages.security = (() => {
     $("#sw-on").classList.toggle("on", c.enabled); $("#sw-snd").classList.toggle("on", c.sound);
     $("#ovl").value = c.overlay; $("#warn").value = c.warn;
     $("#warnl").textContent = `Avisar (amarelo e apito) a partir de ${c.warn}°C`;
-    $("#pc").textContent = `Seu PC: ${c.cpu_name || "seu PC"}  •  limite estimado do chip: ${c.tj}°C (a curva inicial é calculada pra cada PC)`;
+    $("#pc").textContent = `${c.cpu_name ? `Seu PC: ${c.cpu_name}  •  ` : ""}Limite estimado do chip: ${c.tj}°C (a curva inicial é calculada pra cada PC)`;
     $("#curvel").textContent = `Clock livre até ${c.limit}°C.   ${[...c.curve].sort((a, b) => a[0] - b[0]).map(([t, p]) => `${t}°C → ${p}%`).join("   •   ")}.   Perigo a partir de ${c.crit}°C.`;
   }
   function live() {
@@ -117,7 +117,7 @@ Pages.security = (() => {
     const ev = S.events;
     $("#evl").textContent = ev && ev.events.length ? ev.events.map(([t, k, x]) => `${t.slice(5, 16)}  ${KIND[k] || "•"} ${x}`).join("\n") : "Nada ainda. Quando o PC esquentar, aparece aqui.";
     $("#evtip").textContent = ev && ev.hot7 >= 3 ? `O PC passou do limite ${ev.hot7} vezes nos últimos 7 dias. Limpe a poeira dos coolers, use o notebook em superfície dura e, se for antigo, troque a pasta térmica.` : "";
-    $("#prc").textContent = S.procs ? (S.procs.map((p) => `${p.name.slice(0, 34).padEnd(36)}${p.cpu.toFixed(1).padStart(5)}% da CPU`).join("\n") || "Nada pesado agora. ") : "Lendo…";
+    $("#prc").textContent = S.procs ? (S.procs.map((p) => `${p.name.slice(0, 34).padEnd(36)}${fmtNum(p.cpu, 1).padStart(5)}% da CPU`).join("\n") || "Nada pesado agora. ") : "Lendo…";
   }
   const patch = async (p) => { const r = await api.sec_save(p); S.cfg = { ...S.cfg, ...r }; info(); drawCurve(); };
   on("sec:tick", (t) => { S.tick = t; live(); });

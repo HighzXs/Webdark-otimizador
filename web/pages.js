@@ -542,7 +542,8 @@ Pages.settings = {
         body: "O arquivo leva: versão do WebDark e do Windows, processador, placa de vídeo, RAM, registros de erro e os ajustes do WebDark e da dock. Seu nome de usuário e o nome do PC são tirados dos caminhos. Nada é enviado sozinho.",
         ok: "Criar arquivo" });
       if (!go1) return;
-      const b = $("#bugrep"); b.disabled = true; b.textContent = "Juntando…"; busy(1);
+      const b = $("#bugrep"); if (!b) return;          // a tela mudou com o pop-up aberto
+      b.disabled = true; b.textContent = "Juntando…"; busy(1);
       let r = null;
       try { r = await api.bug_report(); } catch (e) { r = { ok: false, msg: "Não consegui falar com o programa." }; }
       busy(-1); b.disabled = false; b.textContent = "Reportar bug";

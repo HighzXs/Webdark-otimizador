@@ -109,6 +109,7 @@ class Api:
         self._opt_running = False                             # "Otimizar tudo" rodando
         self._uq_busy, self._uq_skip, self._uq_cancel = False, threading.Event(), threading.Event()   # fila de desinstalação
         psutil.cpu_percent(interval=None)                     # a primeira leitura é sempre 0: descarta
+        self._cpu_at, self._cpu_last = 0.0, 0.0
         # vigia de temperatura (desligado até o usuário ativar na aba Segurança)
         self._cfg = thermal.load_config()
         self._sensor = thermal.Sensor()
@@ -611,6 +612,13 @@ class Api:
 
         self._thread(work)
 
+    def _cpu_now(self):
+        """O psutil mede desde a última chamada: duas telas pedindo em seguida recebiam 0%."""
+        now = time.monotonic()
+        if now - self._cpu_at >= 1:
+            self._cpu_at, self._cpu_last = now, psutil.cpu_percent(interval=None)
+        return self._cpu_last
+
     def live(self):
         """Números que mudam (CPU, memória, discos, tempo ligado): a tela pergunta a cada poucos segundos."""
         vm = psutil.virtual_memory()
@@ -626,7 +634,7 @@ class Api:
             disk_io = io.read_bytes + io.write_bytes        # total desde que o PC ligou; a tela faz a conta por segundo
         except Exception:
             disk_io = None
-        return {"cpu": psutil.cpu_percent(interval=None), "ram_pct": vm.percent, "ram_used": vm.used, "ram_total": vm.total,
+        return {"cpu": self._cpu_now(), "ram_pct": vm.percent, "ram_used": vm.used, "ram_total": vm.total,
                 "uptime": int(time.time() - psutil.boot_time()), "drives": drives, "disk_io": disk_io, "t": time.time()}
 
     _dk_lock = threading.Lock()
@@ -2645,7 +2653,7 @@ class Api:
         vm = psutil.virtual_memory()
         return {"rows": [{"key": g.name.lower(), "name": g.name, "count": g.count, "ram": g.ram, "cpu": round(g.cpu, 1),
                           "protected": g.protected} for g in groups],
-                "ram_pct": vm.percent, "ram_used": vm.used, "ram_total": vm.total, "cpu_total": psutil.cpu_percent(None)}
+                "ram_pct": vm.percent, "ram_used": vm.used, "ram_total": vm.total, "cpu_total": self._cpu_now()}
 
     def bg_list(self):
         """Programas escondidos pesando agora, para o cartão "Dá para fechar" da tela Processos. Leva 1 s."""

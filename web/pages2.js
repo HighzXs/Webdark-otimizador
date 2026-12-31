@@ -168,7 +168,7 @@ Pages.progs = (() => {
 
   return {
     mount(el) {
-      el.innerHTML = head("Programas instalados", "Os suspeitos (testes de antivírus, barras de ferramentas) aparecem primeiro com . Marque vários pra desinstalar de uma vez.") + `
+      el.innerHTML = head("Programas instalados", "Os suspeitos (testes de antivírus, barras de ferramentas) aparecem primeiro, em laranja. Marque vários pra desinstalar de uma vez.") + `
         <div class="card bar2">
           <div class="fld grow"><label for="q">Buscar</label><input class="search" id="q" placeholder="Programa ou editora…" value="${esc(S.query)}"></div>
           <div class="fld"><label for="sort">Ordem</label><select id="sort"><option value="default">Suspeitos e maiores primeiro</option><option value="size">Maiores primeiro</option><option value="name">Nome (A–Z)</option></select></div>
