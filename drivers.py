@@ -1,4 +1,5 @@
-"""Aba Drivers (Limpeza): acha pacotes de driver antigos e instaladores que sobraram. Só lê: não muda nada no PC.
+"""Aba Drivers (Limpeza): acha pacotes de driver antigos e instaladores que sobraram. Nada é apagado sozinho: só o que
+o usuário marcar e confirmar.
 
 Três tipos:
 - "driver": pacote antigo no repositório do Windows (há um mais novo do mesmo .inf). Listar pede administrador.
@@ -8,6 +9,8 @@ Três tipos:
 import json
 import os
 import re
+import shutil
+import subprocess
 import time
 
 import backend as bk
@@ -69,7 +72,7 @@ def _packages():
         folder = os.path.dirname(r["file"])
         out.append({"kind": "driver", "name": f"{r.get('maker') or 'Driver'} · {os.path.basename(r['file'])}",
                     "detail": f"Versão {r.get('version')} de {r.get('date')}. A mais nova é a {r['newest']}. Pacote {r['inf']}.",
-                    "size": _size(folder), "path": folder})
+                    "size": _size(folder), "path": folder, "inf": r["inf"]})
     return out
 
 
@@ -107,4 +110,23 @@ def scan():
     admin = bk.is_admin()
     items = (_packages() if admin else []) + _folders() + _files()
     items.sort(key=lambda i: i["size"], reverse=True)
-    return {"items": items, "admin": admin}
+    return {"items": [dict(i, id=n) for n, i in enumerate(items)], "admin": admin}
+
+
+def delete(item):
+    """Apaga um item que scan() devolveu, a pedido do usuário. -> (ok, mensagem de erro)."""
+    if item["kind"] == "driver":                      # sem /force: se algum aparelho usa o pacote, o Windows recusa
+        r = subprocess.run(["pnputil", "/delete-driver", item["inf"]], capture_output=True, timeout=120,
+                           creationflags=bk.CREATE_NO_WINDOW)
+        return (True, "") if r.returncode == 0 else (False, "o Windows ainda usa este pacote")
+    try:
+        if item["kind"] == "folder":
+            allowed = {os.path.expandvars(p) for p, _ in FOLDERS}
+            if item["path"] not in allowed or os.path.islink(item["path"]):
+                return False, "pasta fora da lista"
+            shutil.rmtree(item["path"])
+        else:
+            bk.send_to_trash(item["path"])
+    except OSError as e:
+        return False, e.strerror or str(e)
+    return True, ""

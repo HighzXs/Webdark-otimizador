@@ -11,7 +11,7 @@ Emitidos em [[webapi.py]] por `self._emit(...)`. Escutados com `on("evento", fn)
 | `clean:*` | (sem dono: o aviso sai em qualquer tela) | `clean:step`, `clean:done` | pages.js ([[Início]]) |
 | `specs` | (sem dono) | `specs` | pages.js (Saúde > Ao vivo e ficha, `Pages.live`) |
 | `summary` | home | `summary` (nenhuma tela usa mais) | — |
-| `drv:*` | `drv` (aba Drivers) | `drv:done` (lista) | pagesdrivers.js |
+| `drv:*` | `drv` (aba Drivers) | `drv:done` (lista), `drv:deleted` | pagesdrivers.js |
 | `lim:*` | `limits` (aba Limitações) | `lim:state` (linhas), `lim:test` (resultado do teste) | pagesbios.js ([[Hardware e BIOS]]) |
 | `hw:*` | (sem dono; a tela confere se `#hwbox`/`#hwsteps` existem) | `hw:state` (dados de `hwcheck.read()`) | pagesbios.js ([[Hardware e BIOS]]) |
 | `opt:*` | (sem dono; o Início confere se a tela existe) | `opt:progress` {i, n, name}, `opt:done` {applied, failed, reboot, admin, note} | pages.js ([[Início]], passo dos ajustes sem risco) |

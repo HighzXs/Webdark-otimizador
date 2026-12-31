@@ -1,4 +1,5 @@
 import unittest
+from unittest import mock
 
 import drivers as D
 
@@ -22,6 +23,17 @@ class Regras(unittest.TestCase):
         for name in ("foto nvidia.jpg", "driver_booster_setup.exe", "setup.exe"):
             self.assertFalse(D.is_installer(name, big), name)
         self.assertFalse(D.is_installer("nvidia.exe", 100))
+
+    def test_pasta_fora_da_lista_nao_sai(self):
+        with mock.patch.object(D.shutil, "rmtree") as rmtree:
+            self.assertEqual(D.delete({"kind": "folder", "path": "Z:/nao-existe"}), (False, "pasta fora da lista"))
+        rmtree.assert_not_called()
+
+    def test_pacote_sai_sem_force(self):
+        with mock.patch.object(D.subprocess, "run") as run:
+            run.return_value.returncode = 1
+            self.assertFalse(D.delete({"kind": "driver", "inf": "oem9.inf"})[0])
+        self.assertEqual(run.call_args[0][0], ["pnputil", "/delete-driver", "oem9.inf"])
 
 
 if __name__ == "__main__":

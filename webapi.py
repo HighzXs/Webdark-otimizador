@@ -144,6 +144,7 @@ class Api:
         self._bench = bench.Runner(thermal.QuickTemp(self._sensor).read)
         self._score = score.Runner(thermal.QuickTemp(self._sensor).read)
         self._famous = famous.Runner(thermal.QuickTemp(self._sensor).read, self._heat_on)
+        self._drivers = {}
         self._lim = limitacoes.Runner(thermal.QuickTemp(self._sensor).read)
         if bench.ARG in sys.argv and bk.is_admin():          # reaberto pela tarefa agendada: continua o teste
             self._bench.resume()
@@ -724,13 +725,36 @@ class Api:
         self._thread(work)
 
     def drv_scan(self):
-        """Aba Drivers (Limpeza): só lista pacotes e instaladores antigos. A resposta vem no evento drv:done."""
+        """Aba Drivers (Limpeza): lista pacotes e instaladores antigos. A resposta vem no evento drv:done."""
         def work():
             data = {"items": [], "admin": bk.is_admin()}
             try:
                 data = drivers.scan()
             finally:
+                self._drivers = {i["id"]: i for i in data["items"]}
                 self._emit("drv:done", data)
+
+        self._thread(work)
+
+    def drv_delete(self, ids):
+        """Só apaga o que a última busca listou: a tela manda o número do item, não o caminho."""
+        chosen = [self._drivers.pop(i) for i in ids if i in self._drivers]
+
+        def work():
+            done, failed = [], []
+            try:
+                for item in chosen:
+                    try:
+                        ok, msg = drivers.delete(item)
+                    except Exception as e:                     # um item que falha não para os outros
+                        ok, msg = False, str(e)[:120]
+                    if ok:
+                        done.append(item["id"])
+                    else:
+                        self._drivers[item["id"]] = item
+                        failed.append(f"{item['name']}: {msg}")
+            finally:
+                self._emit("drv:deleted", {"done": done, "failed": failed})
 
         self._thread(work)
 
