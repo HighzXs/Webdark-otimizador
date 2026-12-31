@@ -19,7 +19,7 @@ js: web/pagesbios.js
 - "Salvar relatório" manda as conferências para `hw_save_report` (arquivo .txt).
 
 ## Limitações (`HW.limits`, [[limitacoes.py]])
-O que segura o PC: parado (limite do Windows, plano de energia, bateria, PCIe e potência da placa) e um teste de 15 s com todos os núcleos (`bench.measure`), que dá o veredito: calor, limite do Windows, abaixo do clock base ou sem limite.
+O que segura o PC, por grupo: processador e energia, placa de vídeo (PCIe, potência, memória de vídeo), memória (uso, commit, velocidade, canal) e disco (espaço, SSD/HD). O teste de uns 30 s força o processador (`bench.measure`) e depois a placa (`gpu3d.run`, lendo nvidia-smi).
 
 ## Passo a passo (`HW.steps`)
 Tecla para entrar na BIOS e caminho de cada opção por fabricante (`maker()`: ASUS, MSI, Gigabyte, ASRock, Dell, Lenovo, HP, Acer, Avell; senão texto genérico). Textos em `STEPS`. Primeiro os itens pendentes deste PC, depois os outros para consulta. Sair do modo Legacy tem etiqueta de risco alto.

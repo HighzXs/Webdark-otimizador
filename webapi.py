@@ -732,7 +732,7 @@ class Api:
             return {"msg": "Desligue o vigia de temperatura (Saúde, Temperatura) e teste de novo."}
         if self._testing():
             return {"msg": "Espere o outro teste terminar."}
-        self._lim.start(lambda row: self._emit("lim:test", {"row": row}))
+        self._lim.start(lambda rows: self._emit("lim:test", {"rows": rows}))
         return {}
 
     def limits_cancel(self):

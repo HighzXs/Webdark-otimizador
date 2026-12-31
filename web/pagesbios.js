@@ -407,21 +407,25 @@ const HW = (() => {
     show() { load(); },
   };
   // ---- aba Limitações: o que está segurando o PC (limitacoes.py)
-  const L = { rows: null, test: null, running: false };
+  const L = { rows: null, test: [], running: false };
   const limRow = (r) => `<div class="tw-row"><div><div class="nm">${esc(r.title)}</div>${r.desc ? `<div class="ds">${esc(r.desc)}</div>` : ""}</div>
     <div class="hw-val"><span>${esc(r.value)}</span>${PILL[r.status]}</div></div>`;
   function paintLimits() {
     const box = $("#limbox");
     if (!box) return;
     const btn = $("#limtest");
-    btn.textContent = L.running ? "Parar o teste" : "Testar com carga (15 s)";
+    btn.textContent = L.running ? "Parar o teste" : "Testar com carga (30 s)";
     if (!L.rows) { box.innerHTML = '<div class="panel tw-empty">Lendo os limites…</div>'; return; }
-    const bad = [L.test, ...L.rows].filter((r) => r && r.status === "adjust");
+    const all = [...L.test, ...L.rows], bad = all.filter((r) => r.status === "adjust");
     const head = bad.length ? `Há ${bad.length} ${bad.length === 1 ? "coisa segurando" : "coisas segurando"} o PC`
-      : L.test && L.test.status === "ok" ? "Nada está limitando o PC" : "Nada limitando com o PC parado";
-    box.innerHTML = `<section class="tw-grp"><div class="tw-lab"><b>${head}</b><div class="sum">${L.test ? "" : "Limites de calor e energia só aparecem com carga: faça o teste."}</div></div>
-      <div class="panel tw-list">${L.running ? '<div class="tw-row"><div><div class="nm">Testando…</div><div class="ds">Todos os núcleos ocupados por uns 15 segundos. A ventoinha pode subir.</div></div></div>' : L.test ? limRow(L.test) : ""}
-        ${L.rows.map(limRow).join("")}</div></section>`;
+      : L.test.length ? "Nada está limitando o PC" : "Nada limitando com o PC parado";
+    const grp = (name, sum, rows) => `<section class="tw-grp"><div class="tw-lab"><b>${name}</b><div class="sum">${sum}</div></div><div class="panel tw-list">${rows}</div></section>`;
+    const loading = '<div class="tw-row"><div><div class="nm">Testando…</div><div class="ds">Primeiro o processador (15 s), depois a placa de vídeo numa janela à parte. A ventoinha pode subir.</div></div></div>';
+    const names = [...new Set(L.rows.map((r) => r.group))];
+    box.innerHTML = `<b>${head}</b>`
+      + (L.running || L.test.length ? grp("Com carga", "", L.running ? loading : L.test.map(limRow).join(""))
+        : '<div class="muted">Calor e energia só aparecem com carga: faça o teste.</div>')
+      + names.map((n) => grp(n, "", L.rows.filter((r) => r.group === n).map(limRow).join(""))).join("");
   }
   async function limTest() {
     if (L.running) { api.limits_cancel(); return; }
@@ -430,10 +434,10 @@ const HW = (() => {
     if (r && r.msg) { L.running = false; paintLimits(); toast(r.msg); }
   }
   on("lim:state", (d) => { L.rows = d.rows; L.running = d.running; paintLimits(); });
-  on("lim:test", (d) => { L.running = false; L.test = d.row; paintLimits(); });
+  on("lim:test", (d) => { L.running = false; L.test = d.rows || []; paintLimits(); });
   const limits = {
     mount(el) {
-      el.innerHTML = `<div class="scrhead"><div><div class="muted" style="margin-top:0">O que está segurando o processador e a placa de vídeo. Só lê: nada é mudado.</div></div>
+      el.innerHTML = `<div class="scrhead"><div><div class="muted" style="margin-top:0">O que está segurando o processador, a placa de vídeo, a memória e o disco. Só lê: nada é mudado.</div></div>
           <div class="tools"><button class="ghost sm" id="limre">Ler de novo</button><button class="ghost sm" id="limtest"></button></div></div>
         <div class="scroll"><div class="tw-wrap" id="limbox"></div></div>`;
       $("#limre").onclick = () => api.limits_read();
