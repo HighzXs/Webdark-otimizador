@@ -375,6 +375,7 @@ Pages.clean = (() => {
   return {
     mount(el) {
       el.innerHTML = head("Limpeza", "Escolha o que limpar. Nada aqui apaga seus documentos, fotos ou senhas.") + `
+        <div class="card" id="cl-full" style="border-color:var(--care);padding:14px 18px" hidden></div>
         <div class="tools"><button class="ghost" id="clre">Analisar de novo</button><span class="muted" id="cltot"></span><span style="flex:1"></span><button class="btn" id="clrun">Limpar marcados</button></div>
         <div class="bar" style="margin:0" id="clbar"><i id="clfill"></i></div>
         <div class="card wait-box" id="clwaitbox" hidden>${W.html("Procurando o que dá para limpar", "Meço cada item: pastas temporárias, caches e a lixeira. Nada é apagado agora.",
@@ -386,6 +387,12 @@ Pages.clean = (() => {
             <div style="display:flex;gap:14px;align-items:center"><button class="ghost" id="dism">Limpar componentes antigos do Windows (DISM)</button><span class="muted">Demora uns minutos e fica parado em 20%/40%… é normal. Não feche.</span></div>
             <div style="display:flex;gap:14px;align-items:center"><button class="ghost" id="cmgr">Abrir Limpeza de Disco do Windows</button><span class="muted">Apaga o Windows.old e instalações antigas.</span></div>
           </div><div class="logbox" id="cllog"></div></div>`;
+      api.live().then((d) => {          // disco (SSD ou HD) com 80% ou mais ocupado: avisa
+        const full = ((d && d.drives) || []).filter((x) => x.total && x.free / x.total <= 0.2), box = $("#cl-full");
+        if (!box || !full.length) return;
+        box.innerHTML = full.map((x) => `<div><b>O disco ${esc(x.root.slice(0, 2))} está ${Math.round(100 - x.free * 100 / x.total)}% cheio.</b> Isso afeta o desempenho: esvazie um pouco. Comece por aqui, por Apps sem uso e por Pastas.</div>`).join("");
+        box.hidden = false;
+      });
       $("#clre").onclick = load;
       $("#cl").onclick = (e) => {
         const row = e.target.closest("[data-k]");

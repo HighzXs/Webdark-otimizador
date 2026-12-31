@@ -22,6 +22,8 @@ NOVO = {
             "Menu mais curto, com as telas agrupadas.",
             "Abre como administrador e fica instalado em Arquivos de Programas.",
             "Desfazer dos ajustes mais seguro.",
+            "Aviso quando o disco passa de 80% de uso.",
+            "Apps sem uso agora fica na tela Limpeza.",
         ]],
         ["Saiu", [
             "A cor verde-limão. A nova é roxa, e dá para trocar em Configurações.",

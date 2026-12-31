@@ -10,7 +10,7 @@ import limite
 SNOOZE_DAYS = 7          # "Agora não" esconde o passo por este tempo
 MIN_CLOSE_MB = 300       # fechar programas: só vale mostrar a partir daqui
 MIN_JUNK = 200 * 1024 ** 2
-LOW_DISK = 0.10          # fração livre do disco do Windows
+LOW_DISK = 0.20          # fração livre do disco do Windows: com 80% ocupado já avisa
 HOT_CPU, HOT_GPU = 90, 85
 HEAT_KEEP = 3 * 86400    # o aviso de calor fica este tempo depois da última vez
 SLOW_BOOT_S = 90
@@ -36,7 +36,7 @@ def _hot(heat, now):
 
 
 def _low_disk(drive):
-    return bool(drive and drive.get("total") and drive["free"] / drive["total"] < LOW_DISK)
+    return bool(drive and drive.get("total") and drive["free"] / drive["total"] <= LOW_DISK)
 
 
 def _limited(limit):
@@ -113,11 +113,11 @@ def steps(f, snoozed=None, now=0.0):
     if total >= MIN_JUNK:
         title = f"Liberar {size(total)} no disco"
         if low:
-            add(1, "clean", "clean", title, f"O disco do Windows está quase cheio: só {size(drive['free'])} livres.", "Limpar", items=junk)
+            add(1, "clean", "clean", title, f"O disco do Windows está muito cheio (só {size(drive['free'])} livres) e isso pesa no desempenho.", "Limpar", items=junk)
         else:
             add(11, "clean", "clean", title, "Arquivos temporários, lixeira e sobras que dá para apagar.", "Limpar", items=junk)
     elif low:
-        add(1, "full", "problem", "O disco do Windows está quase cheio", f"Só {size(drive['free'])} livres. Veja quais pastas ocupam mais.",
+        add(1, "full", "problem", "O disco do Windows está muito cheio", f"Só {size(drive['free'])} livres, e isso pesa no desempenho. Veja quais pastas ocupam mais.",
             "Ver o que ocupa", go=["space", "dirs"])
 
     boots = f.get("startup") or []
@@ -144,7 +144,7 @@ def cards(f, now=0.0):
     care = any(x.get("level") == "care" for x in f.get("disks") or [])
     disk = {"free": d.get("free"), "total": d.get("total"),
             "level": "off" if not d else "bad" if bad or _low_disk(d) else "care" if care else "ok",
-            "note": "disco com problema" if bad else "quase cheio" if d and _low_disk(d) else "disco pede atenção" if care
+            "note": "disco com problema" if bad else "muito cheio" if d and _low_disk(d) else "disco pede atenção" if care
             else "disco saudável" if f.get("disks") else ""}
     week = (f.get("stutter") or {}).get("week", 0)
     b = f.get("boot") or {}

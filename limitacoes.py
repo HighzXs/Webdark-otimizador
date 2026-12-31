@@ -130,9 +130,9 @@ def ram_rows(modules, percent, commit):
 def disk_rows(free, total, media):
     rows = []
     if total:
-        low = free / total < 0.1
+        low = free / total <= 0.2
         rows.append(_row("Espaço livre no disco do Windows", f"{free / 1024 ** 3:.0f} de {total / 1024 ** 3:.0f} GB",
-                         "adjust" if low else "ok", "Disco quase cheio deixa o Windows lento. Veja a tela Limpeza." if low else ""))
+                         "adjust" if low else "ok", "Disco muito cheio deixa o Windows lento. Veja a tela Limpeza." if low else ""))
     if media in ("SSD", "HDD"):
         rows.append(_row("Tipo do disco do Windows", media, "adjust" if media == "HDD" else "ok",
                          "HD é o que mais segura um PC no dia a dia. Trocar por um SSD muda tudo." if media == "HDD" else ""))

@@ -36,7 +36,7 @@
     ["Arquivos duplicados", "space", "dups", "", "repetidos copias"],
     ["Downloads antigos", "space", "dl", "", "apagar baixados"],
     ["Desinstalar programas", "apps", "progs", "", "remover apps instalados"],
-    ["Programas que você não usa", "apps", "idleapps", "", "sem uso desinstalar parado"],
+    ["Programas que você não usa", "space", "idleapps", "", "sem uso desinstalar parado"],
     ["Remover apps de fábrica", "apps", "bloat", "", "bloatware cortana xbox windows desinstalar"],
     ["Inicialização: o que abre com o Windows", "apps", "start", "", "ligar boot demora iniciar programas"],
     ["Privacidade e Explorador de Arquivos", "privacy", "", "", "telemetria anuncios propaganda servicos"],

@@ -37,7 +37,7 @@ Desde 2026-12-29 o menu é enxuto e sem modo simples/completo: Início, Jogos (M
 | | Armazenamento (`storage`) | [[Otimização]] | (sem abas) |
 | | BIOS (`bios`) | [[Hardware e BIOS]] | Leituras, Passo a passo |
 | Sistema | Limpeza (`space`) | [[Limpeza]] | Limpeza, Pastas, Arquivos grandes, Duplicados, Downloads antigos, Drivers |
-| | Apps (`apps`) | [[Apps]] | Programas instalados, Sem uso, Bloatware, Inicialização |
+| | Apps (`apps`) | [[Apps]] | Programas instalados, Bloatware, Inicialização |
 | | Privacidade (`privacy`) | [[Otimização]] | (sem abas) |
 | | Saúde (`protect`) | [[Saúde]] | Saúde, Temperatura, Processos, Travadas, Ao vivo e ficha |
 | | Dock (`dock`) | [[Dock]] | (sem abas) |

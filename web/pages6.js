@@ -23,6 +23,7 @@ Pages.net = makeGroup("Rede", "DNS, Wi-Fi, drivers e ajustes de rede. Tudo dá p
 // ---- Sistema
 Pages.space = makeGroup("Limpeza", "Limpe o lixo e descubra o que está comendo o seu disco. Tudo com aviso de risco antes de apagar.", [
   ["clean", "Limpeza", Pages.clean],
+  ["idleapps", "Apps sem uso", Pages.idleapps],
   ["dirs", "Pastas", SpaceTabs.dirs],
   ["files", "Arquivos grandes", SpaceTabs.files],
   ["dups", "Duplicados", SpaceTabs.dups],
@@ -30,9 +31,8 @@ Pages.space = makeGroup("Limpeza", "Limpe o lixo e descubra o que está comendo 
   ["drv", "Drivers", SpaceTabs.drv],
 ]);
 
-Pages.apps = makeGroup("Apps", "Desinstale o que você não usa, tire o que vem de fábrica e escolha o que liga com o Windows.", [
+Pages.apps = makeGroup("Apps", "Desinstale programas, tire o que vem de fábrica e escolha o que liga com o Windows.", [
   ["progs", "Programas instalados", Pages.progs],
-  ["idleapps", "Sem uso", Pages.idleapps],
   ["bloat", "Bloatware", Pages.bloat],
   ["start", "Inicialização", Pages.start],
 ]);
