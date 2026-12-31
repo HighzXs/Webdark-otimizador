@@ -46,7 +46,7 @@ def old_packages(rows):
             groups.setdefault((os.path.basename(r["file"]).lower(), r.get("cls", "")), []).append(r)
     out = []
     for items in groups.values():
-        items.sort(key=lambda r: (r.get("date", ""), _version(r.get("version"))), reverse=True)
+        items.sort(key=lambda r: (r.get("date") or "", _version(r.get("version"))), reverse=True)
         newest = items[0]
         out += [dict(r, newest=newest.get("version", "")) for r in items[1:] if re.fullmatch(r"oem\d+\.inf", r["inf"], re.I)]
     return out

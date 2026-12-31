@@ -131,7 +131,7 @@ def load_config():
         curve = valid_curve(data.get("curve", []))
         if curve:
             cfg.curve = curve
-    except (OSError, ValueError):
+    except (OSError, ValueError, AttributeError, TypeError):   # JSON válido com formato errado
         pass
     return cfg
 
@@ -553,8 +553,13 @@ class Guard:
         """Se o programa fechou à força enquanto limitava o clock, devolve o original agora."""
         try:
             with open(self._state_file, encoding="utf-8") as f:
-                self.orig = json.load(f)
+                orig = json.load(f)
         except (OSError, ValueError):
+            return False
+        try:
+            self.orig = {k: [int(orig[k][0]), int(orig[k][1])] for k in ("min", "max")}
+        except (KeyError, IndexError, TypeError, ValueError):   # estragado: apaga sem tocar no plano de energia
+            os.remove(self._state_file)
             return False
         self.restore()
         self._event("info", "Restaurei o clock original (o programa tinha fechado enquanto limitava).")

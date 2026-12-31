@@ -966,9 +966,10 @@ def _hist_file():
 def history_load():
     try:
         with open(_hist_file(), encoding="utf-8") as f:
-            return json.load(f)
+            data = json.load(f)
     except (OSError, ValueError):
         return []
+    return [h for h in data if isinstance(h, dict)] if isinstance(data, list) else []
 
 
 def history_add(what, nbytes):
