@@ -24,7 +24,7 @@ try{ $r.sb=(Get-ItemProperty 'HKLM:\SYSTEM\CurrentControlSet\Control\SecureBoot\
 $adm=([Security.Principal.WindowsPrincipal][Security.Principal.WindowsIdentity]::GetCurrent()).IsInRole('Administrator');
 try{ if($adm){ $t=Get-CimInstance -Namespace root/cimv2/security/microsofttpm -ClassName Win32_Tpm -EA $e|Select -First 1; if($t){ $r.tpm=@{present=$true;version=[string]$t.SpecVersion} } } }catch{}
 if(-not $r.tpm){ try{ $p=Get-CimInstance Win32_PnPEntity -EA $e|Where-Object{ $_.Name -like 'Trusted Platform Module*' }|Select -First 1; if($p){ $v=''; if($p.Name -match '(\d+\.\d+)'){ $v=$Matches[1] }; $r.tpm=@{present=$true;version=$v} } }catch{} }
-try{ $c=Get-CimInstance Win32_Processor -EA $e|Select -First 1; $r.cpu=@{name=[string]$c.Name;cores=[int]$c.NumberOfCores;threads=[int]$c.NumberOfLogicalProcessors;mhz=[int]$c.MaxClockSpeed;virt=$c.VirtualizationFirmwareEnabled} }catch{}
+try{ $c=Get-CimInstance Win32_Processor -EA $e|Select -First 1; $r.cpu=@{name=[string]$c.Name;cores=[int]$c.NumberOfCores;threads=[int]$c.NumberOfLogicalProcessors;on=[int]$c.NumberOfEnabledCore;mhz=[int]$c.MaxClockSpeed;virt=$c.VirtualizationFirmwareEnabled} }catch{}
 try{ $r.slots=[int](Get-CimInstance Win32_PhysicalMemoryArray -EA $e|Measure-Object MemoryDevices -Sum).Sum }catch{}
 try{ $r.mem=@(Get-CimInstance Win32_PhysicalMemory -EA $e|ForEach-Object{ @{slot=[string]$_.DeviceLocator;size=[int64]$_.Capacity;speed=[int]$_.Speed;conf=[int]$_.ConfiguredClockSpeed;type=[int]$_.SMBIOSMemoryType} }) }catch{}
 try{ $r.ramtotal=[int64](Get-CimInstance Win32_ComputerSystem -EA $e).TotalPhysicalMemory }catch{}
@@ -34,6 +34,7 @@ try{ $r.gpu=@(Get-CimInstance Win32_VideoController -EA $e|Where-Object{ $_.Name
 $sysn=$null; try{ $sysn=(Get-Partition -DriveLetter C -EA $e|Get-Disk -EA $e).Number }catch{}
 try{ $r.disk=@(Get-PhysicalDisk -EA $e|ForEach-Object{ @{name=[string]$_.FriendlyName;media=[string]$_.MediaType;bus=[string]$_.BusType;size=[int64]$_.Size;sys=($null -ne $sysn -and [string]$_.DeviceId -eq [string]$sysn)} }) }catch{}
 try{ $ns=@('nvidia-smi.exe',"$env:SystemRoot\System32\nvidia-smi.exe","$env:ProgramFiles\NVIDIA Corporation\NVSMI\nvidia-smi.exe")|ForEach-Object{ if(Test-Path $_ -EA $e){$_} elseif(Get-Command $_ -EA $e){$_} }|Select -First 1; if($ns){ $o=(& $ns -q 2>$null)|Out-String; if($o -match '(?s)BAR1 Memory Usage\s*Total\s*:\s*(\d+)\s*MiB'){ $r.bar1=[int]$Matches[1] } } }catch{}
+try{ $r.post=[int](Get-ItemProperty 'HKLM:\SYSTEM\CurrentControlSet\Control\Session Manager\Power' -EA $e).FwPOSTTime }catch{}
 $r|ConvertTo-Json -Depth 5 -Compress
 """
 
@@ -67,7 +68,8 @@ def _empty():
         "board": {"maker": "", "model": ""},
         "bios": {"vendor": "", "version": "", "date": "", "mode": "", "secure_boot": None,
                  "tpm": {"present": None, "version": ""}},
-        "cpu": {"name": "", "cores": 0, "threads": 0, "max_mhz": 0, "virt": None},
+        "cpu": {"name": "", "cores": 0, "threads": 0, "max_mhz": 0, "virt": None, "enabled": 0},
+        "post_ms": 0,
         "ram": {"total": 0, "slots": 0, "modules": []},
         "gpus": [], "disks": [], "rebar": None,
     }
@@ -101,7 +103,8 @@ def read():
         }
         c = d.get("cpu") or {}
         out["cpu"] = {"name": _s(c.get("name")), "cores": _i(c.get("cores")), "threads": _i(c.get("threads")),
-                      "max_mhz": _i(c.get("mhz")), "virt": _b(c.get("virt"))}
+                      "max_mhz": _i(c.get("mhz")), "virt": _b(c.get("virt")), "enabled": _i(c.get("on"))}
+        out["post_ms"] = _i(d.get("post"))             # quanto a BIOS levou antes de chamar o Windows
         mods = [{"slot": _s(m.get("slot")), "size": _i(m.get("size")), "speed": _i(m.get("speed")),
                  "configured": _i(m.get("conf")), "type": _DDR.get(_i(m.get("type")), "")}
                 for m in _list(d.get("mem"))]

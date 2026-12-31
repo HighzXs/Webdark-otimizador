@@ -23,6 +23,7 @@ import psutil
 import autopt
 import travadas
 import fila
+import limitacoes
 import limite
 import relatorio
 import winclose
@@ -142,13 +143,14 @@ class Api:
         self._bench = bench.Runner(thermal.QuickTemp(self._sensor).read)
         self._score = score.Runner(thermal.QuickTemp(self._sensor).read)
         self._famous = famous.Runner(thermal.QuickTemp(self._sensor).read, self._heat_on)
+        self._lim = limitacoes.Runner(thermal.QuickTemp(self._sensor).read)
         if bench.ARG in sys.argv and bk.is_admin():          # reaberto pela tarefa agendada: continua o teste
             self._bench.resume()
 
     # ------------------------------------------------------------------ voltar tudo
     def _testing(self):
         """Algum teste medindo agora? Enquanto isso nada mexe em ajuste nem começa outro."""
-        return self._bench.running or self._famous.running or self._score.running
+        return self._bench.running or self._famous.running or self._score.running or self._lim.running
 
     def undo_list(self):
         trial = famous.trial()
@@ -248,7 +250,7 @@ class Api:
 
     # ------------------------------------------------------------------ nota do PC
     def score_start(self):
-        if self._bench.running or self._famous.running:
+        if self._bench.running or self._famous.running or self._lim.running:
             return dict(self.score_state(), error="Espere o outro teste terminar.")
         self._score.start()
         return self.score_state()
@@ -287,7 +289,7 @@ class Api:
     def bench_start(self, reboots):
         if self._cfg.enabled:                                 # o vigia baixa o clock quando esquenta e estragaria a medição
             return dict(self.bench_state(), phase="error", error="Desligue o vigia de temperatura (aba Temperatura) e comece de novo.")
-        if self._famous.running or self._score.running:
+        if self._famous.running or self._score.running or self._lim.running:
             return dict(self.bench_state(), phase="error", error="Espere o outro teste terminar.")
         if bk.is_admin():
             self._bench.start(bool(reboots))
@@ -719,6 +721,23 @@ class Api:
             self._emit("hw:state", self._hw)
 
         self._thread(work)
+
+    def limits_read(self):
+        """Aba Limitações: o que dá para ver sem forçar o PC. A resposta vem no evento lim:state."""
+        self._thread(lambda: self._emit("lim:state", {"rows": limitacoes.read(), "running": self._lim.running}))
+
+    def limits_test(self):
+        """Teste curto com todos os núcleos ocupados. O resultado vem no evento lim:test."""
+        if self._cfg.enabled:                                 # o vigia baixa o clock e o teste acusaria limite
+            return {"msg": "Desligue o vigia de temperatura (Saúde, Temperatura) e teste de novo."}
+        if self._testing():
+            return {"msg": "Espere o outro teste terminar."}
+        self._lim.start(lambda row: self._emit("lim:test", {"row": row}))
+        return {}
+
+    def limits_cancel(self):
+        self._lim.cancel()
+        return {}
 
     def hw_save_report(self, checks):
         """Salva o relatório de hardware e BIOS num .txt escolhido pelo usuário."""

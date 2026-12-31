@@ -83,6 +83,15 @@ const HW = (() => {
       sys.media === "HDD" ? "O Windows está num HD. Tudo abre e carrega mais devagar; um SSD é a troca com melhor custo-benefício."
         : `${sys.media || "Disco"}${sys.bus ? " " + sys.bus : ""}, ${gb(sys.size)}.`);
 
+    const c = d.cpu;
+    if (c.cores) add("smt", "Processador e memória", "Hyper-Threading / SMT", c.threads > c.cores ? "Ligado" : "Desligado ou não tem",
+      c.threads > c.cores ? "ok" : "info", c.threads > c.cores ? "" : "Alguns processadores não têm. Se o seu tem, procure Hyper-Threading (Intel) ou SMT (AMD) na BIOS.");
+    if (c.enabled && c.cores) add("cores", "Processador e memória", "Núcleos ativos", `${c.enabled} de ${c.cores}`,
+      c.enabled < c.cores ? "adjust" : "ok", c.enabled < c.cores ? "Há núcleos desligados. Na BIOS, procure Active Processor Cores e escolha All." : "");
+
+    if (d.post_ms > 0) add("post", "Informações", "Tempo da BIOS ao ligar", `${(d.post_ms / 1000).toFixed(1).replace(".", ",")} s`, "info",
+      d.post_ms > 15000 ? "A BIOS demora para chamar o Windows. Ligar o Fast Boot nela costuma encurtar." : "O tempo antes de o Windows começar a carregar.");
+
     // Firmware e segurança
     const b = d.bios;
     add("mode", "Firmware e segurança", "Modo da BIOS", b.mode || "Sem leitura", b.mode === "UEFI" ? "ok" : b.mode === "Legacy" ? "adjust" : "unknown",
@@ -299,6 +308,7 @@ const HW = (() => {
       gigabyte: "Tweaker > Extreme Memory Profile (X.M.P.): Profile1 (AMD: EXPO)", asrock: "OC Tweaker > DRAM Configuration > Load XMP Setting: XMP 2.0 Profile 1" },
       any: "Procure XMP, EXPO, DOCP ou A-XMP no menu de memória (DRAM) e escolha o perfil 1.",
       after: "Se o PC não ligar ou reiniciar sozinho depois, a placa volta ao padrão em algumas tentativas. Se não voltar, limpe a CMOS pelo manual." },
+    cores: { t: "Ligar todos os núcleos", where: {}, any: "Na BIOS, procure Active Processor Cores (ou Downcore) e escolha All ou Auto.", after: "" },
     limit: { t: "Tirar o limite do processador", where: {}, any: "Quase nunca é na BIOS: limpe o cooler e as entradas de ar, veja a temperatura em Saúde e, no notebook, use a fonte original ligada na tomada.",
       after: "Depois abra esta tela de novo. O histórico olha os últimos 7 dias, então o aviso antigo demora a sumir." },
     dual: { t: "Usar dois pentes de memória", where: {}, any: "Não é na BIOS: com o PC desligado da tomada, coloque um segundo pente igual ao atual.",
@@ -396,10 +406,47 @@ const HW = (() => {
     },
     show() { load(); },
   };
-  return { read, steps, checks, state: S };
+  // ---- aba Limitações: o que está segurando o PC (limitacoes.py)
+  const L = { rows: null, test: null, running: false };
+  const limRow = (r) => `<div class="tw-row"><div><div class="nm">${esc(r.title)}</div>${r.desc ? `<div class="ds">${esc(r.desc)}</div>` : ""}</div>
+    <div class="hw-val"><span>${esc(r.value)}</span>${PILL[r.status]}</div></div>`;
+  function paintLimits() {
+    const box = $("#limbox");
+    if (!box) return;
+    const btn = $("#limtest");
+    btn.textContent = L.running ? "Parar o teste" : "Testar com carga (15 s)";
+    if (!L.rows) { box.innerHTML = '<div class="panel tw-empty">Lendo os limites…</div>'; return; }
+    const bad = [L.test, ...L.rows].filter((r) => r && r.status === "adjust");
+    const head = bad.length ? `Há ${bad.length} ${bad.length === 1 ? "coisa segurando" : "coisas segurando"} o PC`
+      : L.test && L.test.status === "ok" ? "Nada está limitando o PC" : "Nada limitando com o PC parado";
+    box.innerHTML = `<section class="tw-grp"><div class="tw-lab"><b>${head}</b><div class="sum">${L.test ? "" : "Limites de calor e energia só aparecem com carga: faça o teste."}</div></div>
+      <div class="panel tw-list">${L.running ? '<div class="tw-row"><div><div class="nm">Testando…</div><div class="ds">Todos os núcleos ocupados por uns 15 segundos. A ventoinha pode subir.</div></div></div>' : L.test ? limRow(L.test) : ""}
+        ${L.rows.map(limRow).join("")}</div></section>`;
+  }
+  async function limTest() {
+    if (L.running) { api.limits_cancel(); return; }
+    L.running = true; paintLimits();
+    const r = await api.limits_test();
+    if (r && r.msg) { L.running = false; paintLimits(); toast(r.msg); }
+  }
+  on("lim:state", (d) => { L.rows = d.rows; L.running = d.running; paintLimits(); });
+  on("lim:test", (d) => { L.running = false; L.test = d.row; paintLimits(); });
+  const limits = {
+    mount(el) {
+      el.innerHTML = `<div class="scrhead"><div><div class="muted" style="margin-top:0">O que está segurando o processador e a placa de vídeo. Só lê: nada é mudado.</div></div>
+          <div class="tools"><button class="ghost sm" id="limre">Ler de novo</button><button class="ghost sm" id="limtest"></button></div></div>
+        <div class="scroll"><div class="tw-wrap" id="limbox"></div></div>`;
+      $("#limre").onclick = () => api.limits_read();
+      $("#limtest").onclick = limTest;
+      paintLimits();
+    },
+    show() { api.limits_read(); },
+  };
+  return { read, steps, limits, checks, state: S };
 })();
 
 Pages.bios = makeGroup("Hardware e BIOS", "A placa, a BIOS e as peças do seu PC, com o que vale ajustar para jogos.", [
   ["hw", "Leituras", HW.read],
+  ["limits", "Limitações", HW.limits],
   ["biosguide", "Passo a passo", HW.steps],
 ]);

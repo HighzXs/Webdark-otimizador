@@ -48,7 +48,7 @@ window.__emit = (event, payload) => (handlers[event] || []).slice().forEach((fn)
 // "current" é a tela (ou aba) aberta agora.
 // Dono pode ser uma lista quando duas telas usam o mesmo prefixo. "sys" não tem dono: as telas de ajustes conferem se estão abertas.
 const OWNER = { bloat: "bloat", progs: "progs", start: "start", proc: "proc", scan: "files", dirs: "dirs", dups: "dups", dl: "dl",
-  idle: "idleapps", cl: "clean", summary: "home", home: "home", health: "health", perf: ["power", "storage"], sec: "security", net: "net", mem: "mem", game: "game" };
+  idle: "idleapps", cl: "clean", summary: "home", home: "home", health: "health", perf: ["power", "storage"], sec: "security", net: "net", mem: "mem", game: "game", lim: "limits" };
 let current = null, curPage = null, INTAB = false, SETTLE = 350;
 const on = (event, fn) => {
   const owner = OWNER[event.split(":")[0]] || (event === "summary" ? "home" : null);
